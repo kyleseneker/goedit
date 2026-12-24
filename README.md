@@ -95,7 +95,19 @@ Most commands take a count first, as in `3dd`.
 
 Commands that work on lines take a range: `:2,5d`, `:%s/…/…/`, or a selection.
 
-Settings are `number`, `relativenumber`, `hlsearch`, `syntax`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file. Settings last until you quit; there is no configuration file yet.
+Settings are `number`, `relativenumber`, `hlsearch`, `syntax`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file.
+
+### Configuration
+
+To keep settings, put them in `~/.config/goedit/config`, written as you would after `:set`:
+
+```sh
+relativenumber
+clipboard
+expandtab shiftwidth=2   # for new files
+```
+
+If `$XDG_CONFIG_HOME` is set, goedit looks there instead of `~/.config`.
 
 ### Colors
 

@@ -197,6 +197,9 @@ func (e *Editor) feed(keys []Key) {
 	}
 }
 
+// Warn shows a message as an error.
+func (e *Editor) Warn(msg string) { e.message, e.isError = msg, true }
+
 func (e *Editor) info(msg string) { e.message, e.isError = msg, false }
 
 // fail reports that a command couldn't be done. The message may be empty for
@@ -204,7 +207,7 @@ func (e *Editor) info(msg string) { e.message, e.isError = msg, false }
 func (e *Editor) fail(msg string) {
 	e.failed = true
 	if msg != "" {
-		e.message, e.isError = msg, true
+		e.Warn(msg)
 	}
 }
 

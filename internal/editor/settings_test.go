@@ -55,6 +55,39 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestConfigure(t *testing.T) {
+	usual := DefaultSettings()
+	with := func(change func(*Settings)) Settings { s := usual; change(&s); return s }
+	tests := []struct {
+		name, config string
+		want         Settings
+		err          string
+	}{
+		{"empty", "", usual, ""},
+		{"comments and blank lines", "# number\n\n  \n#", usual, ""},
+		{"one a line", "nonumber\ntabstop=8\n", with(func(s *Settings) { s.Number = false; s.TabWidth = 8 }), ""},
+		{"several on a line", "et sw=2 # as I like it", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), ""},
+		{"written as commands", "set et\n  set nohls", with(func(s *Settings) { s.ExpandTab = true; s.HighlightFound = false }), ""},
+		{"Windows line endings", "et\r\nsw=2\r\n", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), ""},
+		{"mistakes don't stop the rest", "et\nzap\nts=0 sw=2", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), "line 2: Unknown setting: zap"},
+		{"set alone", "set", usual, "line 1: Unknown setting: set"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, got := New(usual, nil), ""
+			if err := e.Configure(tt.config); err != nil {
+				got = err.Error()
+			}
+			if got != tt.err || e.Settings != tt.want {
+				t.Errorf("got %+v and error %q", e.Settings, got)
+			}
+			if msg, _ := e.Message(); msg != "" {
+				t.Errorf("left the message %q", msg)
+			}
+		})
+	}
+}
+
 // Settings changed before opening a file apply to it.
 func TestSettingsCarryOver(t *testing.T) {
 	e := workspace(t)

@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -49,6 +50,30 @@ func set(e *Editor, v *View, x exCommand) {
 			return
 		}
 	}
+}
+
+// Configure applies a configuration file, in which each line holds settings
+// written as they are for ":set" and "#" starts a comment. A line with a
+// mistake doesn't stop the others; the first mistake is returned.
+func (e *Editor) Configure(config string) error {
+	defer e.info("")
+	var first error
+	n := 0
+	for line := range strings.Lines(config) {
+		n++
+		line, _, _ = strings.Cut(line, "#")
+		args := strings.Fields(line)
+		if len(args) > 1 && args[0] == "set" {
+			args = args[1:]
+		}
+		for _, arg := range args {
+			if !e.setOne(e.View(), arg) && first == nil {
+				msg, _ := e.Message()
+				first = fmt.Errorf("line %d: %s", n, msg)
+			}
+		}
+	}
+	return first
 }
 
 func (e *Editor) setOne(v *View, arg string) bool {

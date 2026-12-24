@@ -2,10 +2,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -23,6 +26,9 @@ const usage = `Usage: goedit [+line] [file ...]
   --           treat everything after this as a file name
   -h, --help   show this help
   --version    show the version
+
+Settings are read from ~/.config/goedit/config. Each line is one that :set
+would take, such as "relativenumber" or "tabstop=8".
 
 Inside the editor, press i to type and Esc to stop. Then :w saves and :q quits.
 `
@@ -82,6 +88,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	}
 
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
+	misconfigured := configure(ed)
 	for _, f := range o.files {
 		if err := ed.Open(f); err != nil {
 			say(stderr, "goedit: can't open %s: %v\n", f, err)
@@ -93,6 +100,9 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	}
 	if o.command != "" {
 		ed.Execute(o.command)
+	}
+	if misconfigured != nil {
+		ed.Warn("Config file: " + misconfigured.Error())
 	}
 
 	screen, err := open()
@@ -109,6 +119,26 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 		return 1
 	}
 	return 0
+}
+
+// configure applies the user's configuration file, if there is one.
+func configure(ed *editor.Editor) error {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		dir = filepath.Join(home, ".config")
+	}
+	config, err := os.ReadFile(filepath.Join(dir, "goedit", "config"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return ed.Configure(string(config))
 }
 
 // edit runs the editor and always gives the terminal back in working order. A

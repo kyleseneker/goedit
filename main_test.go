@@ -16,6 +16,7 @@ import (
 	"github.com/gdamore/tcell/v3/vt"
 
 	"github.com/kyleseneker/goedit/internal/clipboard"
+	"github.com/kyleseneker/goedit/internal/editor"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -52,6 +53,7 @@ func TestParseArgs(t *testing.T) {
 type session struct {
 	args     string
 	send     string
+	config   string
 	signal   bool // send SIGTERM instead of waiting for the program to quit
 	open     func() (tcell.Screen, error)
 	code     int
@@ -60,6 +62,16 @@ type session struct {
 
 func (s session) run(t *testing.T) {
 	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir) // never the real one
+	if s.config != "" {
+		if err := os.Mkdir(filepath.Join(dir, "goedit"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "goedit", "config"), []byte(s.config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var stdout, stderr bytes.Buffer
 	signals := make(chan os.Signal, 1)
 	open := s.open
@@ -120,6 +132,7 @@ func TestRun(t *testing.T) {
 		{"start on a line", session{args: "+2 a", send: "x:wq\r"}, "a", "one\nwo\n"},
 		{"first of several files", session{args: "a b", send: "x:wq\r"}, "a", "ne\ntwo\n"},
 		{"new file", session{args: "c", send: "ihi\x1b:wq\r"}, "c", "hi\n"},
+		{"configured", session{args: "a", config: "zap\nexpandtab sw=2 ts=2", send: "i\t\x1b:wq\r"}, "a", "  one\ntwo\n"},
 		{"signal", session{args: "a", send: "x", signal: true, code: 1, err: "unsaved changes are in a.goedit-save"}, "a.goedit-save", "ne\ntwo\n"},
 		{"signal with nothing unsaved", session{args: "a", signal: true, code: 1, err: "stopped by signal"}, "a", "one\ntwo\n"},
 		{"no terminal", session{code: 1, err: "can't use this terminal: not a tty", open: func() (tcell.Screen, error) {
@@ -146,6 +159,48 @@ func TestRun(t *testing.T) {
 			}
 			if got, err := os.ReadFile(tt.file); err != nil || string(got) != tt.want {
 				t.Errorf("%s holds %q (%v), want %q", tt.file, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestConfigure(t *testing.T) {
+	const good, bad = "expandtab\n", "expandtab\nzap\n"
+	tests := []struct {
+		name  string
+		files map[string]string
+		env   string // XDG_CONFIG_HOME
+		home  string
+		want  bool // whether expandtab was set
+		err   string
+	}{
+		{"none", nil, "", "home", false, ""},
+		{"in the home directory", map[string]string{"home/.config/goedit/config": good}, "", "home", true, ""},
+		{"moved elsewhere", map[string]string{"xdg/goedit/config": good}, "xdg", "home", true, ""},
+		{"elsewhere wins", map[string]string{"home/.config/goedit/config": good}, "xdg", "home", false, ""},
+		{"mistake", map[string]string{"xdg/goedit/config": bad}, "xdg", "home", true, "line 2: Unknown setting: zap"},
+		{"unreadable", map[string]string{"xdg/goedit/config/x": ""}, "xdg", "home", false, "is a directory"},
+		{"no home directory", nil, "", "", false, "not defined"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", tt.env)
+			t.Setenv("HOME", tt.home)
+			for name, s := range tt.files {
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ed, msg := editor.New(editor.DefaultSettings(), nil), ""
+			if err := configure(ed); err != nil {
+				msg = err.Error()
+			}
+			if ed.ExpandTab != tt.want || !strings.Contains(msg, tt.err) || tt.err == "" && msg != "" {
+				t.Errorf("expandtab is %v, error %q", ed.ExpandTab, msg)
 			}
 		})
 	}
