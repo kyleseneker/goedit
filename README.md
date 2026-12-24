@@ -101,7 +101,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 
 `make help` lists what there is to run. `make test` runs the tests, and `make docs-serve` previews the docs. The docs
 need Python 3.11 or later, and titles and headings in `docs/` use title case. [Architecture](docs/architecture.md) shows
-where to make a change.
+where to make a change. `GOEDIT_SERVERS=gopls,clangd make test` also tries out those language servers.
 
 If a key, command, or setting changes, its page in `docs/` should change with it.
 
