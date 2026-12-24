@@ -1,5 +1,31 @@
 # Install
 
+## Download
+
+Each [release](https://github.com/kyleseneker/goedit/releases/latest) has a file for every system. On macOS or Linux, this
+downloads the latest one and puts it where your shell can find it:
+
+```bash
+curl -fL https://github.com/kyleseneker/goedit/releases/latest/download/goedit_darwin_arm64.tar.gz | tar -xz goedit
+sudo mkdir -p /usr/local/bin
+sudo mv goedit /usr/local/bin/
+```
+
+Swap `goedit_darwin_arm64.tar.gz` for the one that fits:
+
+| System | File |
+|--------|------|
+| macOS, Apple silicon | `goedit_darwin_arm64.tar.gz` |
+| macOS, Intel | `goedit_darwin_amd64.tar.gz` |
+| Linux | `goedit_linux_amd64.tar.gz` or `goedit_linux_arm64.tar.gz` |
+| FreeBSD | `goedit_freebsd_amd64.tar.gz` or `goedit_freebsd_arm64.tar.gz` |
+| Windows | `goedit_windows_amd64.zip` or `goedit_windows_arm64.zip` |
+
+`amd64` is for Intel and AMD processors. `checksums.txt` has the SHA-256 of each file.
+
+The macOS files aren't signed with an Apple developer certificate, so macOS may refuse to run one you downloaded in a
+browser. `xattr -d com.apple.quarantine goedit` allows it. Downloading with `curl` avoids this.
+
 ## With Go
 
 goedit needs [Go](https://go.dev/dl/) 1.26 or later to build:
@@ -8,7 +34,7 @@ goedit needs [Go](https://go.dev/dl/) 1.26 or later to build:
 go install github.com/kyleseneker/goedit@latest
 ```
 
-There are no tagged releases yet, so `@latest` is the newest commit on `main`. Run the same command again to update.
+This installs the latest release. Run the same command again to update, or use `@main` for the newest commit.
 
 Check that your shell can find it:
 

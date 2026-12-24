@@ -22,7 +22,7 @@
 
 ---
 
-> **Status:** In development, with one maintainer. There are no tagged releases yet, so installing gets you the newest commit.
+> **Status:** In development, with one maintainer. Things may still change between releases.
 
 <p align="center">
   <img src="docs/assets/screenshot.png" width="720" alt="goedit with two files open, one above the other">
@@ -43,7 +43,7 @@
 
 ## Quick Start
 
-With [Go](https://go.dev/dl/) 1.26 or later:
+Download the [latest release](docs/install.md#download), or with [Go](https://go.dev/dl/) 1.26 or later:
 
 ```bash
 go install github.com/kyleseneker/goedit@latest

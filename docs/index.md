@@ -47,4 +47,5 @@ goedit starts in Normal mode. Commands there combine: `d` deletes, `w` moves by 
 | [How Saving Works](saving.md) | What goedit does to avoid losing or altering a file |
 | [Architecture](architecture.md) | The packages, and how a key press becomes a change |
 
-These docs follow [main](https://github.com/kyleseneker/goedit). There are no tagged releases yet.
+These docs follow [main](https://github.com/kyleseneker/goedit), which can be ahead of the
+[latest release](https://github.com/kyleseneker/goedit/releases/latest).
