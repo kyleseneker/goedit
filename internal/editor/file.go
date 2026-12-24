@@ -258,8 +258,10 @@ func (e *Editor) Open(path string) error {
 }
 
 // opened returns the file with the given path, if it is open.
-func (e *Editor) opened(path string) *File {
-	for _, f := range e.files {
+func (e *Editor) opened(path string) *File { return withPath(e.files, path) }
+
+func withPath(files []*File, path string) *File {
+	for _, f := range files {
 		if f.Path != "" && samePath(f.Path, path) {
 			return f
 		}

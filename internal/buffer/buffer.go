@@ -106,6 +106,9 @@ func (b *Buffer) Len() int { return len(b.lines) }
 // Line returns line n without its line break.
 func (b *Buffer) Line(n int) string { return b.lines[n] }
 
+// Copy returns a buffer with the same path and text, and nothing to undo.
+func (b *Buffer) Copy() *Buffer { return &Buffer{Path: b.Path, lines: slices.Clone(b.lines)} }
+
 // End returns the position after the last character.
 func (b *Buffer) End() Pos {
 	n := len(b.lines) - 1

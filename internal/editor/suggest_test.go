@@ -168,6 +168,31 @@ func TestSuggestLate(t *testing.T) {
 			}
 		})
 	}
+	const changed = "The text changed before gopls answered"
+	above, below := textEdit(0, 0, 0, 0, "import\n"), textEdit(2, 0, 2, 0, "end\n")
+	extras := []struct{ name, edits, keys, want, message string }{
+		{"while typing on", above, "!<Enter>?", "import\n\nfmt.Printf!\n?|\nlast", ""},
+		{"after a change above", above, "<Esc>kixy<Esc>", "x|y\nfmt.Printf\nlast", changed},
+		{"after reading it again", above, "<Esc>:e!<Enter>", "\nfmt|.\nlast", changed},
+		{"further down", below, "", "\nfmt.Printf|\nend\nlast", ""},
+		{"further down while typing on", below, "<Enter>", "\nfmt.Printf\n|\nlast", changed},
+		{"nowhere", below + "," + textEdit(9, 0, 9, 0, "x"), "", "\nfmt.Printf|\nlast", "gopls: the changes to main.go make no sense, so none were made"},
+	}
+	for _, tt := range extras {
+		t.Run("the rest "+tt.name, func(t *testing.T) {
+			e, _ := coding(t, "\n|fmt.\nlast\n", answers{"textDocument/completion": printers, "completionItem/resolve": `{"additionalTextEdits":[` + tt.edits + `]}`})
+			typeSlowly(e, "AP")
+			typeKeys(e, "<Tab>"+tt.keys)
+			settle(e)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+		})
+	}
+
 	e, _ := coding(t, "fmt.\n", answers{"textDocument/completion": printers})
 	typeKeys(e, ":set nosuggest<Enter>AP")
 	if e.jobs > 0 {

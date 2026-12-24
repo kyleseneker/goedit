@@ -118,6 +118,19 @@ func TestParseCompletions(t *testing.T) {
 	})
 }
 
+func TestBefore(t *testing.T) {
+	at := Position{Line: 2, Character: 3}
+	tests := []struct {
+		line, character int
+		want            bool
+	}{{1, 9, true}, {2, 2, true}, {2, 3, false}, {2, 4, false}, {3, 0, false}}
+	for _, tt := range tests {
+		if p := (Position{tt.line, tt.character}); p.Before(at) != tt.want {
+			t.Errorf("%v before %v is %v", p, at, !tt.want)
+		}
+	}
+}
+
 func TestWorkspaceEdit(t *testing.T) {
 	const edits = `[{"newText":"x"}]`
 	runParse(t, func(data json.RawMessage) (string, error) {
@@ -129,12 +142,18 @@ func TestWorkspaceEdit(t *testing.T) {
 		s := ""
 		for _, f := range files {
 			s += fmt.Sprintf("%s:%d ", f.URI, len(f.Edits))
+			if f.Version != 0 {
+				s += fmt.Sprintf("v%d ", f.Version)
+			}
 		}
 		return s, err
 	}, []parseTest{
 		{"nothing", `{}`, ""},
 		{"changes", `{"changes":{"b":` + edits + `,"a":` + edits + `}}`, "a:1 b:1 "},
 		{"documents", `{"changes":{"z":[]},"documentChanges":[{"textDocument":{"uri":"b"},"edits":` + edits + `},{"textDocument":{"uri":"a"},"edits":[]}]}`, "b:1 a:0 "},
+		{"versions", `{"documentChanges":[{"textDocument":{"uri":"a","version":3}},{"textDocument":{"uri":"b","version":null}},{"textDocument":{"uri":"c","version":-1}}]}`,
+			"a:0 v3 b:0 c:0 "},
+		{"the same file twice", `{"documentChanges":[{"textDocument":{"uri":"a"},"edits":` + edits + `},{"textDocument":{"uri":"a"},"edits":[]}]}`, "a:1 a:0 "},
 		{"new files", `{"documentChanges":[{"kind":"create","uri":"a"}]}`, "error"},
 	})
 }

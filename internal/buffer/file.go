@@ -80,6 +80,10 @@ func Load(path string) (*Buffer, error) {
 // IsNew reports whether the buffer has no file on disk yet.
 func (b *Buffer) IsNew() bool { return !b.disk.exists }
 
+// CheckDisk returns an error if the file is no longer as it was when it was last
+// read or written.
+func (b *Buffer) CheckDisk() error { return b.disk.check(b.Path) }
+
 // Save writes the buffer to its own file. Unless force is set, it refuses to
 // overwrite changes made by something else or a file marked read-only.
 func (b *Buffer) Save(force bool) error {

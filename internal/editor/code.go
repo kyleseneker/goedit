@@ -1,7 +1,9 @@
 package editor
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -255,38 +257,36 @@ func (e *Editor) rename() {
 			return
 		}
 		params["newName"] = name
+		steady := e.steady()
 		e.ask(v.File, "renameProvider", "textDocument/rename", params, func(answer json.RawMessage) {
 			var w lsp.WorkspaceEdit
 			if err := json.Unmarshal(answer, &w); err != nil {
 				e.fail(err.Error())
 				return
 			}
-			e.applyEverywhere(s, w)
+			_ = e.applyEverywhere(s, w, steady)
 		})
 	}}
 }
 
-// applyEverywhere makes changes to any number of files. Those that weren't
-// open are opened, so that nothing is written before the user says so.
-func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit) {
-	files, err := w.Files()
+// applyEverywhere makes a server's changes to any number of files, or none of
+// them if there is anything wrong. Files that weren't open are opened, so that
+// nothing is written before the user says so. steady reports whether a file is
+// still as it was when the server was asked.
+func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) error {
+	targets, err := e.rehearse(s, w, steady)
 	if err != nil {
-		e.fail(err.Error())
-		return
+		e.fail(oneLine(err.Error()))
+		return err
 	}
-	var targets []*File
-	for _, change := range files { // make sure of all of them first
-		f, err := e.load(change.URI)
-		if err != nil {
-			e.fail(err.Error())
-			return
+	places, files := 0, map[*File]bool{}
+	for _, t := range targets {
+		if !slices.Contains(e.files, t.file) {
+			e.files = append(e.files, t.file)
 		}
-		targets = append(targets, f)
-	}
-	places := 0
-	for i, change := range files {
-		e.applyEdits(s, targets[i], change.Edits)
-		places += len(change.Edits)
+		_ = e.applyEdits(s, t.file, t.edits) // it went well on the copy
+		places += len(t.edits)
+		files[t.file] = true
 	}
 	switch {
 	case places == 0:
@@ -296,15 +296,64 @@ func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit) {
 	default:
 		e.info("Changed " + plural(places, "place"))
 	}
+	return nil
 }
 
-// load returns an open file, opening it out of sight if it isn't yet.
-func (e *Editor) load(uri string) (*File, error) {
+type target struct {
+	file  *File
+	edits []lsp.TextEdit
+}
+
+// rehearse finds the files that a server wants to change, and tries it out on
+// copies of them.
+func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) ([]target, error) {
+	if !slices.Contains(e.servers, s) {
+		return nil, errors.New(s.name + " is no longer running")
+	}
+	changes, err := w.Files()
+	if err != nil {
+		return nil, err
+	}
+	var targets []target
+	var loaded []*File
+	copies := map[*File]*File{}
+	for _, c := range changes {
+		f, err := e.load(c.URI, loaded)
+		if err != nil {
+			return nil, err
+		}
+		if copies[f] == nil {
+			if !steady(f) || !s.upToDate(f, c.Version) {
+				return nil, fmt.Errorf("%s isn't as %s last saw it, so nothing was changed", f.Name(), s.name)
+			}
+			loaded = append(loaded, f)
+			copies[f] = &File{Buffer: f.Copy()}
+		}
+		if err := e.applyEdits(s, copies[f], c.Edits); err != nil {
+			return nil, err
+		}
+		targets = append(targets, target{f, c.Edits})
+	}
+	return targets, nil
+}
+
+// upToDate reports whether a file's text is what a server believes it to be.
+// version is what the server says it is, or 0.
+func (s *server) upToDate(f *File, version int) bool {
+	if d := &f.doc; d.server == s && d.open {
+		return version == 0 || version == d.version
+	}
+	return version == 0 && !f.Modified() && f.CheckDisk() == nil // it can only have read the file
+}
+
+// load returns a file that is open or among those loaded already, or else reads
+// it. It is up to the caller to add it to the open ones.
+func (e *Editor) load(uri string, loaded []*File) (*File, error) {
 	path, err := lsp.Path(uri)
 	if err != nil {
 		return nil, err
 	}
-	if f := e.opened(path); f != nil {
+	if f := cmp.Or(e.opened(path), withPath(loaded, path)); f != nil {
 		return f, nil
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -314,14 +363,33 @@ func (e *Editor) load(uri string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := e.newFile(b)
-	e.files = append(e.files, f)
-	return f, nil
+	return e.newFile(b), nil
 }
 
-// applyEdits makes a server's changes to a file as one that can be undone. The
-// cursor stays with the text it is on.
-func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) {
+// checkEdits makes sure that changes are to places that a file has, and to
+// different ones.
+func checkEdits(f *File, edits []lsp.TextEdit) error {
+	sorted := slices.Clone(edits)
+	slices.SortStableFunc(sorted, func(a, b lsp.TextEdit) int {
+		return falseFirst(b.Range.Start.Before(a.Range.Start), a.Range.Start.Before(b.Range.Start))
+	})
+	var last lsp.Position // where the one before ends
+	for _, t := range sorted {
+		from, to := t.Range.Start, t.Range.End
+		if from.Before(last) || to.Before(from) || from.Character < 0 || from.Line > f.Len() {
+			return errors.New("the changes to " + f.Name() + " make no sense, so none were made")
+		}
+		last = to
+	}
+	return nil
+}
+
+// applyEdits makes a server's changes to a file as one that can be undone, or
+// none of them if they make no sense. The cursor stays with the text it is on.
+func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
+	if err := checkEdits(f, edits); err != nil {
+		return err
+	}
 	type edit struct {
 		from, to buffer.Pos
 		text     string
@@ -358,6 +426,7 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) {
 	if v.File == f {
 		v.moveTo(cursor)
 	}
+	return nil
 }
 
 // trim narrows a replacement down to the lines it really changes. Some servers
@@ -395,11 +464,11 @@ func (e *Editor) formatFile() {
 	if v := e.View(); e.offers(v.File, formatting) {
 		s, steady := v.doc.server, v.steady()
 		e.format(v.File, patience, func(edits []lsp.TextEdit, err error) {
-			switch {
-			case err != nil:
+			if err == nil && steady() { // otherwise these would go in the wrong places
+				err = e.applyEdits(s, v.File, edits)
+			}
+			if err != nil {
 				e.fail(s.name + ": " + oneLine(err.Error()))
-			case steady(): // otherwise these would go in the wrong places
-				e.applyEdits(s, v.File, edits)
 			}
 		})
 	}
@@ -422,7 +491,7 @@ func (e *Editor) format(f *File, limit time.Duration, then func([]lsp.TextEdit, 
 // fix lists changes that the server offers to make at the cursor.
 func (e *Editor) fix() {
 	v := e.View()
-	s, here := v.doc.server, e.staying()
+	s, here, steady := v.doc.server, e.staying(), e.steady()
 	var params map[string]any
 	if s.ready() {
 		about := []lsp.Diagnostic{}
@@ -444,7 +513,7 @@ func (e *Editor) fix() {
 		var out []choice
 		for _, a := range all {
 			if !a.Disabled {
-				out = append(out, choice{text: a.Title, run: func() { e.carryOut(s, a) }})
+				out = append(out, choice{text: a.Title, run: func() { e.carryOut(s, a, steady) }})
 			}
 		}
 		if len(out) == 0 {
@@ -455,8 +524,8 @@ func (e *Editor) fix() {
 	})
 }
 
-// carryOut makes a change that a server offered.
-func (e *Editor) carryOut(s *server, a lsp.Action) {
+// carryOut makes a change that a server offered. steady is about when it did.
+func (e *Editor) carryOut(s *server, a lsp.Action, steady func(*File) bool) {
 	if a.Edit == nil && a.Command == nil && s.CanResolve("codeActionProvider") {
 		e.call(s, patience, "codeAction/resolve", a.Raw, func(answer json.RawMessage, err error) {
 			if err == nil {
@@ -468,13 +537,13 @@ func (e *Editor) carryOut(s *server, a lsp.Action) {
 			case a.Edit == nil && a.Command == nil:
 				e.fail(s.name + " didn't say how")
 			default:
-				e.carryOut(s, a)
+				e.carryOut(s, a, steady)
 			}
 		})
 		return
 	}
-	if a.Edit != nil {
-		e.applyEverywhere(s, *a.Edit)
+	if a.Edit != nil && e.applyEverywhere(s, *a.Edit, steady) != nil {
+		return
 	}
 	if a.Command != nil {
 		a.Command.Title = ""
