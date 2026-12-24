@@ -154,7 +154,7 @@ func TestNoProblems(t *testing.T) {
 func TestShort(t *testing.T) {
 	t.Chdir(t.TempDir())
 	tests := []struct{ path, want string }{
-		{"a/b", filepath.Join("a", "b")}, {"../b", ""}, {".", "."},
+		{"a/b", "a/b"}, {"../b", ""}, {".", "."},
 	}
 	for _, tt := range tests {
 		full, err := filepath.Abs(tt.path)
@@ -163,7 +163,7 @@ func TestShort(t *testing.T) {
 		}
 		want := tt.want
 		if want == "" {
-			want = full
+			want = filepath.ToSlash(full)
 		}
 		if got := short(full); got != want {
 			t.Errorf("%s: got %s, want %s", full, got, want)
