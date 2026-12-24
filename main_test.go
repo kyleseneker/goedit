@@ -230,7 +230,7 @@ func TestConfigure(t *testing.T) {
 		{"moved elsewhere", map[string]string{"xdg/goedit/config": good}, "xdg", "home", true, ""},
 		{"elsewhere wins", map[string]string{"home/.config/goedit/config": good}, "xdg", "home", false, ""},
 		{"mistake", map[string]string{"xdg/goedit/config": bad}, "xdg", "home", true, "line 2: Unknown setting: zap"},
-		{"unreadable", map[string]string{"xdg/goedit/config/x": ""}, "xdg", "home", false, "is a directory"},
+		{"unreadable", map[string]string{"xdg/goedit/config/x": ""}, "xdg", "home", false, "read "},
 		{"no home directory", nil, "", "", false, "not defined"},
 	}
 	for _, tt := range tests {
@@ -238,6 +238,7 @@ func TestConfigure(t *testing.T) {
 			t.Chdir(t.TempDir())
 			t.Setenv("XDG_CONFIG_HOME", tt.env)
 			t.Setenv("HOME", tt.home)
+			t.Setenv("USERPROFILE", tt.home) // the same on Windows
 			for name, s := range tt.files {
 				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 					t.Fatal(err)

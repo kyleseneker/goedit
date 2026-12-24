@@ -150,8 +150,8 @@ func TestURI(t *testing.T) {
 		if got := URI(tt.path); got != tt.uri {
 			t.Errorf("URI(%q) = %s, want %s", tt.path, got, tt.uri)
 		}
-		if got, err := Path(tt.uri); got != tt.path || err != nil {
-			t.Errorf("Path(%s) = %q, %v; want %q", tt.uri, got, err, tt.path)
+		if got, err := Path(tt.uri); got != filepath.FromSlash(tt.path) || err != nil {
+			t.Errorf("Path(%s) = %q, %v; want %q", tt.uri, got, err, filepath.FromSlash(tt.path))
 		}
 	}
 	for _, uri := range []string{"untitled:x", "file://%zz", ":"} {
