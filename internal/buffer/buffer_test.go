@@ -79,6 +79,27 @@ func TestOnChange(t *testing.T) {
 	}
 }
 
+func TestBeforeChange(t *testing.T) {
+	b := FromString("one")
+	var seen []string
+	b.BeforeChange = func() {
+		seen = append(seen, b.Line(0))
+		b.saved() // which is what it is for
+	}
+	b.Replace(Pos{0, 0}, Pos{0, 3}, "two")
+	b.Replace(Pos{0, 0}, Pos{0, 3}, "two") // no change
+	b.Undo()
+	b.Undo() // nothing left
+	b.Redo()
+	b.Redo()
+	if want := []string{"one", "two", "one"}; !slices.Equal(seen, want) {
+		t.Errorf("got %q, want %q", seen, want)
+	}
+	if !b.Modified() {
+		t.Error("the change passed for saved")
+	}
+}
+
 func TestWholeLines(t *testing.T) {
 	tests := []struct {
 		name string
@@ -116,12 +137,38 @@ func TestModifiedTracksSavedState(t *testing.T) {
 	b.Undo()
 	check("undone", false)
 	b.Redo()
-	b.savedAt = len(b.undo) // as Save does
+	b.saved()
 	check("saved", false)
 	b.Undo()
 	check("undone past the save", true)
 	b.Insert(Pos{}, "2")
 	check("new edit in place of the saved one", true)
+}
+
+// Saving in the middle of a change has to leave a state that undo comes back
+// to, or the rest of the change would pass for saved.
+func TestSavedDuringChange(t *testing.T) {
+	b := FromString("a\n")
+	b.Begin(Pos{})
+	b.Insert(Pos{}, "1")
+	b.saved()
+	if b.Modified() {
+		t.Error("modified just after saving")
+	}
+	b.Insert(Pos{0, 1}, "2")
+	b.Commit()
+	for _, tt := range []struct {
+		do       func() (Pos, bool)
+		want     string
+		at       Pos
+		modified bool
+	}{
+		{b.Undo, "1a", Pos{0, 1}, false}, {b.Undo, "a", Pos{}, true}, {b.Redo, "1a", Pos{}, false}, {b.Redo, "12a", Pos{0, 1}, true},
+	} {
+		if at, ok := tt.do(); !ok || at != tt.at || b.Line(0) != tt.want || b.Modified() != tt.modified {
+			t.Errorf("got %q at %v (%v), modified %v; want %+v", b.Line(0), at, ok, b.Modified(), tt)
+		}
+	}
 }
 
 func TestGroupedChangeUndoesTogether(t *testing.T) {

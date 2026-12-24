@@ -68,6 +68,9 @@ type Buffer struct {
 	// OnChange is told about every edit, including those made by undo and
 	// redo, just after it happens. It may be nil.
 	OnChange func(Change)
+	// BeforeChange is told that the text is about to change. It may save the
+	// buffer, but not change it. It may be nil.
+	BeforeChange func()
 
 	lines []string
 
@@ -169,6 +172,7 @@ func (b *Buffer) Replace(from, to Pos, s string) Pos {
 	if old == s {
 		return to
 	}
+	b.changing()
 	b.Begin(from)
 	defer b.Commit()
 	end := b.splice(from, to, s)
@@ -210,6 +214,12 @@ func (b *Buffer) DeleteLines(first, last int) {
 	}
 }
 
+func (b *Buffer) changing() {
+	if b.BeforeChange != nil {
+		b.BeforeChange()
+	}
+}
+
 func (b *Buffer) splice(from, to Pos, s string) Pos {
 	repl := strings.Split(s, "\n")
 	n := len(repl) - 1
@@ -247,7 +257,14 @@ func (b *Buffer) Begin(cursor Pos) {
 
 // Commit ends a change started with Begin.
 func (b *Buffer) Commit() {
-	if b.depth--; b.depth > 0 || len(b.open.edits) == 0 {
+	if b.depth--; b.depth == 0 {
+		b.record()
+	}
+}
+
+// record makes what has been done since Begin something to undo.
+func (b *Buffer) record() {
+	if len(b.open.edits) == 0 {
 		return
 	}
 	if len(b.undo) < b.savedAt {
@@ -258,11 +275,23 @@ func (b *Buffer) Commit() {
 	b.open = change{}
 }
 
+// saved notes that the text is now what the file holds. A change that is still
+// going on is split in two, so that undo can come back to exactly this.
+func (b *Buffer) saved() {
+	if n := len(b.open.edits); n > 0 {
+		last := b.open.edits[n-1]
+		b.record()
+		b.open.before = after(last.start, last.new)
+	}
+	b.savedAt = len(b.undo)
+}
+
 // Undo reverts the latest change and returns where the cursor should go.
 func (b *Buffer) Undo() (Pos, bool) {
 	if len(b.undo) == 0 || b.depth > 0 {
 		return Pos{}, false
 	}
+	b.changing()
 	c := b.undo[len(b.undo)-1]
 	b.undo = b.undo[:len(b.undo)-1]
 	for _, e := range slices.Backward(c.edits) {
@@ -277,6 +306,7 @@ func (b *Buffer) Redo() (Pos, bool) {
 	if len(b.redo) == 0 || b.depth > 0 {
 		return Pos{}, false
 	}
+	b.changing()
 	c := b.redo[len(b.redo)-1]
 	b.redo = b.redo[:len(b.redo)-1]
 	for _, e := range c.edits {

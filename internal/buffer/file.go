@@ -82,7 +82,7 @@ func (b *Buffer) Save(force bool) error {
 	if fi, err := os.Stat(b.Path); err == nil {
 		b.disk = stampOf(fi)
 	}
-	b.savedAt = len(b.undo)
+	b.saved()
 	return nil
 }
 

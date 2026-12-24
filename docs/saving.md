@@ -34,6 +34,10 @@ goedit writes to the file itself when swapping would change more than its conten
 - It belongs to a user or group goedit can't give the new file.
 - goedit can't create files in that folder.
 
+With [`formatonsave`](configuration.md#settings), the language server gets up to three seconds to format the file first.
+If you change, close, or reread the file before it answers, goedit saves what was there when you typed `:w`, without
+formatting it.
+
 If the path is a symlink, goedit saves to the file it points to and leaves the link alone.
 
 ## When It Refuses
