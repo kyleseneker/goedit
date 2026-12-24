@@ -104,6 +104,19 @@ func (b *Buffer) SaveAs(path string, force bool) error {
 	return writeFile(path, b.Bytes(), force)
 }
 
+const recoverySuffix = ".goedit-save"
+
+// Recovered returns the path of text rescued from an earlier crash while
+// editing this file, or "" if there is none.
+func (b *Buffer) Recovered() string {
+	if name := b.Path + recoverySuffix; b.Path != "" {
+		if _, err := os.Stat(name); err == nil {
+			return name
+		}
+	}
+	return ""
+}
+
 // WriteRecovery saves the text beside its file after a crash, never replacing
 // anything, and returns the path used.
 func (b *Buffer) WriteRecovery() (string, error) {
@@ -114,7 +127,7 @@ func (b *Buffer) WriteRecovery() (string, error) {
 	var err error
 	for _, dir := range []string{filepath.Dir(base), os.TempDir()} {
 		for i := range 100 {
-			name := filepath.Join(dir, filepath.Base(base)+".goedit-save")
+			name := filepath.Join(dir, filepath.Base(base)+recoverySuffix)
 			if i > 0 {
 				name = fmt.Sprintf("%s.%d", name, i)
 			}
@@ -173,14 +186,14 @@ func writeFile(path string, data []byte, force bool) error {
 		return err
 	}
 	if err == nil {
-		probe.Close()
+		_ = probe.Close()
 	}
 	if tmp, err := os.CreateTemp(filepath.Dir(path), ".goedit-*"); err == nil {
 		if canReplace(path, fi, tmp) {
 			return replaceVia(tmp, path, data, fi.Mode().Perm())
 		}
-		tmp.Close()
-		os.Remove(tmp.Name())
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
@@ -198,7 +211,7 @@ func replaceVia(tmp *os.File, path string, data []byte, perm fs.FileMode) error 
 		err = os.Rename(tmp.Name(), path)
 	}
 	if err != nil {
-		os.Remove(tmp.Name())
+		_ = os.Remove(tmp.Name())
 	}
 	return err
 }

@@ -1,59 +1,157 @@
+// Goedit is a modal text editor for the terminal.
 package main
 
 import (
-	"log"
+	"fmt"
+	"io"
 	"os"
+	"os/signal"
+	"runtime/debug"
+	"strings"
+	"syscall"
 
-	"github.com/kyleseneker/goedit/editor"
-	"github.com/kyleseneker/goedit/input"
-	"github.com/kyleseneker/goedit/terminal"
-	"github.com/kyleseneker/goedit/ui"
+	"github.com/gdamore/tcell/v3"
+
+	"github.com/kyleseneker/goedit/internal/clipboard"
+	"github.com/kyleseneker/goedit/internal/editor"
+	"github.com/kyleseneker/goedit/internal/tui"
 )
 
+const usage = `Usage: goedit [+line] [file ...]
+
+  +line        start on this line, or on the last one with just "+"
+  --           treat everything after this as a file name
+  -h, --help   show this help
+  --version    show the version
+
+Inside the editor, press i to type and Esc to stop. Then :w saves and :q quits.
+`
+
 func main() {
-	// Get initial terminal size for editor creation
-	width, height, err := terminal.GetSize()
-	if err != nil {
-		log.Printf("Error getting terminal size on init: %v. Using defaults.", err)
-		width = 80
-		height = 24
-	}
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGHUP, syscall.SIGTERM)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, newScreen, signals))
+}
 
-	// Initialize editor state using the new package
-	ed := editor.NewEditor(width, height)
+func newScreen() (tcell.Screen, error) { return tcell.NewScreen() }
 
-	// Handle file loading
-	if len(os.Args) > 1 {
-		ed.Filename = os.Args[1]
-		content, err := os.ReadFile(ed.Filename)
-		if err != nil {
-			if !os.IsNotExist(err) { // Log errors other than file not found
-				log.Printf("Error opening file '%s': %v", ed.Filename, err)
-			} // If file doesn't exist, editor starts empty anyway
-		} else {
-			ed.LoadFile(content)
+type options struct {
+	files   []string
+	command string // to run once the files are open
+	help    bool
+	version bool
+}
+
+func parseArgs(args []string) (options, error) {
+	var o options
+	for i, a := range args {
+		switch {
+		case a == "--":
+			o.files = append(o.files, args[i+1:]...)
+			return o, nil
+		case a == "-h" || a == "--help":
+			o.help = true
+		case a == "--version":
+			o.version = true
+		case a == "+":
+			o.command = "$"
+		case len(a) > 1 && a[0] == '+' && strings.Trim(a[1:], "0123456789") == "":
+			o.command = a[1:]
+		case len(a) > 1 && a[0] == '-':
+			return o, fmt.Errorf("unknown option %s", a)
+		default:
+			o.files = append(o.files, a)
 		}
 	}
+	return o, nil
+}
 
-	// Enter raw mode and ensure it's disabled on exit
-	originalState, err := terminal.EnableRawMode()
-	if err != nil {
-		log.Fatalf("Failed to enable raw mode: %v", err)
+// run is the whole program. It returns the exit code.
+func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, error), signals <-chan os.Signal) int {
+	o, err := parseArgs(args)
+	switch {
+	case err != nil:
+		say(stderr, "goedit: %v\n\n%s", err, usage)
+		return 2
+	case o.help:
+		say(stdout, "%s", usage)
+		return 0
+	case o.version:
+		say(stdout, "goedit %s\n", version(debug.ReadBuildInfo()))
+		return 0
 	}
-	defer terminal.DisableRawMode(originalState)
 
-	ui.RefreshScreen(ed)
-
-	// Main input loop
-	for {
-		key := terminal.ReadKey()
-
-		input.ProcessInput(ed, key)
-
-		ui.RefreshScreen(ed)
-
-		if ed.ShouldQuit {
-			break // Exit the loop gracefully
+	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
+	for _, f := range o.files {
+		if err := ed.Open(f); err != nil {
+			say(stderr, "goedit: can't open %s: %v\n", f, err)
+			return 1
 		}
 	}
+	if len(o.files) > 1 {
+		ed.Show(0)
+	}
+	if o.command != "" {
+		ed.Execute(o.command)
+	}
+
+	screen, err := open()
+	if err == nil {
+		err = screen.Init()
+	}
+	if err != nil {
+		say(stderr, "goedit: can't use this terminal: %v\n", err)
+		return 1
+	}
+	if err := edit(screen, ed, signals); err != nil {
+		say(stderr, "goedit: %v\n", err)
+		rescue(ed, stderr)
+		return 1
+	}
+	return 0
+}
+
+// edit runs the editor and always gives the terminal back in working order. A
+// crash comes back as an error, so that unsaved work can still be rescued.
+func edit(s tcell.Screen, ed *editor.Editor, signals <-chan os.Signal) (err error) {
+	defer func() {
+		r := recover()
+		s.Fini()
+		if r != nil {
+			err = fmt.Errorf("crashed: %v\n\n%s", r, debug.Stack())
+		}
+	}()
+	return tui.Run(s, ed, signals)
+}
+
+// rescue saves unsaved work beside the original files.
+func rescue(ed *editor.Editor, stderr io.Writer) {
+	paths, err := ed.Recover()
+	for _, p := range paths {
+		say(stderr, "goedit: unsaved changes are in %s\n", p)
+	}
+	if err != nil {
+		say(stderr, "goedit: some changes could not be rescued: %v\n", err)
+	}
+}
+
+// systemClipboard avoids handing the editor a nil pointer that doesn't look
+// like nil once it is inside an interface.
+func systemClipboard(c *clipboard.Clipboard) editor.Clipboard {
+	if c == nil {
+		return nil
+	}
+	return c
+}
+
+// say prints a message. If even that fails, there is nobody left to tell.
+func say(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
+}
+
+func version(info *debug.BuildInfo, ok bool) string {
+	if !ok || info.Main.Version == "" {
+		return "(unknown version)"
+	}
+	return info.Main.Version
 }

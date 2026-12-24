@@ -157,7 +157,7 @@ func TestFailedReplaceCleansUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmp.Close() // so that writing fails
+	_ = tmp.Close() // so that writing fails
 	if err := replaceVia(tmp, path, []byte("new"), 0o644); err == nil {
 		t.Error("should have failed")
 	}
@@ -265,7 +265,13 @@ func TestRecoveryNeverOverwrites(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
 	b := New(path)
 	b.Insert(Pos{}, "1")
+	if got := b.Recovered(); got != "" {
+		t.Errorf("nothing has been recovered yet, but got %q", got)
+	}
 	first, err1 := b.WriteRecovery()
+	if got := b.Recovered(); got != first {
+		t.Errorf("Recovered() = %q, want %q", got, first)
+	}
 	b.Insert(Pos{}, "2")
 	second, err2 := b.WriteRecovery()
 	if err1 != nil || err2 != nil || first == second {

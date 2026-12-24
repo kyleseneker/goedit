@@ -24,7 +24,7 @@ func TestSettings(t *testing.T) {
 		{"ts?", "ts=4", false, nil},
 		{"shiftwidth", "shiftwidth=4", false, nil},
 
-		{"", "Usage", true, nil},
+		{"", "Usage: :set number, :set nonumber, :set tabstop=8", true, nil},
 		{"zap", "Unknown setting: zap", true, nil},
 		{"nozap", "Unknown setting: nozap", true, nil},
 		{"zap?", "Unknown setting: zap", true, nil},
@@ -39,7 +39,7 @@ func TestSettings(t *testing.T) {
 			e := open(t, "a")
 			typeKeys(e, ":set "+tt.arg+"<Enter>")
 			msg, isError := e.Message()
-			if isError != tt.isError || msg != tt.message && !(tt.message == "Usage" && msg != "") {
+			if isError != tt.isError || msg != tt.message {
 				t.Errorf("got message %q (error %v), want %q", msg, isError, tt.message)
 			}
 			if tt.check != nil && !tt.check(e) {

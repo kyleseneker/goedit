@@ -1,0 +1,200 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/gdamore/tcell/v3"
+	"github.com/gdamore/tcell/v3/vt"
+
+	"github.com/kyleseneker/goedit/internal/clipboard"
+)
+
+func TestParseArgs(t *testing.T) {
+	tests := []struct {
+		args    string
+		files   []string
+		command string
+		err     string
+	}{
+		{"", nil, "", ""},
+		{"a b", []string{"a", "b"}, "", ""},
+		{"+12 a", []string{"a"}, "12", ""},
+		{"a +", []string{"a"}, "$", ""},
+		{"+x", []string{"+x"}, "", ""},
+		{"-", []string{"-"}, "", ""},
+		{"-- -x +3", []string{"-x", "+3"}, "", ""},
+		{"-x", nil, "", "unknown option -x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args, func(t *testing.T) {
+			o, err := parseArgs(strings.Fields(tt.args))
+			msg := ""
+			if err != nil {
+				msg = err.Error()
+			}
+			if msg != tt.err || !slices.Equal(o.files, tt.files) || o.command != tt.command {
+				t.Errorf("got %+v, error %q", o, msg)
+			}
+		})
+	}
+}
+
+// session runs the program in an emulated terminal, typing the given input.
+type session struct {
+	args     string
+	send     string
+	signal   bool // send SIGTERM instead of waiting for the program to quit
+	open     func() (tcell.Screen, error)
+	code     int
+	out, err string // text expected in the output
+}
+
+func (s session) run(t *testing.T) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	signals := make(chan os.Signal, 1)
+	open := s.open
+	if open == nil {
+		open = func() (tcell.Screen, error) {
+			mt := vt.NewMockTerm()
+			screen, err := tcell.NewTerminfoScreenFromTty(mt)
+			go func() {
+				time.Sleep(50 * time.Millisecond)
+				for _, part := range strings.SplitAfter(s.send, "\x1b") {
+					mt.SendRaw([]byte(part))
+					time.Sleep(100 * time.Millisecond) // so Esc isn't taken for Alt
+				}
+				if s.signal {
+					signals <- syscall.SIGTERM
+				}
+			}()
+			return screen, err
+		}
+	}
+	if code := run(strings.Fields(s.args), &stdout, &stderr, open, signals); code != s.code {
+		t.Errorf("exit code %d, want %d", code, s.code)
+	}
+	if !strings.Contains(stdout.String(), s.out) || s.out == "" && stdout.Len() > 0 {
+		t.Errorf("printed %q, want %q", stdout.String(), s.out)
+	}
+	if !strings.Contains(stderr.String(), s.err) || s.err == "" && stderr.Len() > 0 {
+		t.Errorf("printed %q as an error, want %q", stderr.String(), s.err)
+	}
+}
+
+type panickyScreen struct{ tcell.Screen }
+
+func (panickyScreen) Size() (int, int) { panic("kaboom") }
+
+type uninitializable struct{ tcell.Screen }
+
+func (uninitializable) Init() error { return errors.New("no such device") }
+
+func TestRun(t *testing.T) {
+	mock := func() tcell.Screen {
+		s, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	tests := []struct {
+		name string
+		session
+		file, want string // a file and what it should hold afterwards
+	}{
+		{"help", session{args: "--help", out: "Usage: goedit"}, "", ""},
+		{"version", session{args: "--version", out: "goedit "}, "", ""},
+		{"bad option", session{args: "--zap", code: 2, err: "unknown option --zap"}, "", ""},
+		{"directory", session{args: ".", code: 1, err: "can't open .: . is a directory"}, "", ""},
+		{"edit and save", session{args: "a", send: "ihi \x1b:wq\r"}, "a", "hi one\ntwo\n"},
+		{"start on a line", session{args: "+2 a", send: "x:wq\r"}, "a", "one\nwo\n"},
+		{"first of several files", session{args: "a b", send: "x:wq\r"}, "a", "ne\ntwo\n"},
+		{"new file", session{args: "c", send: "ihi\x1b:wq\r"}, "c", "hi\n"},
+		{"signal", session{args: "a", send: "x", signal: true, code: 1, err: "unsaved changes are in a.goedit-save"}, "a.goedit-save", "ne\ntwo\n"},
+		{"signal with nothing unsaved", session{args: "a", signal: true, code: 1, err: "stopped by signal"}, "a", "one\ntwo\n"},
+		{"no terminal", session{code: 1, err: "can't use this terminal: not a tty", open: func() (tcell.Screen, error) {
+			return nil, errors.New("not a tty")
+		}}, "", ""},
+		{"unusable terminal", session{code: 1, err: "no such device", open: func() (tcell.Screen, error) {
+			return uninitializable{mock()}, nil
+		}}, "", ""},
+		{"crash", session{args: "a", code: 1, err: "crashed: kaboom", open: func() (tcell.Screen, error) {
+			return panickyScreen{mock()}, nil
+		}}, "a", "one\ntwo\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			for name, s := range map[string]string{"a": "one\ntwo\n", "b": "bee\n"} {
+				if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.run(t)
+			if tt.file == "" {
+				return
+			}
+			if got, err := os.ReadFile(tt.file); err != nil || string(got) != tt.want {
+				t.Errorf("%s holds %q (%v), want %q", tt.file, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewScreen(t *testing.T) {
+	want, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tcell.ShimScreen(want) // the next screen created will be this one
+	if got, err := newScreen(); got != want || err != nil {
+		t.Errorf("got %v, %v", got, err)
+	}
+}
+
+func TestRescueReportsFailure(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(v, missing)
+	}
+	session{
+		args: filepath.Join(missing, "f"), send: "ix", signal: true,
+		code: 1, err: "could not be rescued",
+	}.run(t)
+}
+
+func TestSystemClipboard(t *testing.T) {
+	if got := systemClipboard(nil); got != nil {
+		t.Error("a missing clipboard must compare equal to nil")
+	}
+	if got := systemClipboard(&clipboard.Clipboard{}); got == nil {
+		t.Error("a real clipboard was lost")
+	}
+}
+
+func TestVersion(t *testing.T) {
+	tests := []struct {
+		info *debug.BuildInfo
+		ok   bool
+		want string
+	}{
+		{nil, false, "(unknown version)"},
+		{&debug.BuildInfo{}, true, "(unknown version)"},
+		{&debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, true, "v1.2.3"},
+	}
+	for _, tt := range tests {
+		if got := version(tt.info, tt.ok); got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
+		}
+	}
+}

@@ -206,6 +206,33 @@ func TestFileChangedByAnotherProgram(t *testing.T) {
 	}
 }
 
+func TestShowAndExecute(t *testing.T) {
+	e := workspace(t)
+	e.Execute("e a")
+	e.Execute("e b")
+	tests := []struct {
+		show int
+		want string
+	}{{0, "a"}, {1, "b"}, {9, "b"}, {-1, "a"}}
+	for _, tt := range tests {
+		e.Show(tt.show)
+		if got := e.View().Path; got != tt.want {
+			t.Errorf("Show(%d) shows %q, want %q", tt.show, got, tt.want)
+		}
+	}
+}
+
+func TestOpenMentionsRecoveredChanges(t *testing.T) {
+	e := workspace(t)
+	if err := os.WriteFile("a.goedit-save", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	typeKeys(e, ":e a<Enter>")
+	if msg, _ := e.Message(); !strings.Contains(msg, "a.goedit-save") {
+		t.Errorf("got message %q", msg)
+	}
+}
+
 func TestReloadOfUnreadableFile(t *testing.T) {
 	e := workspace(t)
 	typeKeys(e, ":e a<Enter>")

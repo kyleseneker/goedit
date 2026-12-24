@@ -324,8 +324,17 @@ func (e *Editor) Open(path string) error {
 	v := newView(b, e.Settings)
 	e.show(v)
 	e.info(v.describe())
+	if name := v.Recovered(); name != "" {
+		e.info("Unsaved changes from a crash are in " + name)
+	}
 	return nil
 }
+
+// Show switches to an open file, counting from 0 in the order they were opened.
+func (e *Editor) Show(n int) { e.cur = max(0, min(n, len(e.views)-1)) }
+
+// Execute runs a ":" command, given without the colon.
+func (e *Editor) Execute(command string) { e.execute(command) }
 
 // show adds a file after the current one and switches to it. It takes the
 // place of an empty buffer that was never used.

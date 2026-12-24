@@ -159,7 +159,6 @@ func findChar(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 	n, again := c.times(), c.count == -1
 	back := c.name == "F" || c.name == "T"
 	short := c.name == "t" || c.name == "T"
-	hit := -1
 	for i := col; ; {
 		if back {
 			if i == 0 {
@@ -172,7 +171,7 @@ func findChar(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 		if line[i:text.Next(line, i)] != c.arg {
 			continue
 		}
-		hit = i
+		hit := i
 		if back && short {
 			hit = text.Next(line, i)
 		} else if short {

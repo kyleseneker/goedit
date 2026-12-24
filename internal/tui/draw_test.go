@@ -1,0 +1,187 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v3/vt"
+
+	"github.com/kyleseneker/goedit/internal/editor"
+)
+
+func show(t *testing.T, w, h int, content, keys string) *terminal {
+	t.Helper()
+	term := newTerminal(t, w, h, content)
+	draw(term.screen, term.ed) // sets the size before any keys arrive
+	for _, k := range editor.ParseKeys(keys) {
+		term.ed.HandleKey(k)
+	}
+	draw(term.screen, term.ed)
+	term.screen.Show()
+	return term
+}
+
+func TestScreen(t *testing.T) {
+	const message = `"f" 1 line`
+	tests := []struct {
+		name, content, keys string
+		w, h                int
+		want                []string
+		x, y                int // cursor
+	}{
+		{"text and tildes", "one\n", "l", 30, 5, []string{
+			"  1 one", "~", "~", " NORMAL  f            1/1:2", "",
+		}, 5, 0},
+		{"opening message", "one\n", "", 30, 3, []string{
+			"  1 one", " NORMAL  f            1/1:1", message,
+		}, 4, 0},
+		{"tabs", "\tx\n", "l", 30, 3, []string{
+			"  1     x", " NORMAL  f            1/1:5", "",
+		}, 8, 0},
+		{"wide characters", "世界x\n", "ll", 30, 3, []string{
+			"  1 世界x", " NORMAL  f            1/1:5", "",
+		}, 8, 0},
+		{"control characters are made visible", "\x1b[31m\x9b\u202e\n", "l", 30, 3, []string{
+			"  1 ^[[31m<9b><202e>", " NORMAL  f            1/1:3", "",
+		}, 6, 0},
+		{"insert mode", "one\n", "ix", 30, 3, []string{
+			"  1 xone", " INSERT  f +          1/1:2", "",
+		}, 5, 0},
+		{"half-typed command", "one\n", "2d", 30, 3, []string{
+			"  1 one", " NORMAL  f        2d  1/1:1", "",
+		}, 4, 0},
+		{"recording", "one\n", "qa", 40, 3, []string{
+			"  1 one", " NORMAL  f        recording @a  1/1:1", "",
+		}, 4, 0},
+		{"unusual format", "one\r\n", "l", 30, 3, []string{
+			"  1 one", " NORMAL  f      crlf  1/1:2", "",
+		}, 5, 0},
+		{"command line", "one\n", ":ab<Left>", 30, 3, []string{
+			"  1 one", " NORMAL  f            1/1:1", ":ab",
+		}, 2, 2},
+		{"long command line", "one\n", ":abcdefghijklmno", 14, 3, []string{
+			"  1 one", " NORMAL  f", "cdefghijklmno",
+		}, 13, 2},
+		{"error", "one\n", "p", 34, 3, []string{
+			"  1 one", " NORMAL  f                1/1:1", `Nothing in register "`,
+		}, 4, 0},
+		{"no line numbers", "one\n", ":set nonu<Enter>", 30, 3, []string{
+			"one", " NORMAL  f            1/1:1", "",
+		}, 0, 0},
+		{"relative numbers", "a\nb\nc\n", ":set rnu<Enter>j", 30, 5, []string{
+			"  1 a", "  2 b", "  1 c", " NORMAL  f            2/3:1", "",
+		}, 4, 1},
+		{"only relative numbers", "a\nb\n", ":set rnu nonu<Enter>j", 30, 4, []string{
+			"  1 a", "  0 b", " NORMAL  f            2/2:1", "",
+		}, 4, 1},
+		{"narrow window drops numbers", "one\n", "l", 12, 3, []string{
+			"one", " NORMAL  f", "",
+		}, 1, 0},
+		{"scrolled sideways", "0123456789abcdefghijklmnop\n", "$", 24, 3, []string{
+			"  1 fghijklmnop", " NORMAL  f     1/1:26", "",
+		}, 14, 0},
+		{"wide character cut by the edge", "世世世世世世世世世世世\n", ":set nonu<Enter>8l", 15, 3, []string{
+			" 世世世世世", " NORMAL  f", "",
+		}, 5, 0},
+		{"unnamed", "one\n", ":enew<Enter>", 40, 3, []string{
+			"  1", " NORMAL  [No Name]  [2/2]        1/1:1", "",
+		}, 4, 0},
+		{"two files", "one\n", ":enew<Enter>:bp<Enter>", 40, 3, []string{
+			"  1 one", " NORMAL  f  [1/2]               1/1:1", message,
+		}, 4, 0},
+		{"tiny", "one\n", "", 1, 1, []string{`"`}, 0, 0},
+		{"very short", "one\n", "", 20, 2, []string{" NORMAL  f  1/1:1", message}, 4, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			term := show(t, tt.w, tt.h, tt.content, tt.keys)
+			// Compare the status bar with its padding squeezed out, since only
+			// the order of its parts matters.
+			squeeze := func(rows []string) []string {
+				rows = slices.Clone(rows)
+				if i := len(rows) - 2; i >= 0 {
+					rows[i] = strings.Join(strings.Fields(rows[i]), " ")
+				}
+				return rows
+			}
+			want := squeeze(tt.want)
+			var got []string
+			ok := func() bool { got = squeeze(term.rows()); return slices.Equal(got, want) }
+			eventually(t, "the screen", ok)
+			if !ok() {
+				t.Errorf("screen shows\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+			if tt.h < 3 {
+				return // there is nowhere for the cursor to go
+			}
+			at := vt.Coord{X: vt.Col(tt.x), Y: vt.Row(tt.y)}
+			eventually(t, "the cursor", func() bool { return term.Pos() == at })
+			if got := term.Pos(); got != at {
+				t.Errorf("cursor at %v, want %v", got, at)
+			}
+		})
+	}
+}
+
+func TestHighlighting(t *testing.T) {
+	// Each character of the styles describes one column: "." is plain, "s"
+	// selected, "f" found, "e" a stand-in for something unprintable.
+	tests := []struct{ name, content, keys, want string }{
+		{"nothing", "one\n", "", "....."},
+		{"characters", "one two\n", "wve", "....sss.."},
+		{"line break", "ab\ncd\n", "v$", "sss.."},
+		{"lines", "ab\ncd\n", "V", "sss.."},
+		{"found", "aXbX\n", "/X<Enter>", ".f.f."},
+		{"selection wins", "aXbX\n", "/X<Enter>v", ".s.f."},
+		{"stand-in", "a\x01b\n", "", ".ee.."},
+		{"tab", "a\tb\n", "lv", ".sss."},
+		{"empty matches", "ab\n", "/x*<Enter>", "....."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			term := show(t, 20, 4, tt.content, ":set nonu<Enter>"+tt.keys)
+			look := func() string {
+				s := ""
+				for x := range len(tt.want) {
+					st := term.GetCell(vt.Coord{X: vt.Col(x)}).S
+					switch {
+					case st.Attr()&vt.Reverse != 0:
+						s += "s"
+					case st.Bg() == found.GetBackground():
+						s += "f"
+					case st.Fg() == escaped.GetForeground():
+						s += "e"
+					default:
+						s += "."
+					}
+				}
+				return s
+			}
+			eventually(t, "the styles", func() bool { return look() == tt.want })
+			if got := look(); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestShorten(t *testing.T) {
+	tests := []struct {
+		s    string
+		room int
+		want string
+	}{
+		{"short", 10, "short"},
+		{"internal/editor/view.go", 10, "…r/view.go"},
+		{"internal/editor/view.go", 0, "…view.go"},
+		{"世界世界世界", 8, "…界世界"},
+	}
+	for _, tt := range tests {
+		if got := shorten(tt.s, tt.room); got != tt.want {
+			t.Errorf("shorten(%q, %d) = %q, want %q", tt.s, tt.room, got, tt.want)
+		}
+	}
+}

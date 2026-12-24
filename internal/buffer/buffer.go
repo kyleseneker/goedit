@@ -280,7 +280,8 @@ func (b *Buffer) decode(data []byte) {
 }
 
 // Bytes returns the file contents. An unmodified buffer gives back exactly the
-// bytes it was loaded from.
+// bytes it was loaded from. Text with nothing left in it becomes an empty file,
+// not a blank line.
 func (b *Buffer) Bytes() []byte {
 	eol := "\n"
 	if b.crlf {

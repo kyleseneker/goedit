@@ -38,10 +38,10 @@ func TestCanReplace(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tmp.Close()
 			if tt.closed {
-				tmp.Close()
+				_ = tmp.Close()
 			}
+			defer func() { _ = tmp.Close() }()
 			if got := canReplace(tt.path, fi, tmp); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
