@@ -95,13 +95,19 @@ Most commands take a count first, as in `3dd`.
 
 Commands that work on lines take a range: `:2,5d`, `:%s/…/…/`, or a selection.
 
-Settings are `number`, `relativenumber`, `hlsearch`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file. Settings last until you quit; there is no configuration file yet.
+Settings are `number`, `relativenumber`, `hlsearch`, `syntax`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file. Settings last until you quit; there is no configuration file yet.
+
+### Colors
+
+goedit colors Go, C and C++, Java, JavaScript and TypeScript, Python, Rust, Ruby, Lua, shell, SQL, HTML, CSS, JSON, YAML, TOML, Markdown, makefiles, Dockerfiles, patches and commit messages. It goes by the file's name, or a first line such as `#!/bin/sh`. If it guesses wrong, name the language: `:set filetype=python`, or `text` for none.
+
+The colors are the ones your terminal is set to use, so they follow its theme.
 
 ### Differences from Vim
 
 - Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
 - Long lines scroll sideways instead of wrapping.
-- There is no block selection and no syntax highlighting.
+- There is no block selection.
 
 ## Your files
 
@@ -119,6 +125,7 @@ goedit tries hard not to lose or alter anything:
 | `internal/text` | characters and their width on screen |
 | `internal/buffer` | a file's text, undo history, loading and saving |
 | `internal/editor` | modes, commands and everything the keys do |
+| `internal/syntax` | working out which parts of a line to color |
 | `internal/tui` | drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
 | `internal/clipboard` | the system clipboard |
 

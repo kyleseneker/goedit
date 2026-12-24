@@ -3,6 +3,8 @@ package editor
 import (
 	"strconv"
 	"strings"
+
+	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
 // flags are the settings that are on or off, by every name they answer to.
@@ -16,6 +18,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.RelativeNumber
 	case "hlsearch", "hls":
 		return &e.HighlightFound
+	case "syntax", "syn":
+		return &e.Syntax
 	case "clipboard", "cb":
 		return &e.Clipboard
 	case "expandtab", "et":
@@ -52,6 +56,18 @@ func (e *Editor) setOne(v *View, arg string) bool {
 		return e.showSetting(v, name)
 	}
 	name, value, hasValue := strings.Cut(arg, "=")
+	if isFileType(name) {
+		if !hasValue {
+			return e.showSetting(v, name)
+		}
+		l := syntax.Named(value)
+		if l == nil {
+			e.fail("Unknown file type: " + value)
+			return false
+		}
+		v.setLanguage(l)
+		return true
+	}
 	if n := e.number(name); n != nil {
 		width, err := strconv.Atoi(value)
 		if !hasValue {
@@ -87,7 +103,17 @@ func (e *Editor) setOne(v *View, arg string) bool {
 	return true
 }
 
+func isFileType(name string) bool { return name == "filetype" || name == "ft" }
+
 func (e *Editor) showSetting(v *View, name string) bool {
+	if isFileType(name) {
+		l := v.language
+		if l == nil {
+			l = syntax.Named("text")
+		}
+		e.info(name + "=" + l.Name)
+		return true
+	}
 	if n := e.number(name); n != nil {
 		width := v.ShiftWidth
 		if n == &e.TabWidth {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -168,6 +169,49 @@ func TestHighlighting(t *testing.T) {
 				return s
 			}
 			eventually(t, "the styles", func() bool { return look() == tt.want })
+			if got := look(); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSyntaxColors(t *testing.T) {
+	// Each digit is the terminal color of a column; "d" is dim and "B" bold.
+	tests := []struct{ name, content, keys, want string }{
+		{"off by default for plain text", "if 1\n", "", "...."},
+		{"code", "if x(1, \"a\") // b\n", ":set ft=go<Enter>", "55.4.3..222..dddd"},
+		{"turned off", "if 1\n", ":set ft=go nosyn<Enter>", "...."},
+		{"heading", "# a\n", ":set ft=markdown<Enter>", "BBB"},
+		{"stand-ins stay visible", "\"\x01\"\n", ":set ft=go<Enter>", "2112"},
+		{"scrolled sideways", "if 123456789012345678 \"a\"\n", ":set ft=go<Enter>$", "3333333.222"},
+		{"updated while typing", "if a\n", ":set ft=go<Enter>i\"<Esc>", "22222"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			term := show(t, 20, 4, tt.content, ":set nonu<Enter>"+tt.keys)
+			look := func() string {
+				s := ""
+				for x := range len(tt.want) {
+					st := term.GetCell(vt.Coord{X: vt.Col(x)}).S
+					ch := "."
+					if st.Attr()&vt.Bold != 0 {
+						ch = "B"
+					} else if st.Attr()&vt.Dim != 0 {
+						ch = "d"
+					} else {
+						for n := range 7 { // 7 is the default
+							if st.Fg() == colored(n).GetForeground() {
+								ch = strconv.Itoa(n)
+							}
+						}
+					}
+					s += ch
+				}
+				return s
+			}
+			eventually(t, "the colors", func() bool { return look() == tt.want })
 			if got := look(); got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)
 			}

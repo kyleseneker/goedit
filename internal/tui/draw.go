@@ -7,6 +7,7 @@ import (
 	"github.com/gdamore/tcell/v3/color"
 
 	"github.com/kyleseneker/goedit/internal/editor"
+	"github.com/kyleseneker/goedit/internal/syntax"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -14,14 +15,33 @@ import (
 // theme is in use, light or dark.
 var (
 	plain     = tcell.StyleDefault
-	faint     = plain.Foreground(color.PaletteColor(8))
-	escaped   = plain.Foreground(color.PaletteColor(6))
-	failure   = plain.Foreground(color.PaletteColor(1))
+	faint     = plain.Dim(true)
+	escaped   = colored(1)
+	failure   = colored(1)
 	selected  = plain.Reverse(true)
 	found     = plain.Foreground(color.PaletteColor(0)).Background(color.PaletteColor(3))
 	statusBar = plain.Reverse(true).Bold(true)
 	idleBar   = plain.Reverse(true).Dim(true)
 )
+
+// colors says how each kind of text looks.
+var colors = map[syntax.Kind]tcell.Style{
+	syntax.Comment:  faint,
+	syntax.String:   colored(2),
+	syntax.Number:   colored(3),
+	syntax.Constant: colored(3),
+	syntax.Keyword:  colored(5),
+	syntax.Type:     colored(6),
+	syntax.Function: colored(4),
+	syntax.Key:      colored(4),
+	syntax.Heading:  colored(5).Bold(true),
+	syntax.Added:    colored(2),
+	syntax.Removed:  colored(1),
+}
+
+// colored returns text in one of the terminal's first eight colors, which run
+// black, red, green, yellow, blue, magenta, cyan, white.
+func colored(n int) tcell.Style { return plain.Foreground(color.PaletteColor(n)) }
 
 // draw puts the editor's state on the screen. The bottom row is for messages
 // and commands, and the windows share the rest.
@@ -92,7 +112,7 @@ func drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y, n int) {
 func drawLine(s tcell.Screen, e *editor.Editor, v *editor.View, left, y, right, n int) {
 	line := v.Line(n)
 	from, to, hasSel := e.SelectedIn(v, n)
-	matches := e.MatchesIn(line)
+	matches, spans := e.MatchesIn(line), e.Colors(v.File, n)
 
 	x := left - v.Left
 	for c := range text.Cells(line, v.TabWidth) {
@@ -101,6 +121,12 @@ func drawLine(s tcell.Screen, e *editor.Editor, v *editor.View, left, y, right, 
 			return
 		}
 		style := plain
+		for len(spans) > 0 && c.Start >= spans[0].End {
+			spans = spans[1:]
+		}
+		if len(spans) > 0 && c.Start >= spans[0].Start {
+			style = colors[spans[0].Kind]
+		}
 		if c.Escaped {
 			style = escaped
 		}

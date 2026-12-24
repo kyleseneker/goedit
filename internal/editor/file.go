@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/syntax"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -18,6 +19,9 @@ type File struct {
 	TabWidth   int
 	ShiftWidth int
 	ExpandTab  bool
+
+	language *syntax.Language // nil if it isn't known
+	colors   *syntax.Highlighter
 
 	marks  map[string]buffer.Pos
 	parked *View // from the last window to stop showing it, to come back to
@@ -37,12 +41,39 @@ func (e *Editor) newFile(b *buffer.Buffer) *File {
 func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
 	f.Buffer = b
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
+	f.setLanguage(f.language)
+	f.detectLanguage()
+}
+
+// detectLanguage works out what a file is written in, unless that is known.
+func (f *File) detectLanguage() {
+	if f.language == nil {
+		f.setLanguage(syntax.Detect(f.Path, f.Line(0)))
+	}
+}
+
+func (f *File) setLanguage(l *syntax.Language) {
+	f.language, f.colors = l, nil
+	if l != nil {
+		f.colors = syntax.NewHighlighter(l, f.Line)
+	}
+}
+
+// Colors returns the parts of a line to color, in order.
+func (e *Editor) Colors(f *File, line int) []syntax.Span {
+	if !e.Syntax || f.colors == nil {
+		return nil
+	}
+	return f.colors.Line(line)
 }
 
 // changed keeps every position in a file pointing at the same text when the
 // text around it changes. The cursor of the current window is left alone, as
 // whatever is making the change will place it.
 func (e *Editor) changed(f *File, c buffer.Change) {
+	if f.colors != nil {
+		f.colors.Edited(c.From.Line, c.To.Line, c.End.Line)
+	}
 	for name, p := range f.marks {
 		f.marks[name] = c.Adjust(p)
 	}

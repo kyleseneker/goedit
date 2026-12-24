@@ -245,6 +245,7 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 		e.saveFailed(path, err)
 		return
 	}
+	v.detectLanguage() // it may have a name now, or a first line
 	e.info(fmt.Sprintf("%q saved, %s", path, plural(v.Len(), "line")))
 	if then != nil {
 		then()

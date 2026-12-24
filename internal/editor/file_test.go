@@ -2,10 +2,12 @@ package editor
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
 func TestDetectIndent(t *testing.T) {
@@ -29,6 +31,55 @@ func TestDetectIndent(t *testing.T) {
 			v := New(DefaultSettings(), nil).newFile(buffer.FromString(tt.text))
 			if v.ExpandTab != tt.expand || v.ShiftWidth != tt.shift {
 				t.Errorf("got ExpandTab %v, ShiftWidth %d", v.ExpandTab, v.ShiftWidth)
+			}
+		})
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	const script = "i#!/bin/sh<Enter>if<Esc>"
+	tests := []struct{ name, keys, want string }{
+		{"known from its name", ":e new.go<Enter>", "ft=go"},
+		{"not known", ":e a<Enter>", "ft=text"},
+		{"named when saved", ":w new.py<Enter>", "ft=python"},
+		{"first line written later", ":e new<Enter>" + script + ":w<Enter>", "ft=shell"},
+		{"not guessed again once set", ":e new<Enter>" + script + ":set ft=lua<Enter>:w<Enter>", "ft=lua"},
+		{"saving a copy changes nothing", ":e a<Enter>:w new.go<Enter>", "ft=text"},
+		{"kept when read again", ":e a<Enter>:set ft=sql<Enter>:e!<Enter>", "ft=sql"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			typeKeys(e, tt.keys+":set ft?<Enter>")
+			if got, _ := e.Message(); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestColors(t *testing.T) {
+	keyword := []syntax.Span{{Start: 0, End: 2, Kind: syntax.Keyword}}
+	comment := []syntax.Span{{Start: 0, End: 2, Kind: syntax.Comment}}
+	tests := []struct {
+		name, keys string
+		want       []syntax.Span // of the last line, which is "if"
+	}{
+		{"none without a language", "", nil},
+		{"code", ":set ft=go<Enter>", keyword},
+		{"turned off", ":set ft=go nosyntax<Enter>", nil},
+		{"edit above", ":set ft=go<Enter>i/*<Esc>", comment},
+		{"edit above undone", ":set ft=go<Enter>i/*<Esc>u", keyword},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, "|a\nif")
+			for _, k := range ParseKeys(tt.keys) {
+				e.HandleKey(k)
+				e.Colors(e.View().File, 1) // as drawing the screen does
+			}
+			if got := e.Colors(e.View().File, 1); !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
 	}

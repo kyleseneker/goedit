@@ -1,8 +1,11 @@
 package editor
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
 func TestActions(t *testing.T) {
@@ -271,6 +274,7 @@ func FuzzKeys(f *testing.F) {
 	for _, s := range []string{
 		"dwu.", "vjd", "qaxq9@a", "3ix<Enter><Esc>", ":%s/a/b/g<Enter>", "yyjp<C-r>", "ggVGJ", "/a<Enter>cgn",
 		"o<Tab>x<Esc>>>..", "\"ayiw\"Ap", "d}dapci(", ":e!<Enter>", "v$o~gvp", "ylv9p", "<C-d><C-o><Tab>",
+		"O/*<Esc>jo*/<Esc>ggdju", "i`<Enter>`<Esc>u<C-r>",
 	} {
 		f.Add(s)
 	}
@@ -280,6 +284,8 @@ func FuzzKeys(f *testing.F) {
 		}
 		const text = "one (two) é\n\n\tthree \"four\"\n  five 世界\n\nlast"
 		e := open(t, text)
+		golang := syntax.Named("go")
+		e.View().setLanguage(golang)
 		for _, k := range ParseKeys(s) {
 			if e.prompt != nil && k.Code == Enter {
 				k.Code = Esc // commands such as ":w" would touch real files
@@ -294,6 +300,15 @@ func FuzzKeys(f *testing.F) {
 			}
 			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+v.height {
 				t.Fatalf("cursor on line %d is off screen from %d", v.Cursor.Line, v.Top)
+			}
+			if v.language != golang {
+				continue // a different file
+			}
+			fresh := syntax.NewHighlighter(golang, v.Line)
+			for n := range v.Len() {
+				if got, want := e.Colors(v.File, n), fresh.Line(n); !slices.Equal(got, want) {
+					t.Fatalf("line %d of %q is colored %v, want %v", n+1, v.Bytes(), got, want)
+				}
 			}
 		}
 		e.recording = ""
