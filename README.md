@@ -57,7 +57,7 @@ goedit notes.txt
 If you've never used a modal editor, four things will get you through: `i` starts typing, `Esc` stops, `:w` saves, and
 `:q` quits. The [Tutorial](docs/tutorial.md) goes on from there.
 
-It's developed on macOS, and also builds for Linux, FreeBSD, and Windows.
+It's developed on macOS and tested on Linux and Windows too. It also builds for FreeBSD.
 
 ## The Basics
 
