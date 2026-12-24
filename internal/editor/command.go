@@ -452,8 +452,14 @@ func substitute(e *Editor, v *View, x exCommand) {
 		return
 	}
 	parts := splitUnescaped(x.arg[1:], x.arg[0])
-	parts = append(parts, "", "") // the last parts are optional
-	pattern, repl, flags := parts[0], parts[1], parts[2]
+	for len(parts) < 3 { // the last ones are optional
+		parts = append(parts, "")
+	}
+	pattern, repl, flags := parts[0], parts[1], strings.Join(parts[2:], x.arg[:1])
+	if rest := strings.TrimLeft(flags, "gi "); rest != "" { // better than doing something else than was meant
+		e.fail("Unknown flag: " + rest[:text.Next(rest, 0)] + " (there are only g and i)")
+		return
+	}
 	re := e.search.re
 	if pattern != "" {
 		if strings.Contains(flags, "i") {
