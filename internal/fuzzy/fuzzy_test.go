@@ -25,6 +25,20 @@ func TestMatch(t *testing.T) {
 		{"go main", "main.go", "[main].[go]"},
 		{"go zz", "main.go", ""},
 		{"é", "caf\u00e9", "caf[\u00e9]"},
+		{"é", "\u00c9cole.txt", "[\u00c9]cole.txt"},
+		{"École", "l'école École", "l'école [École]"},
+		{"é", "àΩ.txt", ""}, // they have a byte in common
+		{"é", "a/cafe\u0301.txt", "a/caf[e]\u0301.txt"},
+		{"e\u0301", "café", "caf[é]"},
+		{"e", "cafe\u0301", ""},
+		{"ab", "xe\u0301a-b", "xe\u0301[a]-[b]"},
+		{"мир", "привет/Мир.md", "привет/[Мир].md"},
+		{"界", "世界.txt", "世[界].txt"},
+		{"世界", "世/x/界", "[世]/x/[界]"},
+		{"ii", "İstanbul/i", "[İ]stanbul/[i]"},
+		{"nb", "naïve—bar_b", "[n]aïve—[b]ar_b"},
+		{"é", "plain", ""},
+		{"ab", "a" + strings.Repeat("é", 200) + "b", "[a]" + strings.Repeat("é", 200) + "[b]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.query+" in "+tt.s, func(t *testing.T) {
@@ -60,6 +74,7 @@ func TestFilter(t *testing.T) {
 		{"main", true, []string{"cmd/main.go"}},
 		{"go ed", true, []string{"editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
 		{"zzz", true, nil},
+		{"é", true, nil},
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprint(tt.query, tt.shortest), func(t *testing.T) {
@@ -85,6 +100,7 @@ func TestFilterManyTexts(t *testing.T) {
 
 func FuzzMatch(f *testing.F) {
 	f.Add("ed go", "internal/Editor/é.go")
+	f.Add("e\u0301", "\u00c9\u0301\xff")
 	f.Fuzz(func(t *testing.T, query, s string) {
 		if len(query) > 30 || len(s) > 200 {
 			return
@@ -100,7 +116,17 @@ func FuzzMatch(f *testing.F) {
 }
 
 func BenchmarkFilter(b *testing.B) {
-	for b.Loop() {
-		Filter("edgo", 100_000, true, func(i int) string { return "internal/some/deep/path/editor/file_name.go" })
+	for _, bb := range []struct{ name, query, text string }{
+		{"plain", "edgo", "internal/some/deep/path/editor/file_name.go"},
+		{"no match", "edgz", "internal/some/deep/path/editor/file_name.go"},
+		{"accents", "édgo", "internal/some/deep/path/éditor/file_name.go"},
+		{"accents apart", "édgo", "internal/some/deep/path/e\u0301ditor/file_name.go"},
+	} {
+		b.Run(bb.name, func(b *testing.B) {
+			texts := []string{bb.text, bb.text + "x"} // never the same one twice running
+			for b.Loop() {
+				Filter(bb.query, 100_000, true, func(i int) string { return texts[i%2] })
+			}
+		})
 	}
 }

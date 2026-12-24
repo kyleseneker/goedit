@@ -22,7 +22,7 @@ Type a few letters from the path, in order. `edpick` finds `internal/editor/pick
 follow each other count for more, so the best match is usually at the top.
 
 Separate words with spaces to match them in any order: `test buffer` finds `internal/buffer/buffer_test.go`. A word
-ignores case unless it has a capital letter in it.
+ignores case unless it has a capital letter in it. Accents count, so `é` finds `École.txt` but `e` doesn't.
 
 ## Searching the Project
 
