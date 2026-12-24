@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -379,12 +378,12 @@ func (e *Editor) load(uri string, loaded []*File) (*File, error) {
 	if f := cmp.Or(e.opened(path), withPath(loaded, path)); f != nil {
 		return f, nil
 	}
-	if _, err := os.Stat(path); err != nil {
-		return nil, err
-	}
 	b, err := buffer.Load(short(path))
 	if err != nil {
 		return nil, err
+	}
+	if b.IsNew() {
+		return nil, fmt.Errorf("%s doesn't exist", b.Path)
 	}
 	return e.newFile(b), nil
 }

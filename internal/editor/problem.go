@@ -145,8 +145,8 @@ func short(path string) string {
 	here, _ := filepath.Abs(".") // or nothing, which path isn't relative to
 	for _, dir := range []string{here, realPath(here)} {
 		if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
-			return rel
+			return tidy(rel)
 		}
 	}
-	return path
+	return tidy(path)
 }

@@ -163,7 +163,7 @@ func (p *prompt) completePath() {
 			continue
 		}
 		if entry.IsDir() {
-			name += string(filepath.Separator)
+			name += "/"
 		}
 		if !found {
 			best, found = name, true

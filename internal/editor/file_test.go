@@ -150,6 +150,20 @@ func TestOpenedNowhere(t *testing.T) {
 	}
 }
 
+func TestTidy(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"a", "a"},
+		{"./a//b/../c", "a/c"},
+		{filepath.Join("..", "a", "b"), "../a/b"},
+		{"~/a", "~/a"},
+	}
+	for _, tt := range tests {
+		if got := tidy(tt.in); got != tt.want {
+			t.Errorf("tidy(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
 func TestViewIsKeptWhileHidden(t *testing.T) {
 	e := workspace(t)
 	if err := os.WriteFile("a", []byte(strings.Repeat("x\n", 100)), 0o644); err != nil {

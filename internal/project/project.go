@@ -42,8 +42,8 @@ const maxFiles = 200_000
 // better, so this matters only outside a repository.
 var skipped = []string{"node_modules", "vendor", "target", "dist", "build", "__pycache__"}
 
-// Files lists the files in a project, relative to its root. In a Git repository
-// those are the ones that aren't ignored.
+// Files lists the files in a project, relative to its root and with forward
+// slashes. In a Git repository those are the ones that aren't ignored.
 func Files(ctx context.Context, root string) []string {
 	// The option stops a repository from choosing a program for Git to run.
 	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false",
@@ -51,9 +51,6 @@ func Files(ctx context.Context, root string) []string {
 	cmd.Dir = root
 	if out, err := cmd.Output(); err == nil {
 		files := strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
-		for i, f := range files {
-			files[i] = filepath.FromSlash(f)
-		}
 		slices.Sort(files)
 		return slices.Compact(files)
 	}
@@ -68,7 +65,7 @@ func Files(ctx context.Context, root string) []string {
 			return fs.SkipDir
 		case d.Type().IsRegular():
 			rel, _ := filepath.Rel(root, path) // can't fail: path is inside root
-			files = append(files, rel)
+			files = append(files, filepath.ToSlash(rel))
 		}
 		return nil
 	})

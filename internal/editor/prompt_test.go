@@ -75,16 +75,15 @@ func TestPathCompletion(t *testing.T) {
 	if err := os.MkdirAll("src/deep", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sep := string(filepath.Separator)
 	tests := []struct{ in, want string }{
 		{"e ap", "e apple."},
 		{"e apple.g", "e apple.go"},
-		{"e s", "e src" + sep},
-		{"e src" + sep, "e src" + sep + "deep" + sep},
-		{"e ~" + sep + "apple.g", "e ~" + sep + "apple.go"},
+		{"e s", "e src/"},
+		{"e src/", "e src/deep/"},
+		{"e ~/apple.g", "e ~/apple.go"},
 		{"e .h", "e .hidden"},
 		{"e zzz", "e zzz"},
-		{"e missing" + sep, "e missing" + sep},
+		{"e missing/", "e missing/"},
 		{"e ét", "e été1"},
 		{"e ", "e "}, // nothing in common, and hidden files don't count
 		{"ap", "ap"},

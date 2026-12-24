@@ -210,7 +210,7 @@ func (e *Editor) pickFile() {
 	e.fetch(e.pick("Files", nil), func(ctx context.Context) []choice {
 		var all []choice
 		for _, path := range project.Files(ctx, dir) {
-			all = append(all, choice{text: path, path: filepath.Join(dir, path)})
+			all = append(all, choice{text: path, path: tidy(filepath.Join(dir, path))})
 		}
 		return all
 	})
@@ -263,7 +263,7 @@ func (e *Editor) pickText(pattern string) {
 				}
 				all = append(all, choice{
 					text: where + strings.TrimSpace(h.Text), at: at,
-					path: filepath.Join(dir, h.Path), placed: true,
+					path: tidy(filepath.Join(dir, h.Path)), placed: true,
 					from: buffer.Pos{Line: h.Line, Col: h.Start}, to: buffer.Pos{Line: h.Line, Col: h.End},
 				})
 			}

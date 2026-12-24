@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -70,11 +71,7 @@ func TestFiles(t *testing.T) {
 			if tt.ended {
 				cancel()
 			}
-			got := Files(ctx, root)
-			for i := range got {
-				got[i] = filepath.ToSlash(got[i])
-			}
-			if !slices.Equal(got, tt.want) {
+			if got := Files(ctx, root); !slices.Equal(got, tt.want) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
@@ -117,7 +114,11 @@ func TestSearch(t *testing.T) {
 
 func TestGitCopy(t *testing.T) {
 	const pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:0\n"
-	root := tree(t, map[string]string{"a.txt": "one\n", "sub/b: c.txt": "two\r\n", "empty": "", "big": pointer, "new.txt": "new\n"})
+	odd := "b: c.txt"
+	if runtime.GOOS == "windows" {
+		odd = "b c.txt" // a name can't have a colon in it there
+	}
+	root := tree(t, map[string]string{"a.txt": "one\n", "sub/" + odd: "two\r\n", "empty": "", "big": pointer, "new.txt": "new\n"})
 	git := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command("git", args...)
@@ -142,7 +143,7 @@ func TestGitCopy(t *testing.T) {
 		ok         bool
 	}{
 		{filepath.Join(root, "a.txt"), "one\n", true},
-		{filepath.Join(root, "sub", "b: c.txt"), "two\r\n", true},
+		{filepath.Join(root, "sub", odd), "two\r\n", true},
 		{filepath.Join(root, "empty"), "", true},
 		{filepath.Join(root, "link"), "one\n", true},
 		{filepath.Join(root, "big"), pointer, false},

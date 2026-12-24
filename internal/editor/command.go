@@ -3,6 +3,7 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -286,7 +287,7 @@ func (e *Editor) finishSaving(f *File) bool {
 func (e *Editor) write(f *File, x exCommand) bool {
 	path, err := f.Path, error(nil)
 	if x.arg != "" {
-		path = expandHome(x.arg)
+		path = filepath.ToSlash(expandHome(x.arg))
 		err = f.SaveAs(path, x.bang)
 	} else {
 		err = f.Save(x.bang)
@@ -365,7 +366,7 @@ func (e *Editor) Execute(command string) { e.execute(command) }
 
 func edit(e *Editor, v *View, x exCommand) {
 	if x.arg != "" {
-		if err := e.Open(x.arg); err != nil {
+		if err := e.Open(expandHome(x.arg)); err != nil {
 			e.fail("Can't open " + x.arg + ": " + err.Error())
 		}
 		return

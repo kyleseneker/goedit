@@ -2,6 +2,7 @@ package editor
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -126,6 +127,7 @@ func TestChoosing(t *testing.T) {
 		{"file", "<C-p>dt<Enter>", "sub/deep.txt:1 1"},
 		{"file seen before", ":e sub/deep.txt<Enter>j:e a<Enter><C-p>dt<Enter>", "sub/deep.txt:2 1"},
 		{"match", " /needle<Enter>", "sub/deep.txt:2 1"},
+		{"file in a directory called ~", "<C-p>home<Enter>", "~/home:1 1"},
 		{"side by side", "<C-p>dt<C-v>", "sub/deep.txt:1 2"},
 		{"one above the other", " /needle<C-s>", "sub/deep.txt:2 2"},
 		{"nothing", ":e a<Enter><C-p>zzz<Enter>", "a:1 1"},
@@ -143,6 +145,7 @@ func TestChoosing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := library(t)
+			write(t, "~/home", "x")
 			typeSlowly(e, tt.keys)
 			v := e.View()
 			got := v.Path + ":" + strconv.Itoa(v.Cursor.Line+1) + " " + strconv.Itoa(len(e.Windows()))
@@ -234,6 +237,9 @@ func TestPreview(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.name == "not allowed" && runtime.GOOS == "windows" {
+				t.Skip("there, a mode can't keep anyone from reading a file")
+			}
 			e := library(t)
 			write(t, "big", big)
 			write(t, "huge", strings.Repeat("x", maxPreview+1))

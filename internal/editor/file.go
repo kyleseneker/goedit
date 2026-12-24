@@ -216,7 +216,7 @@ func (e *Editor) add(b *buffer.Buffer) *File {
 
 // Open loads a file and shows it, or switches to it if it is already open.
 func (e *Editor) Open(path string) error {
-	path = filepath.Clean(expandHome(path))
+	path = tidy(path)
 	if f := e.opened(path); f != nil {
 		e.showFile(f)
 		return nil
@@ -232,6 +232,10 @@ func (e *Editor) Open(path string) error {
 	}
 	return nil
 }
+
+// tidy returns a path in the form that goedit shows: the shortest one, and with
+// forward slashes, which Windows takes as well.
+func tidy(path string) string { return filepath.ToSlash(filepath.Clean(path)) }
 
 // opened returns the file with the given path, if it is open.
 func (e *Editor) opened(path string) *File { return withPath(e.files, path) }

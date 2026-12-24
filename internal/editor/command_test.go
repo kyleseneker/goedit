@@ -127,6 +127,7 @@ func TestFiles(t *testing.T) {
 		{name: "open new", keys: ":e new<Enter>", showing: "new", total: 1, message: `"new" new file`},
 		{name: "open two", keys: ":e a<Enter>:e b<Enter>", showing: "b", total: 2},
 		{name: "open again", keys: ":e a<Enter>:e b<Enter>:e ./a<Enter>", showing: "a", total: 2},
+		{name: "open at home", keys: ":e ~/old<Enter>", showing: "home/old", total: 1, message: `"home/old" 1 line`},
 		{name: "open directory", keys: ":e .<Enter>", total: 1, message: "Can't open .: . is a directory"},
 		{name: "keeps an unnamed file with text", keys: "ix<Esc>:e a<Enter>", showing: "a", total: 2},
 		{name: "enew", keys: ":e a<Enter>:enew<Enter>", total: 2},
@@ -143,6 +144,7 @@ func TestFiles(t *testing.T) {
 
 		{name: "write", keys: ":e a<Enter>x:w<Enter>", showing: "a", total: 1, message: `"a" saved, 1 line`, file: "a", want: "aa\n"},
 		{name: "write a copy", keys: ":e a<Enter>x:w c<Enter>", showing: "a", total: 1, message: `"c" saved`, file: "c", want: "aa\n"},
+		{name: "write at home", keys: ":e a<Enter>:w ~/c<Enter>", showing: "a", total: 1, message: `"home/c" saved`, file: "home/c", want: "aaa\n"},
 		{name: "refuses to overwrite", keys: ":e a<Enter>:w b<Enter>", showing: "a", total: 1, message: "already exists (add ! to overwrite)", file: "b", want: "bbb\n"},
 		{name: "overwrites when told", keys: ":e a<Enter>:w! b<Enter>", showing: "a", total: 1, file: "b", want: "aaa\n"},
 		{name: "asks for a name", keys: "ihi<Esc>:w<Enter>c<Enter>", showing: "c", total: 1, file: "c", want: "hi\n"},
@@ -168,6 +170,9 @@ func TestFiles(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := workspace(t)
+			write(t, "home/old", "old\n")
+			t.Setenv("HOME", "home")
+			t.Setenv("USERPROFILE", "home")
 			typeKeys(e, tt.keys)
 			if got := e.View().Path; got != tt.showing {
 				t.Errorf("showing %q, want %q", got, tt.showing)

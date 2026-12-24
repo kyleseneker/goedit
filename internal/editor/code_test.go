@@ -239,7 +239,7 @@ func TestRename(t *testing.T) {
 		{"nonsense", `3`, " rx<Enter>", "|one two\ntwo one", "json: cannot unmarshal number"},
 		{"refused", `!it's taken`, " rx<Enter>", "|one two\ntwo one", "gopls: it's taken"},
 		{"wants to move files", `{"documentChanges":[{"kind":"rename"}]}`, " rx<Enter>", "|one two\ntwo one", "this would rename files, which isn't supported"},
-		{"a file that is gone", `{"changes":{"$DIR/gone":[]}}`, " rx<Enter>", "|one two\ntwo one", "stat "},
+		{"a file that is gone", `{"changes":{"$DIR/gone":[]}}`, " rx<Enter>", "|one two\ntwo one", "gone doesn't exist"},
 		{"a directory", `{"changes":{"$DIR/sub":[]}}`, " rx<Enter>", "|one two\ntwo one", "sub"},
 		{"not a file", `{"changes":{"http://x":[]}}`, " rx<Enter>", "|one two\ntwo one", "http://x isn't a file"},
 		{"no word there", both, ":%d<Enter> r", "|", noWord},
