@@ -26,7 +26,10 @@ var (
 	tripleSingle = quote{pair: pair{"'''", "'''"}, multi: true}
 )
 
-var slashStar = []pair{{"/*", "*/"}}
+var (
+	slashStar = []pair{{"/*", "*/"}}
+	angles    = []pair{{"<!--", "-->"}}
+)
 
 var languages = []*Language{
 	{
@@ -143,13 +146,13 @@ var languages = []*Language{
 		keywords: words(`ADD ARG AS CMD COPY ENTRYPOINT ENV EXPOSE FROM HEALTHCHECK LABEL MAINTAINER ONBUILD RUN SHELL
 			STOPSIGNAL USER VOLUME WORKDIR`),
 	},
-	{Name: "html", custom: markup},
-	{Name: "markdown", custom: markdown},
+	{Name: "html", blocks: angles, custom: markup},
+	{Name: "markdown", blocks: angles, custom: markdown},
 	{Name: "diff", custom: byPrefix([]prefix{
 		{"diff ", Heading}, {"index ", Comment}, {"+++", Heading}, {"---", Heading},
 		{"@@", Constant}, {"+", Added}, {"-", Removed},
 	})},
-	{Name: "commit", custom: byPrefix([]prefix{{"#", Comment}})},
+	{Name: "commit", comments: []string{"#"}, custom: byPrefix([]prefix{{"#", Comment}})},
 	{Name: "text", custom: byPrefix(nil)},
 }
 

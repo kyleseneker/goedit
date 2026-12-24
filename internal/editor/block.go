@@ -99,7 +99,7 @@ func (e *Editor) operateOnBlock(v *View, b block, c command) {
 		if c.op == "c" {
 			e.typeAcross(v, places)
 		}
-	case ">", "<":
+	case ">", "<", "gc":
 		operators[c.op](e, v, span{buffer.Pos{Line: b.top}, buffer.Pos{Line: b.bottom}, true}, c)
 	default:
 		b.edit(v, cases[c.op])

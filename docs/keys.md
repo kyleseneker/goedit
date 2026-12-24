@@ -68,6 +68,7 @@ Follow one with a motion or a text object, or double it for whole lines. In Visu
 | `y` | `yy` | Copy |
 | `>` `<` | `>>` `<<` | Indent, unindent |
 | `gu` `gU` `g~` | `gugu` `gUgU` `g~g~` | Lower case, upper case, swap case |
+| `gc` | `gcc` | Turn lines into comments, or back |
 
 ## Text Objects
 

@@ -39,3 +39,15 @@ func TestTablesNameRealLanguages(t *testing.T) {
 		}
 	}
 }
+
+func TestComment(t *testing.T) {
+	tests := []struct{ language, open, end string }{
+		{"go", "//", ""}, {"python", "#", ""}, {"css", "/*", "*/"}, {"html", "<!--", "-->"}, {"markdown", "<!--", "-->"},
+		{"commit", "#", ""}, {"diff", "", ""}, {"text", "", ""},
+	}
+	for _, tt := range tests {
+		if open, end := Named(tt.language).Comment(); open != tt.open || end != tt.end {
+			t.Errorf("%s: got %q and %q", tt.language, open, end)
+		}
+	}
+}

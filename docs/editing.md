@@ -44,11 +44,12 @@ An operator acts on whatever the motion after it covers:
 | `y` | Yank, which means copy |
 | `>` `<` | Indent, unindent |
 | `gu` `gU` `g~` | Lower case, upper case, swap case |
+| `gc` | Turn lines into comments, or back if they all are already |
 
 So `y}` copies to the end of the paragraph, `dt,` deletes up to the next comma, and `d/end` followed by `Enter` deletes
 up to the next `end`.
 
-Doubling an operator makes it act on whole lines: `dd`, `yy`, `>>`. `3dd` deletes three lines.
+Doubling an operator makes it act on whole lines: `dd`, `yy`, `>>`, `gcc`. `3dd` deletes three lines.
 
 ## Text Objects
 

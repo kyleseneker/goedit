@@ -87,6 +87,18 @@ type Language struct {
 	custom func(l *Language, line string, st State) ([]Span, State)
 }
 
+// Comment returns what goes around text to make it a comment. The second part
+// is empty if comments end with the line, and both are if there are none.
+func (l *Language) Comment() (open, end string) {
+	switch {
+	case len(l.comments) > 0:
+		return l.comments[0], ""
+	case len(l.blocks) > 0:
+		return l.blocks[0].open, l.blocks[0].close
+	}
+	return "", ""
+}
+
 // maxLine is the longest line worth coloring. Beyond this it is almost always
 // data or generated code, and reading it for every key press would be slow.
 const maxLine = 20_000
