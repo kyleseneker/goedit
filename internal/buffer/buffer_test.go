@@ -3,6 +3,7 @@ package buffer
 import (
 	"bytes"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,46 @@ func TestReplace(t *testing.T) {
 				t.Errorf("undo gave %q, want %q", got, tt.text)
 			}
 		})
+	}
+}
+
+func TestAdjust(t *testing.T) {
+	// "ab\ncd\nef" with "b\nc" replaced by "X", "X\nY" or nothing.
+	tests := []struct {
+		name string
+		end  Pos
+		in   Pos
+		want Pos
+	}{
+		{"before", Pos{0, 2}, Pos{0, 0}, Pos{0, 0}},
+		{"at the start", Pos{0, 2}, Pos{0, 1}, Pos{0, 1}},
+		{"inside", Pos{0, 2}, Pos{1, 0}, Pos{0, 1}},
+		{"just after", Pos{0, 2}, Pos{1, 1}, Pos{0, 2}},
+		{"later on the line", Pos{0, 2}, Pos{1, 2}, Pos{0, 3}},
+		{"next line", Pos{0, 2}, Pos{2, 1}, Pos{1, 1}},
+		{"next line, same number of lines", Pos{1, 1}, Pos{2, 1}, Pos{2, 1}},
+		{"later on the line after a deletion", Pos{0, 1}, Pos{1, 2}, Pos{0, 2}},
+	}
+	for _, tt := range tests {
+		c := Change{Pos{0, 1}, Pos{1, 1}, tt.end}
+		if got := c.Adjust(tt.in); got != tt.want {
+			t.Errorf("%s: %v became %v, want %v", tt.name, tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestOnChange(t *testing.T) {
+	b := FromString("one two")
+	var got []Change
+	b.OnChange = func(c Change) { got = append(got, c) }
+	b.Replace(Pos{0, 0}, Pos{0, 3}, "1\n2")
+	b.Replace(Pos{0, 0}, Pos{0, 1}, "1") // no change
+	b.Undo()
+	b.Redo()
+	do := Change{Pos{0, 0}, Pos{0, 3}, Pos{1, 1}}
+	undo := Change{Pos{0, 0}, Pos{1, 1}, Pos{0, 3}}
+	if want := []Change{do, undo, do}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

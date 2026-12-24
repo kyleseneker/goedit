@@ -1,0 +1,214 @@
+package editor
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/text"
+)
+
+// File is an open file: its text, and what the editor knows about it. It stays
+// open whether or not a window is showing it.
+type File struct {
+	*buffer.Buffer
+
+	// Indentation, detected from the file or taken from the settings.
+	TabWidth   int
+	ShiftWidth int
+	ExpandTab  bool
+
+	marks  map[string]buffer.Pos
+	parked *View // from the last window to stop showing it, to come back to
+}
+
+func (e *Editor) newFile(b *buffer.Buffer) *File {
+	f := &File{
+		TabWidth: e.TabWidth, ShiftWidth: e.ShiftWidth, ExpandTab: e.ExpandTab,
+		marks: map[string]buffer.Pos{},
+	}
+	e.setBuffer(f, b)
+	f.detectIndent()
+	return f
+}
+
+// setBuffer gives a file its text, or replaces it.
+func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
+	f.Buffer = b
+	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
+}
+
+// changed keeps every position in a file pointing at the same text when the
+// text around it changes. The cursor of the current window is left alone, as
+// whatever is making the change will place it.
+func (e *Editor) changed(f *File, c buffer.Change) {
+	for name, p := range f.marks {
+		f.marks[name] = c.Adjust(p)
+	}
+	for _, w := range e.windows() {
+		v := w.view
+		if v.File != f {
+			continue
+		}
+		for i, p := range v.jumps {
+			v.jumps[i] = c.Adjust(p)
+		}
+		v.last.anchor, v.last.cursor = c.Adjust(v.last.anchor), c.Adjust(v.last.cursor)
+		if w != e.focus {
+			v.Cursor = c.Adjust(v.Cursor)
+			v.Top = c.Adjust(buffer.Pos{Line: v.Top}).Line
+		}
+	}
+}
+
+// detectIndent adopts the indentation style a file already uses.
+func (f *File) detectIndent() {
+	tabs, spaces, smallest := 0, 0, 0
+	for i := range min(f.Len(), 2000) {
+		line := f.Line(i)
+		in := text.Indent(line)
+		switch {
+		case in == "" || len(in) == len(line):
+		case in[0] == '\t':
+			tabs++
+		case len(in) >= 2: // a single space is usually comment alignment
+			spaces++
+			if smallest == 0 || len(in) < smallest {
+				smallest = len(in)
+			}
+		}
+	}
+	if tabs > spaces {
+		f.ExpandTab = false
+		f.ShiftWidth = f.TabWidth
+	} else if spaces > tabs {
+		f.ExpandTab = true
+		if smallest <= 8 {
+			f.ShiftWidth = smallest
+		}
+	}
+}
+
+// Name returns the file's path, or a stand-in if it has none.
+func (f *File) Name() string {
+	if f.Path == "" {
+		return "[No Name]"
+	}
+	return f.Path
+}
+
+// describe summarises a file, for Ctrl-G and after opening it.
+func (f *File) describe() string {
+	s := fmt.Sprintf("%q %s", f.Name(), plural(f.Len(), "line"))
+	if f.IsNew() {
+		s = fmt.Sprintf("%q new file", f.Name())
+	}
+	if format := f.Format(); format != "" {
+		s += " [" + format + "]"
+	}
+	return s
+}
+
+// unused reports whether a file is an empty one that was never written in.
+func (f *File) unused() bool {
+	return f.Path == "" && !f.Modified() && f.Len() == 1 && f.Line(0) == ""
+}
+
+// current returns the position in e.files of the file being edited.
+func (e *Editor) current() int { return slices.Index(e.files, e.View().File) }
+
+// Files returns how many files are open and which one is showing, from 1.
+func (e *Editor) Files() (current, total int) { return e.current() + 1, len(e.files) }
+
+// Show switches to an open file, counting from 0 in the order they were opened.
+func (e *Editor) Show(n int) { e.showFile(e.files[max(0, min(n, len(e.files)-1))]) }
+
+// showFile puts a file in the current window.
+func (e *Editor) showFile(f *File) {
+	old := e.focus.view.File
+	if f == old {
+		return
+	}
+	old.parked = e.focus.view
+	e.focus.view = e.viewOf(f)
+}
+
+// reveal goes to a window showing a file, or shows it in this one.
+func (e *Editor) reveal(f *File) {
+	for _, w := range e.windows() {
+		if w.view.File == f {
+			e.focusOn(w)
+			return
+		}
+	}
+	e.showFile(f)
+}
+
+// viewOf returns a view of a file for a window that isn't showing it yet. If
+// another window is, it starts at the same place; otherwise it picks up where
+// the file was last left.
+func (e *Editor) viewOf(f *File) *View {
+	for _, w := range e.windows() {
+		if w.view.File == f {
+			return w.view.copy()
+		}
+	}
+	if f.parked != nil {
+		return f.parked
+	}
+	return &View{File: f}
+}
+
+// visible reports whether any window is showing a file.
+func (e *Editor) visible(f *File) bool {
+	return slices.ContainsFunc(e.windows(), func(w *pane) bool { return w.view.File == f })
+}
+
+// add opens a file after the current one and shows it. It takes the place of
+// an empty one that was never used.
+func (e *Editor) add(b *buffer.Buffer) *File {
+	f, old := e.newFile(b), e.View().File
+	e.files = slices.Insert(e.files, e.current()+1, f)
+	e.showFile(f)
+	if old.unused() && !e.visible(old) {
+		e.files = slices.DeleteFunc(e.files, func(f *File) bool { return f == old })
+	}
+	return f
+}
+
+// Open loads a file and shows it, or switches to it if it is already open.
+func (e *Editor) Open(path string) error {
+	path = filepath.Clean(expandHome(path))
+	for _, f := range e.files {
+		if f.Path != "" && filepath.Clean(f.Path) == path {
+			e.showFile(f)
+			return nil
+		}
+	}
+	b, err := buffer.Load(path)
+	if err != nil {
+		return err
+	}
+	f := e.add(b)
+	e.info(f.describe())
+	if name := f.Recovered(); name != "" {
+		e.info("Unsaved changes from a crash are in " + name)
+	}
+	return nil
+}
+
+// closeFile forgets a file. Windows showing it move on to the one before.
+func (e *Editor) closeFile(f *File) {
+	i := slices.Index(e.files, f)
+	e.files = slices.Delete(e.files, i, i+1)
+	if len(e.files) == 0 {
+		e.files = []*File{e.newFile(buffer.New(""))}
+	}
+	next := e.files[max(0, i-1)]
+	for _, w := range e.windows() {
+		if w.view.File == f {
+			w.view = e.viewOf(next)
+		}
+	}
+}

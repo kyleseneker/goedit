@@ -91,11 +91,11 @@ func init() {
 		"H": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 			return v.firstNonBlank(min(v.Top+c.times()-1, v.Len()-1)), true
 		}},
-		"M": {shape: linewise, jump: true, move: func(e *Editor, v *View, _ command) (buffer.Pos, bool) {
-			return v.firstNonBlank((v.Top + min(v.Top+e.height, v.Len()) - 1) / 2), true
+		"M": {shape: linewise, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
+			return v.firstNonBlank((v.Top + min(v.Top+v.height, v.Len()) - 1) / 2), true
 		}},
-		"L": {shape: linewise, jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
-			return v.firstNonBlank(max(v.Top, min(v.Top+e.height, v.Len())-c.times())), true
+		"L": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+			return v.firstNonBlank(max(v.Top, min(v.Top+v.height, v.Len())-c.times())), true
 		}},
 		"%": {shape: inclusive, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.matchingBracket(v.Cursor)

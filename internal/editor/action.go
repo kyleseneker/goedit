@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -90,17 +91,17 @@ func init() {
 		"q": {run: startMacro},
 		"@": {run: runMacro},
 
-		"<C-e>":      both(func(e *Editor, v *View, c command) { e.scrollLines(v, c.times()) }),
-		"<C-y>":      both(func(e *Editor, v *View, c command) { e.scrollLines(v, -c.times()) }),
+		"<C-e>":      both(func(_ *Editor, v *View, c command) { scrollLines(v, c.times()) }),
+		"<C-y>":      both(func(_ *Editor, v *View, c command) { scrollLines(v, -c.times()) }),
 		"<C-d>":      both(func(e *Editor, v *View, c command) { e.halfPage(v, 1) }),
 		"<C-u>":      both(func(e *Editor, v *View, c command) { e.halfPage(v, -1) }),
 		"<C-f>":      both(func(e *Editor, v *View, c command) { e.page(v, true, c.times()) }),
 		"<C-b>":      both(func(e *Editor, v *View, c command) { e.page(v, false, c.times()) }),
 		"<PageDown>": both(func(e *Editor, v *View, c command) { e.page(v, true, c.times()) }),
 		"<PageUp>":   both(func(e *Editor, v *View, c command) { e.page(v, false, c.times()) }),
-		"zt":         both(func(e *Editor, v *View, _ command) { v.Top = v.Cursor.Line }),
-		"zz":         both(func(e *Editor, v *View, _ command) { v.Top = max(0, v.Cursor.Line-e.height/2) }),
-		"zb":         both(func(e *Editor, v *View, _ command) { v.Top = max(0, v.Cursor.Line-e.height+1) }),
+		"zt":         both(func(_ *Editor, v *View, _ command) { v.Top = v.Cursor.Line }),
+		"zz":         both(func(_ *Editor, v *View, _ command) { v.Top = max(0, v.Cursor.Line-v.height/2) }),
+		"zb":         both(func(_ *Editor, v *View, _ command) { v.Top = max(0, v.Cursor.Line-v.height+1) }),
 
 		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
@@ -108,6 +109,7 @@ func init() {
 		"ZZ":    {run: func(e *Editor, _ *View, _ command) { e.execute("x") }},
 		"ZQ":    {run: func(e *Editor, _ *View, _ command) { e.execute("q!") }},
 	}
+	maps.Copy(actions, windowActions())
 }
 
 // commandKey handles a key in Normal and Visual mode.
@@ -480,20 +482,20 @@ func runMacro(e *Editor, _ *View, c command) {
 }
 
 // scrollLines moves the window, taking the cursor along only at the edges.
-func (e *Editor) scrollLines(v *View, n int) {
+func scrollLines(v *View, n int) {
 	v.Top = max(0, min(v.Top+n, v.Len()-1))
-	context := min(3, (e.height-1)/2)
-	low, high := v.Top+context, v.Top+e.height-1-context
+	context := min(3, (v.height-1)/2)
+	low, high := v.Top+context, v.Top+v.height-1-context
 	if v.Top == 0 {
 		low = 0
 	}
 	v.Cursor = v.inLine(max(0, min(max(low, min(v.Cursor.Line, high)), v.Len()-1)))
 }
 
-func (e *Editor) halfPage(v *View, dir int) { e.scrollBy(v, dir*max(1, e.height/2)) }
+func (e *Editor) halfPage(v *View, dir int) { e.scrollBy(v, dir*max(1, v.height/2)) }
 
 func (e *Editor) page(v *View, down bool, count int) {
-	n := count * max(1, e.height-2)
+	n := count * max(1, v.height-2)
 	if !down {
 		n = -n
 	}

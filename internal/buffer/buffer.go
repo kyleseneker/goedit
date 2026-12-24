@@ -30,6 +30,24 @@ func Order(a, b Pos) (Pos, Pos) {
 	return a, b
 }
 
+// Change says that the text between From and To was replaced by text that now
+// ends at End.
+type Change struct{ From, To, End Pos }
+
+// Adjust returns where a position ends up after the change. One inside the
+// text that was replaced moves to its start.
+func (c Change) Adjust(p Pos) Pos {
+	switch {
+	case p.Before(c.From):
+		return p
+	case p.Before(c.To):
+		return c.From
+	case p.Line == c.To.Line:
+		return Pos{c.End.Line, c.End.Col + p.Col - c.To.Col}
+	}
+	return Pos{p.Line + c.End.Line - c.To.Line, p.Col}
+}
+
 type edit struct {
 	start    Pos
 	old, new string
@@ -46,6 +64,10 @@ const neverSaved = -1
 // Buffer is the text of one file. It always has at least one line.
 type Buffer struct {
 	Path string
+
+	// OnChange is told about every edit, including those made by undo and
+	// redo, just after it happens. It may be nil.
+	OnChange func(Change)
 
 	lines []string
 
@@ -200,6 +222,9 @@ func (b *Buffer) splice(from, to Pos, s string) Pos {
 	repl[n] += tail
 	b.lines = slices.Replace(b.lines, from.Line, to.Line+1, repl...)
 	b.version++
+	if b.OnChange != nil {
+		b.OnChange(Change{from, to, end})
+	}
 	return end
 }
 

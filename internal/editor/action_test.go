@@ -292,7 +292,7 @@ func FuzzKeys(f *testing.F) {
 			if c := v.Clamp(v.Cursor); c != v.Cursor {
 				t.Fatalf("cursor at %v isn't on a character, nearest is %v", v.Cursor, c)
 			}
-			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+e.height {
+			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+v.height {
 				t.Fatalf("cursor on line %d is off screen from %d", v.Cursor.Line, v.Top)
 			}
 		}
@@ -306,7 +306,7 @@ func FuzzKeys(f *testing.F) {
 				break
 			}
 		}
-		if got := string(e.View().Bytes()); len(e.views) == 1 && got != text {
+		if got := string(e.View().Bytes()); len(e.files) == 1 && got != text {
 			t.Fatalf("undoing everything gave %q", got)
 		}
 	})

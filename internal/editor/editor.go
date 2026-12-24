@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
-	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // Mode decides what a key press means.
@@ -50,11 +49,12 @@ type Clipboard interface {
 type Editor struct {
 	Settings
 
-	views []*View
-	cur   int
+	files []*File
+	root  *pane // all the windows
+	focus *pane // the window being used
 	mode  Mode
 
-	width, height int // size of the area showing text
+	width, height int // size of the area holding the windows
 
 	pending []Key // the start of a command that isn't complete yet
 	prompt  *prompt
@@ -97,12 +97,21 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		registers: map[string]Register{},
 		macros:    map[string][]Key{},
 	}
-	e.views = []*View{newView(buffer.New(""), s)}
+	e.reset(buffer.New(""))
 	return e
 }
 
-// View returns the file being edited.
-func (e *Editor) View() *View { return e.views[e.cur] }
+// reset starts afresh with one window showing one file.
+func (e *Editor) reset(b *buffer.Buffer) {
+	f := e.newFile(b)
+	e.files = []*File{f}
+	e.root = &pane{view: &View{File: f}}
+	e.focus = e.root
+	e.arrange()
+}
+
+// View returns the window being used.
+func (e *Editor) View() *View { return e.focus.view }
 
 // Mode returns the current mode.
 func (e *Editor) Mode() Mode { return e.mode }
@@ -125,16 +134,11 @@ func (e *Editor) Pending() string {
 // Recording returns the name of the macro being recorded, or "".
 func (e *Editor) Recording() string { return e.recording }
 
-// Files returns how many files are open and which one is showing, from 1.
-func (e *Editor) Files() (current, total int) { return e.cur + 1, len(e.views) }
-
-// Resize sets the size of the area showing text.
+// Resize sets the size of the area holding the windows and their status bars.
 func (e *Editor) Resize(width, height int) {
 	e.width, e.height = max(1, width), max(1, height)
-	e.scroll()
+	e.arrange()
 }
-
-func (e *Editor) scroll() { e.View().scroll(e.width, e.height, 3) }
 
 // HandleKey processes one key press or paste.
 func (e *Editor) HandleKey(k Key) {
@@ -149,7 +153,7 @@ func (e *Editor) HandleKey(k Key) {
 		e.recorded = append(e.recorded, k)
 	}
 	e.press(k)
-	e.scroll()
+	e.arrange()
 }
 
 // idle reports whether the next key starts a new command.
@@ -230,17 +234,17 @@ func (e *Editor) selected() span {
 	return span{from, to, false}
 }
 
-// SelectedIn returns the selected byte range of line n. The end is one past
-// the line's length if the line break is selected too.
-func (e *Editor) SelectedIn(n int) (from, to int, ok bool) {
-	if !e.selecting() {
+// SelectedIn returns the selected byte range of line n in a window. The end is
+// one past the line's length if the line break is selected too.
+func (e *Editor) SelectedIn(v *View, n int) (from, to int, ok bool) {
+	if !e.selecting() || v != e.View() {
 		return 0, 0, false
 	}
 	s := e.selected()
 	if n < s.from.Line || n > s.to.Line {
 		return 0, 0, false
 	}
-	to = len(e.View().Line(n)) + 1
+	to = len(v.Line(n)) + 1
 	if !s.lines {
 		if n == s.from.Line {
 			from = s.from.Col
@@ -252,20 +256,14 @@ func (e *Editor) SelectedIn(n int) (from, to int, ok bool) {
 	return from, to, from < to
 }
 
-// CursorColumn returns the display column of the cursor within its line.
-func (e *Editor) CursorColumn() int {
-	v := e.View()
-	return text.Column(v.line(), v.Cursor.Col, v.TabWidth)
-}
-
 // Recover saves every modified file beside the original and returns the paths
 // written. It is for use when the program is about to die.
 func (e *Editor) Recover() (paths []string, err error) {
-	for _, v := range e.views {
-		if !v.Modified() {
+	for _, f := range e.files {
+		if !f.Modified() {
 			continue
 		}
-		p, werr := v.WriteRecovery()
+		p, werr := f.WriteRecovery()
 		if werr != nil {
 			err = werr
 			continue

@@ -37,6 +37,7 @@ func TestSettings(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.arg, func(t *testing.T) {
 			e := open(t, "a")
+			e.Number = true
 			typeKeys(e, ":set "+tt.arg+"<Enter>")
 			msg, isError := e.Message()
 			if isError != tt.isError || msg != tt.message {

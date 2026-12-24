@@ -2,28 +2,26 @@ package editor
 
 import (
 	"math"
+	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
-// View is an open file: its text, where the cursor is, and which part of it
-// is on screen.
+// View is a window's place in a file: where the cursor is, and which part of
+// the text is on screen.
 type View struct {
-	*buffer.Buffer
+	*File
 	Cursor buffer.Pos
 	Top    int // first visible line
 	Left   int // first visible display column
+	Gutter int // columns taken by line numbers
 
-	// Indentation, detected from the file or taken from the settings.
-	TabWidth   int
-	ShiftWidth int
-	ExpandTab  bool
+	width, height int // size of the area showing text
 
 	want   int        // display column that vertical movement aims for
 	anchor buffer.Pos // the fixed end of the visual selection
 	last   selection  // for gv
-	marks  map[string]buffer.Pos
 
 	jumps []buffer.Pos
 	jump  int // index into jumps; len(jumps) when not navigating
@@ -36,49 +34,24 @@ type selection struct {
 
 const endOfLine = math.MaxInt // a want column meaning "stay at the line's end"
 
-func newView(b *buffer.Buffer, s Settings) *View {
-	v := &View{
-		Buffer: b, TabWidth: s.TabWidth, ShiftWidth: s.ShiftWidth,
-		ExpandTab: s.ExpandTab, marks: map[string]buffer.Pos{},
-	}
-	v.detectIndent()
-	return v
-}
-
-// detectIndent adopts the indentation style a file already uses.
-func (v *View) detectIndent() {
-	tabs, spaces, smallest := 0, 0, 0
-	for i := range min(v.Len(), 2000) {
-		line := v.Line(i)
-		in := text.Indent(line)
-		switch {
-		case in == "" || len(in) == len(line):
-		case in[0] == '\t':
-			tabs++
-		case len(in) >= 2: // a single space is usually comment alignment
-			spaces++
-			if smallest == 0 || len(in) < smallest {
-				smallest = len(in)
-			}
-		}
-	}
-	if tabs > spaces {
-		v.ExpandTab = false
-		v.ShiftWidth = v.TabWidth
-	} else if spaces > tabs {
-		v.ExpandTab = true
-		if smallest <= 8 {
-			v.ShiftWidth = smallest
-		}
-	}
+// copy returns a separate view of the same place.
+func (v *View) copy() *View {
+	c := *v
+	c.jumps = slices.Clone(v.jumps)
+	return &c
 }
 
 func (v *View) line() string { return v.Line(v.Cursor.Line) }
 
+// CursorColumn returns the display column of the cursor within its line.
+func (v *View) CursorColumn() int {
+	return text.Column(v.line(), v.Cursor.Col, v.TabWidth)
+}
+
 // moveTo puts the cursor at p and makes its column the one to aim for.
 func (v *View) moveTo(p buffer.Pos) {
 	v.Cursor = v.Clamp(p)
-	v.want = text.Column(v.line(), v.Cursor.Col, v.TabWidth)
+	v.want = v.CursorColumn()
 }
 
 // inLine returns the position in line n nearest the wanted column.
@@ -131,10 +104,10 @@ func (v *View) backward(p buffer.Pos) (buffer.Pos, bool) {
 	return p, false
 }
 
-// scroll brings the cursor into a window of the given size, keeping some
-// context around it. This is the only place that decides scrolling for cursor
+// scroll brings the cursor into view, keeping some context around it. This is the only place that decides scrolling for cursor
 // movement, so no command can leave the cursor off screen.
-func (v *View) scroll(width, height, context int) {
+func (v *View) scroll(context int) {
+	width, height := v.width, v.height
 	context = max(0, min(context, (height-1)/2))
 	v.Top = min(v.Top, v.Cursor.Line-context)
 	below := min(context, v.Len()-1-v.Cursor.Line) // don't scroll past the end

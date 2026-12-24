@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/gdamore/tcell/v3"
 	"github.com/gdamore/tcell/v3/color"
@@ -20,30 +19,24 @@ var (
 	failure   = plain.Foreground(color.PaletteColor(1))
 	selected  = plain.Reverse(true)
 	found     = plain.Foreground(color.PaletteColor(0)).Background(color.PaletteColor(3))
-	statusBar = plain.Reverse(true)
+	statusBar = plain.Reverse(true).Bold(true)
+	idleBar   = plain.Reverse(true).Dim(true)
 )
 
-// The bottom two rows are the status bar and the message line.
-const bottomRows = 2
-
-// draw puts the editor's state on the screen.
+// draw puts the editor's state on the screen. The bottom row is for messages
+// and commands, and the windows share the rest.
 func draw(s tcell.Screen, e *editor.Editor) {
 	w, h := s.Size()
-	gutter := gutterWidth(e, w)
-	e.Resize(w-gutter, h-bottomRows)
+	e.Resize(w, h-1)
 	s.Clear()
-
-	v := e.View()
-	for y := range h - bottomRows {
-		n := v.Top + y
-		if n >= v.Len() {
-			put(s, 0, y, w, "~", faint)
-			continue
+	for _, win := range e.Windows() {
+		drawWindow(s, e, win)
+		if x := win.X + win.W; x < w {
+			for y := win.Y; y < win.Y+win.H; y++ {
+				s.Put(x, y, "│", faint)
+			}
 		}
-		drawNumber(s, e, y, n, gutter)
-		drawLine(s, e, y, n, gutter, w)
 	}
-	drawStatus(s, e, h-2, w)
 
 	if label, input, cursor, ok := e.Prompt(); ok {
 		drawPrompt(s, h-1, w, label+input, len(label)+cursor)
@@ -56,7 +49,6 @@ func draw(s tcell.Screen, e *editor.Editor) {
 	}
 	put(s, 0, h-1, w, msg, style)
 
-	s.ShowCursor(gutter+e.CursorColumn()-v.Left, v.Cursor.Line-v.Top)
 	shape := tcell.CursorStyleSteadyBlock
 	if e.Mode() == editor.Insert {
 		shape = tcell.CursorStyleSteadyBar
@@ -64,24 +56,28 @@ func draw(s tcell.Screen, e *editor.Editor) {
 	s.SetCursorStyle(shape)
 }
 
-// gutterWidth returns the space for line numbers, or 0 if they are off or the
-// window is too narrow to spare it.
-func gutterWidth(e *editor.Editor, w int) int {
-	if !e.Number && !e.RelativeNumber {
-		return 0
+func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
+	v, right := win.View, win.X+win.W
+	for row := range win.H - 1 {
+		n, y := v.Top+row, win.Y+row
+		if n >= v.Len() {
+			put(s, win.X, y, right, "~", faint)
+			continue
+		}
+		drawNumber(s, e, v, win.X, y, n)
+		drawLine(s, e, v, win.X+v.Gutter, y, right, n)
 	}
-	g := max(3, len(strconv.Itoa(e.View().Len()))) + 1
-	if w < g+10 {
-		return 0
+	drawStatus(s, e, win)
+	if win.Focused {
+		s.ShowCursor(win.X+v.Gutter+v.CursorColumn()-v.Left, win.Y+v.Cursor.Line-v.Top)
 	}
-	return g
 }
 
-func drawNumber(s tcell.Screen, e *editor.Editor, y, n, gutter int) {
-	if gutter == 0 {
+func drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y, n int) {
+	if v.Gutter == 0 {
 		return
 	}
-	at := e.View().Cursor.Line
+	at := v.Cursor.Line
 	num, style := n+1, faint
 	if n == at {
 		style = plain
@@ -89,19 +85,19 @@ func drawNumber(s tcell.Screen, e *editor.Editor, y, n, gutter int) {
 	if e.RelativeNumber && (n != at || !e.Number) {
 		num = max(n-at, at-n)
 	}
-	put(s, 0, y, gutter, fmt.Sprintf("%*d", gutter-1, num), style)
+	put(s, x, y, x+v.Gutter, fmt.Sprintf("%*d", v.Gutter-1, num), style)
 }
 
-func drawLine(s tcell.Screen, e *editor.Editor, y, n, gutter, w int) {
-	v := e.View()
+// drawLine draws line n of a file in the columns from left up to right.
+func drawLine(s tcell.Screen, e *editor.Editor, v *editor.View, left, y, right, n int) {
 	line := v.Line(n)
-	from, to, hasSel := e.SelectedIn(n)
+	from, to, hasSel := e.SelectedIn(v, n)
 	matches := e.MatchesIn(line)
 
-	x := gutter - v.Left
+	x := left - v.Left
 	for c := range text.Cells(line, v.TabWidth) {
-		x = gutter + c.Col - v.Left
-		if x >= w {
+		x = left + c.Col - v.Left
+		if x >= right {
 			return
 		}
 		style := plain
@@ -117,11 +113,11 @@ func drawLine(s tcell.Screen, e *editor.Editor, y, n, gutter, w int) {
 		if hasSel && c.Start >= from && c.Start < to {
 			style = selected
 		}
-		drawCell(s, c, x, y, gutter, w, style)
+		drawCell(s, c, x, y, left, right, style)
 		x += c.Width
 	}
 	// Show that the line break is part of the selection.
-	if hasSel && to > len(line) && x >= gutter && x < w {
+	if hasSel && to > len(line) && x >= left && x < right {
 		s.Put(x, y, " ", selected)
 	}
 }
@@ -161,41 +157,40 @@ func put(s tcell.Screen, x, y, right int, str string, style tcell.Style) int {
 
 func width(s string) int { return text.Column(s, len(s), 1) }
 
-func drawStatus(s tcell.Screen, e *editor.Editor, y, w int) {
-	v := e.View()
-	for x := range w {
-		s.Put(x, y, " ", statusBar)
-	}
-
-	right := fmt.Sprintf(" %d/%d:%d ", v.Cursor.Line+1, v.Len(), e.CursorColumn()+1)
+// drawStatus draws the bar at the bottom of a window. Only the current window
+// has the mode and other passing details, which also marks it out.
+func drawStatus(s tcell.Screen, e *editor.Editor, win editor.Window) {
+	v, y, end := win.View, win.Y+win.H-1, win.X+win.W
+	style, left := idleBar, " "
+	right := fmt.Sprintf(" %d/%d:%d ", v.Cursor.Line+1, v.Len(), v.CursorColumn()+1)
 	if f := v.Format(); f != "" {
 		right = " " + f + " " + right
 	}
-	if p := e.Pending(); p != "" {
-		right = " " + p + " " + right
-	}
-	if r := e.Recording(); r != "" {
-		right = " recording @" + r + right
-	}
-
-	name := v.Path
-	if name == "" {
-		name = "[No Name]"
-	}
-	left := " " + e.Mode().String() + "  "
 	after := ""
 	if v.Modified() {
 		after = " +"
 	}
-	if cur, total := e.Files(); total > 1 {
-		after += fmt.Sprintf("  [%d/%d]", cur, total)
+	if win.Focused {
+		style, left = statusBar, " "+e.Mode().String()+"  "
+		if p := e.Pending(); p != "" {
+			right = " " + p + " " + right
+		}
+		if r := e.Recording(); r != "" {
+			right = " recording @" + r + right
+		}
+		if cur, total := e.Files(); total > 1 {
+			after += fmt.Sprintf("  [%d/%d]", cur, total)
+		}
+	}
+	for x := win.X; x < end; x++ {
+		s.Put(x, y, " ", style)
 	}
 
 	// If there isn't room for everything, the start of the path goes first.
-	room := w - width(left) - width(after) - width(right)
-	x := put(s, 0, y, w, left+shorten(name, room)+after, statusBar)
-	if at := w - width(right); at >= x {
-		put(s, at, y, w, right, statusBar)
+	room := win.W - width(left) - width(after) - width(right)
+	x := put(s, win.X, y, end, left+shorten(v.Name(), room)+after, style)
+	if at := end - width(right); at >= x {
+		put(s, at, y, end, right, style)
 	}
 }
 

@@ -34,12 +34,14 @@ func open(t *testing.T, marked string) *Editor {
 	if !ok {
 		before, after = "", marked
 	}
-	e := New(DefaultSettings(), &fakeClipboard{})
-	v := newView(buffer.FromString(before+after), e.Settings)
-	e.views = []*View{v}
+	s := DefaultSettings()
+	s.Number = false // so that the whole width shows text
+	e := New(s, &fakeClipboard{})
+	e.reset(buffer.FromString(before + after))
+	v := e.View()
 	line := strings.Count(before, "\n")
 	v.moveTo(buffer.Pos{Line: line, Col: len(before) - strings.LastIndexByte(before, '\n') - 1})
-	e.Resize(40, 10)
+	e.Resize(40, 11) // one row is the status bar
 	return e
 }
 
@@ -130,7 +132,7 @@ func TestModes(t *testing.T) {
 				t.Errorf("mode is %s, want %s", got, tt.mode)
 			}
 			got := ""
-			if from, to, ok := e.SelectedIn(0); ok {
+			if from, to, ok := e.SelectedIn(e.View(), 0); ok {
 				got = "one two\n"[from:to]
 			}
 			if got != tt.selected {
@@ -142,7 +144,7 @@ func TestModes(t *testing.T) {
 
 func TestStateForDisplay(t *testing.T) {
 	e := open(t, "\t|one")
-	if got := e.CursorColumn(); got != 4 {
+	if got := e.View().CursorColumn(); got != 4 {
 		t.Errorf("CursorColumn() = %d, want 4", got)
 	}
 	typeKeys(e, `"a2d`)
@@ -170,10 +172,10 @@ func TestInterruptHint(t *testing.T) {
 
 func TestResizeKeepsCursorVisible(t *testing.T) {
 	e := open(t, strings.Repeat("x\n", 50)+"|end")
-	for _, size := range [][2]int{{40, 3}, {1, 1}, {0, 0}, {80, 30}} {
+	for _, size := range [][2]int{{40, 4}, {1, 1}, {0, 0}, {80, 30}} {
 		e.Resize(size[0], size[1])
 		v := e.View()
-		if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+max(1, size[1]) {
+		if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+max(1, size[1]-1) {
 			t.Errorf("at %v the window starts at %d but the cursor is on %d", size, v.Top, v.Cursor.Line)
 		}
 	}

@@ -82,14 +82,21 @@ func TestScreen(t *testing.T) {
 			"  1 fghijklmnop", " NORMAL  f     1/1:26", "",
 		}, 14, 0},
 		{"wide character cut by the edge", "世世世世世世世世世世世\n", ":set nonu<Enter>8l", 15, 3, []string{
-			" 世世世世世", " NORMAL  f", "",
-		}, 5, 0},
+			" 世世世世世世", " NORMAL  f", "",
+		}, 7, 0},
 		{"unnamed", "one\n", ":enew<Enter>", 40, 3, []string{
 			"  1", " NORMAL  [No Name]  [2/2]        1/1:1", "",
 		}, 4, 0},
 		{"two files", "one\n", ":enew<Enter>:bp<Enter>", 40, 3, []string{
 			"  1 one", " NORMAL  f  [1/2]               1/1:1", message,
 		}, 4, 0},
+		{"side by side", "one\ntwo\n", ":set nonu<Enter><C-w>vj", 41, 5, []string{
+			"one                 │one", "two                 │two", "~                   │~",
+			" NORMAL  f 2/2:1 │ f 1/2:1", "",
+		}, 0, 1},
+		{"one above the other", "one\ntwo\n", "<C-w>s<C-w>jl", 30, 6, []string{
+			"  1 one", " f"+strings.Repeat(" ", 22)+"1/2:1", "  1 one", "  2 two", " NORMAL  f            1/2:2", "",
+		}, 5, 2},
 		{"tiny", "one\n", "", 1, 1, []string{`"`}, 0, 0},
 		{"very short", "one\n", "", 20, 2, []string{" NORMAL  f  1/1:1", message}, 4, 0},
 	}

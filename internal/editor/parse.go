@@ -124,13 +124,13 @@ func (p *parser) count() int {
 	return n
 }
 
-// name reads a command name, which is one key or, after g, z or Z, two.
+// name reads a command name, which is one key or, after g, z, Z or Ctrl-W, two.
 func (p *parser) name() (string, parsed) {
 	if p.done() {
 		return "", incomplete
 	}
 	s := p.next()
-	if s == "g" || s == "z" || s == "Z" {
+	if s == "g" || s == "z" || s == "Z" || s == "<C-w>" {
 		if p.done() {
 			return s, incomplete
 		}

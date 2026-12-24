@@ -3,8 +3,6 @@ package editor
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -54,16 +52,17 @@ func init() {
 	exCommands = map[string]func(*Editor, *View, exCommand){}
 	add(func(e *Editor, v *View, x exCommand) { e.save(v, x, nil) }, "w", "write")
 	add(func(e *Editor, v *View, x exCommand) {
-		e.save(v, x, func() { e.tryQuit(x.bang) })
+		e.save(v, x, func() { e.leave(x.bang) })
 	}, "wq")
 	add(func(e *Editor, v *View, x exCommand) {
 		if x.arg == "" && !v.Modified() {
-			e.tryQuit(x.bang)
+			e.leave(x.bang)
 			return
 		}
-		e.save(v, x, func() { e.tryQuit(x.bang) })
+		e.save(v, x, func() { e.leave(x.bang) })
 	}, "x", "xit")
-	add(func(e *Editor, _ *View, x exCommand) { e.tryQuit(x.bang) }, "q", "quit", "qa", "qall")
+	add(func(e *Editor, _ *View, x exCommand) { e.leave(x.bang) }, "q", "quit")
+	add(func(e *Editor, _ *View, x exCommand) { e.tryQuit(x.bang) }, "qa", "qall")
 	add(func(e *Editor, _ *View, x exCommand) { e.saveAll(x.bang) }, "wa", "wall")
 	add(func(e *Editor, _ *View, x exCommand) {
 		if e.saveAll(x.bang) {
@@ -72,13 +71,15 @@ func init() {
 	}, "wqa", "wqall", "xa", "xall")
 
 	add(edit, "e", "edit")
-	add(func(e *Editor, _ *View, _ exCommand) {
-		e.show(newView(buffer.New(""), e.Settings))
-	}, "enew")
+	add(func(e *Editor, _ *View, _ exCommand) { e.add(buffer.New("")) }, "enew")
+	add(splitCommand(false), "sp", "split")
+	add(splitCommand(true), "vs", "vsplit")
+	add(closeCommand, "clo", "close")
+	add(onlyCommand, "on", "only")
 	add(func(e *Editor, _ *View, _ exCommand) { e.cycle(1) }, "bn", "bnext")
 	add(func(e *Editor, _ *View, _ exCommand) { e.cycle(-1) }, "bp", "bprevious")
 	add(switchTo, "b", "buffer")
-	add(closeFile, "bd", "bdelete")
+	add(deleteFile, "bd", "bdelete")
 	add(listFiles, "ls", "files", "buffers")
 
 	add(func(e *Editor, v *View, x exCommand) { e.linesOp("d", v, x) }, "d", "delete")
@@ -211,25 +212,6 @@ func (e *Editor) linesOp(op string, v *View, x exCommand) {
 	e.apply(v, span{buffer.Pos{Line: x.from}, buffer.Pos{Line: x.to}, true}, command{op: op, reg: x.arg}, v.Cursor)
 }
 
-func displayName(v *View) string {
-	if v.Path == "" {
-		return "[No Name]"
-	}
-	return v.Path
-}
-
-// describe summarises a file, for Ctrl-G and after opening it.
-func (v *View) describe() string {
-	s := fmt.Sprintf("%q %s", displayName(v), plural(v.Len(), "line"))
-	if v.IsNew() {
-		s = fmt.Sprintf("%q new file", displayName(v))
-	}
-	if f := v.Format(); f != "" {
-		s += " [" + f + "]"
-	}
-	return s
-}
-
 // save writes a file, asking for a name if it has none. then runs if that
 // succeeds; it may be nil.
 func (e *Editor) save(v *View, x exCommand, then func()) {
@@ -280,13 +262,13 @@ func (e *Editor) saveFailed(path string, err error) {
 // saveAll saves every modified file, stopping at the first that fails.
 func (e *Editor) saveAll(force bool) bool {
 	n := 0
-	for i, v := range e.views {
-		if !v.Modified() {
+	for _, f := range e.files {
+		if !f.Modified() {
 			continue
 		}
-		if err := v.Save(force); err != nil {
-			e.cur = i // show the one that needs attention
-			e.saveFailed(displayName(v), err)
+		if err := f.Save(force); err != nil {
+			e.reveal(f) // it needs attention
+			e.saveFailed(f.Name(), err)
 			return false
 		}
 		n++
@@ -295,12 +277,19 @@ func (e *Editor) saveAll(force bool) bool {
 	return true
 }
 
+// leave closes the window, or quits if it is the only one.
+func (e *Editor) leave(force bool) {
+	if !e.closeWindow() {
+		e.tryQuit(force)
+	}
+}
+
 func (e *Editor) tryQuit(force bool) {
 	if !force {
-		for i, v := range e.views {
-			if v.Modified() {
-				e.cur = i
-				e.fail("Unsaved changes in " + displayName(v) + " (:w saves, :q! discards)")
+		for _, f := range e.files {
+			if f.Modified() {
+				e.reveal(f)
+				e.fail("Unsaved changes in " + f.Name() + " (:w saves, :q! discards)")
 				return
 			}
 		}
@@ -308,44 +297,8 @@ func (e *Editor) tryQuit(force bool) {
 	e.quit = true
 }
 
-// Open loads a file and shows it, or switches to it if it is already open.
-func (e *Editor) Open(path string) error {
-	path = filepath.Clean(expandHome(path))
-	for i, v := range e.views {
-		if v.Path != "" && filepath.Clean(v.Path) == path {
-			e.cur = i
-			return nil
-		}
-	}
-	b, err := buffer.Load(path)
-	if err != nil {
-		return err
-	}
-	v := newView(b, e.Settings)
-	e.show(v)
-	e.info(v.describe())
-	if name := v.Recovered(); name != "" {
-		e.info("Unsaved changes from a crash are in " + name)
-	}
-	return nil
-}
-
-// Show switches to an open file, counting from 0 in the order they were opened.
-func (e *Editor) Show(n int) { e.cur = max(0, min(n, len(e.views)-1)) }
-
 // Execute runs a ":" command, given without the colon.
 func (e *Editor) Execute(command string) { e.execute(command) }
-
-// show adds a file after the current one and switches to it. It takes the
-// place of an empty buffer that was never used.
-func (e *Editor) show(v *View) {
-	if cur := e.View(); cur.Path == "" && !cur.Modified() && cur.Len() == 1 && cur.Line(0) == "" {
-		e.views[e.cur] = v
-		return
-	}
-	e.cur++
-	e.views = slices.Insert(e.views, e.cur, v)
-}
 
 func edit(e *Editor, v *View, x exCommand) {
 	if x.arg != "" {
@@ -368,13 +321,14 @@ func edit(e *Editor, v *View, x exCommand) {
 		e.fail("Can't open " + v.Path + ": " + err.Error())
 		return
 	}
-	v.Buffer = b
+	e.setBuffer(v.File, b)
 	v.moveTo(v.Cursor)
 	e.info(v.describe())
 }
 
 func (e *Editor) cycle(by int) {
-	e.cur = (e.cur + by + len(e.views)) % len(e.views)
+	n := len(e.files)
+	e.showFile(e.files[(e.current()+by+n)%n])
 	e.info(e.View().describe())
 }
 
@@ -382,8 +336,8 @@ func switchTo(e *Editor, _ *View, x exCommand) {
 	n, err := strconv.Atoi(x.arg)
 	if err != nil {
 		n = 0
-		for i, v := range e.views {
-			if x.arg != "" && strings.Contains(v.Path, x.arg) {
+		for i, f := range e.files {
+			if x.arg != "" && strings.Contains(f.Path, x.arg) {
 				if n > 0 {
 					e.fail("More than one file matches " + x.arg)
 					return
@@ -392,34 +346,30 @@ func switchTo(e *Editor, _ *View, x exCommand) {
 			}
 		}
 	}
-	if n < 1 || n > len(e.views) {
+	if n < 1 || n > len(e.files) {
 		e.fail("No such file: " + x.arg)
 		return
 	}
-	e.cur = n - 1
+	e.Show(n - 1)
 	e.info(e.View().describe())
 }
 
-func closeFile(e *Editor, v *View, x exCommand) {
+func deleteFile(e *Editor, v *View, x exCommand) {
 	if v.Modified() && !x.bang {
 		e.fail("Unsaved changes (:bd! discards them)")
 		return
 	}
-	e.views = slices.Delete(e.views, e.cur, e.cur+1)
-	if len(e.views) == 0 {
-		e.views = []*View{newView(buffer.New(""), e.Settings)}
-	}
-	e.cur = min(e.cur, len(e.views)-1)
+	e.closeFile(v.File)
 }
 
 func listFiles(e *Editor, _ *View, _ exCommand) {
 	var names []string
-	for i, v := range e.views {
-		s := itoa(i+1) + ":" + displayName(v)
-		if v.Modified() {
+	for i, f := range e.files {
+		s := itoa(i+1) + ":" + f.Name()
+		if f.Modified() {
 			s += "+"
 		}
-		if i == e.cur {
+		if f == e.View().File {
 			s = "[" + s + "]"
 		}
 		names = append(names, s)
