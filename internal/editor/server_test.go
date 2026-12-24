@@ -448,6 +448,9 @@ func TestRealServers(t *testing.T) {
 		}
 	}
 	fine := func(e *Editor) bool { return len(e.View().problems) == 0 }
+	listed := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { p := e.Picker(); return p != nil && strings.Contains(list(p), want) }
+	}
 	on := func(want string) func(*Editor) bool {
 		return func(e *Editor) bool { return strings.HasPrefix(e.View().line(), want) }
 	}
@@ -469,7 +472,14 @@ func TestRealServers(t *testing.T) {
 				return slices.ContainsFunc(e.Popup(), func(l PopupLine) bool { return strings.Contains(l.Text, "greet says hello") })
 			}},
 			{"<Esc>gd", "the definition", on("func greet")},
-			{"wcwwelcome<Esc>u r<C-u>welcome<Enter>", "a new name", says("in 2 files")},
+			{"wgr", "where it's used", listed("b.go:3")},
+			{"<Esc> r<C-u>bye<Enter>", "a look at the new name", listed("func bye(name string)")},
+			{"<Esc>", "it to be dropped", says("Nothing was changed")},
+			{" r<C-u>bye<Enter>", "a look at it again", listed("var other = bye")},
+			{"<Enter>", "the new name", says("in 2 files")},
+			{" u", "the old name", says("Took it back in 2 files")},
+			{"cwwelcome<Esc>u r<C-u>welcome<Enter>", "a look at another", listed("Println(welcome(")},
+			{"<Enter>", "the other name", says("in 2 files")},
 			{":set formatonsave<Enter>:w<Enter>", "it to be saved", says(`"main.go" saved, 12 lines`)},
 			{":wa<Enter>", "the other to be saved", says("1 file saved")},
 		}, map[string]string{

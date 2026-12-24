@@ -194,6 +194,23 @@ func TestGroupedChangeUndoesTogether(t *testing.T) {
 	}
 }
 
+func TestChangesAreToldApart(t *testing.T) {
+	b := FromString("abc")
+	insert := func() { b.Insert(Pos{}, "x") }
+	undo, redo := func() { b.Undo() }, func() { b.Redo() }
+	steps := []struct {
+		do                 func()
+		undoable, redoable int
+	}{
+		{func() {}, 0, 0}, {insert, 1, 0}, {insert, 2, 0}, {undo, 1, 2}, {undo, 0, 1}, {redo, 1, 2}, {insert, 3, 0}, {undo, 1, 3},
+	}
+	for i, s := range steps {
+		if s.do(); b.Undoable() != s.undoable || b.Redoable() != s.redoable {
+			t.Errorf("step %d: %d could be undone and %d redone, want %d and %d", i, b.Undoable(), b.Redoable(), s.undoable, s.redoable)
+		}
+	}
+}
+
 // Apply random edits, then check that undo retraces every state exactly.
 func TestUndoRetracesRandomEdits(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))

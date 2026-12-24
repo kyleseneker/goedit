@@ -3,10 +3,8 @@ package editor
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -273,211 +271,9 @@ func (e *Editor) rename() {
 				e.fail(err.Error())
 				return
 			}
-			_ = e.applyEverywhere(s, w, steady)
+			e.propose("Rename "+old+" to "+name, s, w, steady, func() {})
 		})
 	}}
-}
-
-// applyEverywhere makes a server's changes to any number of files, or none of
-// them if there is anything wrong. Files that weren't open are opened, so that
-// nothing is written before the user says so. steady reports whether a file is
-// still as it was when the server was asked.
-func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) error {
-	targets, err := e.rehearse(s, w, steady)
-	if err != nil {
-		e.fail(oneLine(err.Error()))
-		return err
-	}
-	places, files := 0, map[*File]bool{}
-	for _, t := range targets {
-		if !slices.Contains(e.files, t.file) {
-			e.files = append(e.files, t.file)
-		}
-		_ = e.applyEdits(s, t.file, t.edits) // it went well on the copy
-		places += len(t.edits)
-		files[t.file] = true
-	}
-	switch {
-	case places == 0:
-		e.info("Nothing to change")
-	case len(files) > 1:
-		e.info(fmt.Sprintf("Changed %s in %s (:wa saves them)", plural(places, "place"), plural(len(files), "file")))
-	default:
-		e.info("Changed " + plural(places, "place"))
-	}
-	return nil
-}
-
-type target struct {
-	file  *File
-	edits []lsp.TextEdit
-}
-
-// rehearse finds the files that a server wants to change, and tries it out on
-// copies of them.
-func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) ([]target, error) {
-	if !slices.Contains(e.servers, s) {
-		return nil, errors.New(s.name + " is no longer running")
-	}
-	changes, err := w.Files()
-	if err != nil {
-		return nil, err
-	}
-	// A file may be listed under several names, such as by way of a symlink and
-	// without it. Only one can count, or it would be changed twice. If the
-	// server was given the text, it is for the name that came with it.
-	var loaded []*File
-	files, names := make([]*File, len(changes)), map[*File]string{}
-	for i, c := range changes {
-		f, err := e.load(c.URI, loaded)
-		if err != nil {
-			return nil, err
-		}
-		if names[f] == "" || c.URI == f.id().URI {
-			names[f] = c.URI
-		}
-		files[i], loaded = f, append(loaded, f)
-	}
-	var targets []target
-	copies := map[*File]*File{}
-	for i, c := range changes {
-		f := files[i]
-		if c.URI != names[f] {
-			continue
-		}
-		if copies[f] == nil {
-			if !steady(f) || !s.upToDate(f, c.Version) {
-				return nil, fmt.Errorf("%s isn't as %s last saw it, so nothing was changed", f.Name(), s.name)
-			}
-			copies[f] = &File{Buffer: f.Copy()}
-		}
-		if err := e.applyEdits(s, copies[f], c.Edits); err != nil {
-			return nil, err
-		}
-		targets = append(targets, target{f, c.Edits})
-	}
-	return targets, nil
-}
-
-// upToDate reports whether a file's text is what a server believes it to be.
-// version is what the server says it is, or 0.
-func (s *server) upToDate(f *File, version int) bool {
-	if d := &f.doc; d.server == s && d.open {
-		return version == 0 || version == d.version
-	}
-	return version == 0 && !f.Modified() && f.CheckDisk() == nil // it can only have read the file
-}
-
-// load returns a file that is open or among those loaded already, or else reads
-// it. It is up to the caller to add it to the open ones.
-func (e *Editor) load(uri string, loaded []*File) (*File, error) {
-	path, err := lsp.Path(uri)
-	if err != nil {
-		return nil, err
-	}
-	if f := cmp.Or(e.opened(path), withPath(loaded, path)); f != nil {
-		return f, nil
-	}
-	b, err := buffer.Load(short(path))
-	if err != nil {
-		return nil, err
-	}
-	if b.IsNew() {
-		return nil, fmt.Errorf("%s doesn't exist", b.Path)
-	}
-	return e.newFile(b), nil
-}
-
-// checkEdits makes sure that changes are to places that a file has, and to
-// different ones.
-func checkEdits(f *File, edits []lsp.TextEdit) error {
-	sorted := slices.Clone(edits)
-	slices.SortStableFunc(sorted, func(a, b lsp.TextEdit) int {
-		return falseFirst(b.Range.Start.Before(a.Range.Start), a.Range.Start.Before(b.Range.Start))
-	})
-	var last lsp.Position // where the one before ends
-	for _, t := range sorted {
-		from, to := t.Range.Start, t.Range.End
-		if from.Before(last) || to.Before(from) || from.Character < 0 || from.Line > f.Len() {
-			return errors.New("the changes to " + f.Name() + " make no sense, so none were made")
-		}
-		last = to
-	}
-	return nil
-}
-
-// applyEdits makes a server's changes to a file as one that can be undone, or
-// none of them if they make no sense. The cursor stays with the text it is on.
-func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
-	if err := checkEdits(f, edits); err != nil {
-		return err
-	}
-	type edit struct {
-		from, to buffer.Pos
-		text     string
-	}
-	var all []edit
-	for _, t := range edits {
-		one := edit{s.fromServer(f, t.Range.Start), s.fromServer(f, t.Range.End), normalizeBreaks(t.NewText)}
-		if t.Range.End.Line >= f.Len() {
-			// Servers see an empty line after the last one, which we don't have.
-			one.text = strings.TrimSuffix(one.text, "\n")
-			if t.Range.Start.Line >= f.Len() && one.text != "" {
-				one.text = "\n" + one.text
-			} else if one.text == "" && one.from.Col == 0 && one.from.Line > 0 {
-				one.from = f.lineEnd(one.from.Line - 1)
-			}
-		}
-		all = append(all, one)
-	}
-	// From the end backwards, so that each leaves the places of the rest alone.
-	slices.SortStableFunc(all, func(a, b edit) int {
-		return falseFirst(b.from.Before(a.from), a.from.Before(b.from))
-	})
-	v := e.View()
-	cursor := v.Cursor
-	f.Begin(cursor)
-	defer f.Commit()
-	for _, t := range slices.Backward(all) {
-		from, to, text := f.trim(t.from, t.to, t.text)
-		end := f.Replace(from, to, text)
-		if v.File == f {
-			cursor = buffer.Change{From: from, To: to, End: end}.Adjust(cursor)
-		}
-	}
-	if v.File == f {
-		v.moveTo(cursor)
-	}
-	return nil
-}
-
-// trim narrows a replacement down to the lines it really changes. Some servers
-// answer with the whole file, which would lose the cursor's place.
-func (f *File) trim(from, to buffer.Pos, s string) (buffer.Pos, buffer.Pos, string) {
-	for from.Line < to.Line {
-		old := f.Slice(from, f.lineEnd(from.Line)) + "\n"
-		rest, same := strings.CutPrefix(s, old)
-		if !same {
-			break
-		}
-		from, s = buffer.Pos{Line: from.Line + 1}, rest
-	}
-	for from.Line < to.Line && to.Line > 0 {
-		old := "\n" + f.Slice(buffer.Pos{Line: to.Line}, to)
-		rest, same := strings.CutSuffix(s, old)
-		if !same {
-			break
-		}
-		to, s = f.lineEnd(to.Line-1), rest
-	}
-	end := f.lineEnd(from.Line)
-	if to.Before(end) {
-		end = to
-	}
-	if rest, same := strings.CutPrefix(s, f.Slice(from, end)); same && (rest == "" || rest[0] == '\n') {
-		from, s = end, rest // only what follows the line changes
-	}
-	return from, to, s
 }
 
 const formatting = "documentFormattingProvider"
@@ -564,10 +360,10 @@ func (e *Editor) carryOut(s *server, a lsp.Action, steady func(*File) bool) {
 		})
 		return
 	}
-	if a.Edit != nil && e.applyEverywhere(s, *a.Edit, steady) != nil {
-		return
-	}
-	if a.Command != nil {
+	command := func() {
+		if a.Command == nil {
+			return
+		}
 		a.Command.Title = ""
 		e.call(s, patience, "workspace/executeCommand", a.Command, func(_ json.RawMessage, err error) {
 			if err != nil {
@@ -575,4 +371,9 @@ func (e *Editor) carryOut(s *server, a lsp.Action, steady func(*File) bool) {
 			}
 		})
 	}
+	if a.Edit == nil {
+		command()
+		return
+	}
+	e.propose(a.Title, s, *a.Edit, steady, command)
 }

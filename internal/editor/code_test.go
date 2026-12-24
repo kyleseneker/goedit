@@ -2,7 +2,6 @@ package editor
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -230,8 +229,8 @@ func TestRename(t *testing.T) {
 	const text = "|one two\ntwo one\n"
 	tests := []struct{ name, answer, keys, want, message string }{
 		{"one file", `{"changes":{"$DIR/main.go":[` + textEdit(0, 0, 0, 3, "uno") + `]}}`, " r<C-u>uno<Enter>", "|uno two\ntwo one", "Changed 1 place"},
-		{"two files", both, " r<C-u>uno<Enter>", "|uno two\ntwo uno", "Changed 3 places in 2 files (:wa saves them)"},
-		{"undone", both, " r<C-u>uno<Enter>u", "|one two\ntwo one", ""},
+		{"two files", both, " r<C-u>uno<Enter><Enter>", "|uno two\ntwo uno", "Changed 3 places in 2 files (:wa saves, Space u takes it back)"},
+		{"undone", both, " r<C-u>uno<Enter><Enter>u", "|one two\ntwo one", "Undone in this file only (Space u takes it back in 1 other)"},
 		{"nothing to do", `null`, " r<C-u>uno<Enter>", "|one two\ntwo one", "Nothing to change"},
 		{"same name", both, " r<Enter>", "|one two\ntwo one", ""},
 		{"no name", both, " r<C-u><Enter>", "|one two\ntwo one", ""},
@@ -258,7 +257,7 @@ func TestRename(t *testing.T) {
 	}
 
 	e, s := coding(t, text, answers{"textDocument/rename": both})
-	typeSlowly(e, " r<C-u>uno<Enter>")
+	typeSlowly(e, " r<C-u>uno<Enter><Enter>")
 	if got := s.last("textDocument/rename"); !strings.Contains(got, `"newName":"uno"`) {
 		t.Errorf("it was asked %s", got)
 	}
@@ -274,191 +273,6 @@ func TestRename(t *testing.T) {
 	typeKeys(e, " r")
 	if msg, _ := e.Message(); msg != "gopls doesn't offer that" || e.prompt != nil {
 		t.Errorf("got message %q", msg)
-	}
-}
-
-// change is a server's change to one file.
-func change(name, version string, edits ...string) string {
-	return `{"textDocument":{"uri":"$DIR/` + name + `","version":` + version + `},"edits":[` + strings.Join(edits, ",") + `]}`
-}
-
-// Either everything that a server wants to change is changed, or nothing is.
-func TestApplyEverywhere(t *testing.T) {
-	const main = "one two\ntwo one\n"
-	first, inDeep := textEdit(0, 0, 0, 3, "uno"), textEdit(1, 7, 1, 10, "uno")
-	const outdated, nonsense = " isn't as gopls last saw it, so nothing was changed", " make no sense, so none were made"
-	tests := []struct {
-		name    string
-		changes []string
-		before  string // keys typed before asking
-		between string // and before the answer
-		disk    string // what is in the other file by then
-		message string // or "" if it should work
-	}{
-		{"this version", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)}, "", "", "", ""},
-		{"a later version", []string{change("sub/deep.txt", "0", inDeep), change("main.go", "3", first)}, "xu", "", "", ""},
-		{"no version", []string{change("main.go", "0", first), change("sub/deep.txt", "-1", inDeep)}, "", "", "", ""},
-		{"an old version", []string{change("sub/deep.txt", "null", inDeep), change("main.go", "1", first)}, "xu", "", "", "main.go" + outdated},
-		{"a version of a file that was closed", []string{change("main.go", "1", first), change("sub/deep.txt", "2", inDeep)}, "", "", "", "sub/deep.txt" + outdated},
-		{"another open file", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)}, ":e sub/deep.txt<Enter>:b1<Enter>", "", "", ""},
-		{"another file with changes", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
-			":e sub/deep.txt<Enter>xu:b1<Enter>:b2<Enter>ddu:s/x/y/<Enter>:b1<Enter>", "", "", "sub/deep.txt" + outdated},
-		{"another file that is changed meanwhile", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
-			":e sub/deep.txt<Enter>:b1<Enter>", ":b2<Enter>x:w<Enter>:b1<Enter>", "", "sub/deep.txt" + outdated},
-		{"another file that is opened and changed meanwhile", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
-			"", ":e sub/deep.txt<Enter>x:b1<Enter>", "", "sub/deep.txt" + outdated},
-		{"another file that is different on disk", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
-			":e sub/deep.txt<Enter>:b1<Enter>", "", "y\nneedle one\n", "sub/deep.txt" + outdated},
-		{"no such line", []string{change("main.go", "1", first), change("sub/deep.txt", "null", textEdit(3, 0, 3, 0, "x"))}, "", "", "", "the changes to sub/deep.txt" + nonsense},
-		{"before the first line", []string{change("main.go", "1", textEdit(-1, 0, 0, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
-		{"before the start of a line", []string{change("main.go", "1", textEdit(1, -1, 1, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
-		{"backwards", []string{change("main.go", "1", textEdit(1, 1, 1, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
-		{"overlapping", []string{change("main.go", "1", textEdit(0, 2, 0, 4, "x"), first)}, "", "", "", "the changes to main.go" + nonsense},
-		{"side by side", []string{change("main.go", "1", textEdit(0, 3, 0, 4, " "), first), change("sub/deep.txt", "null", inDeep)}, "", "", "", ""},
-		{"one on top of the other", []string{
-			change("main.go", "1", textEdit(0, 0, 0, 0, "a\nb\nc\nd\n")), change("sub/deep.txt", "null", textEdit(1, 7, 1, 10, "")),
-			change("main.go", "1", textEdit(4, 0, 4, 3, "uno")), change("sub/deep.txt", "null", textEdit(1, 7, 1, 7, "uno")), change("main.go", "1", textEdit(0, 0, 4, 0, "")),
-		}, "", "", "", ""},
-		{"files to delete", []string{change("main.go", "1", first), `{"kind":"delete","uri":"$DIR/sub/deep.txt"}`}, "", "", "", "this would delete files, which isn't supported"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e, _ := coding(t, main, answers{"textDocument/rename": `{"documentChanges":[` + strings.Join(tt.changes, ",") + `]}`})
-			typeSlowly(e, tt.before)
-			total := len(e.files)
-			typeKeys(e, " r<C-u>uno<Enter>"+tt.between)
-			if tt.disk != "" {
-				write(t, "sub/deep.txt", tt.disk)
-			}
-			if tt.between != "" {
-				total = 2
-			}
-			settle(e)
-			msg, bad := e.Message()
-			if tt.message == "" {
-				if !strings.HasPrefix(msg, "Changed ") || bad {
-					t.Errorf("got message %q", msg)
-				}
-				typeKeys(e, ":wa<Enter>")
-				if a, b := contents(t, "main.go"), contents(t, "sub/deep.txt"); a != "uno two\ntwo one\n" || b != "x\nneedle uno\n" {
-					t.Errorf("main.go has %q, the other %q", a, b)
-				}
-				return
-			}
-			if msg != tt.message || !bad {
-				t.Errorf("got message %q, want %q", msg, tt.message)
-			}
-			if got := string(e.files[0].Bytes()); got != main || e.files[0].Modified() && tt.before == "" {
-				t.Errorf("main.go became %q", got)
-			}
-			if len(e.files) != total {
-				t.Errorf("%d files are open, want %d", len(e.files), total)
-			}
-			if f := e.opened("sub/deep.txt"); f != nil && strings.Contains(string(f.Bytes()), "uno") {
-				t.Errorf("the other file became %q", f.Bytes())
-			}
-		})
-	}
-}
-
-// A server may know a file by two names, and give the changes to it for each.
-func TestTwoNames(t *testing.T) {
-	link := func(t *testing.T) {
-		t.Helper()
-		if err := os.Symlink(".", "alias"); err != nil {
-			t.Skip(err) // on Windows it needs extra privileges
-		}
-	}
-	main, deep := textEdit(1, 0, 1, 3, "total"), textEdit(1, 7, 1, 10, "total")
-	onDisk := textEdit(0, 0, 0, 3, "total") // where it was before a line was added above
-	tests := []struct{ name, changes string }{
-		{"by file", `"changes":{"$DIR/alias/main.go":[` + onDisk + `],"$DIR/main.go":[` + main + `],"$DIR/alias/sub/deep.txt":[` + deep + `],"$DIR/sub/deep.txt":[` + deep + `]}`},
-		{"in order", `"documentChanges":[` + strings.Join([]string{
-			change("alias/main.go", "null", onDisk), change("sub/deep.txt", "null", deep), change("main.go", "null", main), change("alias/sub/deep.txt", "null", deep),
-		}, ",") + `]`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e, _ := coding(t, "|add\n", answers{"textDocument/rename": "{" + tt.changes + "}"})
-			link(t)
-			typeSlowly(e, "Onew<Esc>j0 r<C-u>total<Enter>")
-			if msg, _ := e.Message(); msg != "Changed 2 places in 2 files (:wa saves them)" || len(e.files) != 2 {
-				t.Errorf("got message %q, with %d files open", msg, len(e.files))
-			}
-			typeKeys(e, ":wa<Enter>")
-			if a, b := contents(t, "main.go"), contents(t, "sub/deep.txt"); a != "new\ntotal\n" || b != "x\nneedle total\n" {
-				t.Errorf("main.go has %q, the other %q", a, b)
-			}
-		})
-	}
-
-	place := func(name string, line int) string {
-		return fmt.Sprintf(`{"uri":"$DIR/%s","range":%s}`, name, between(line, 0, line, 1))
-	}
-	e, _ := coding(t, "one\ntwo\n", answers{"textDocument/references": "[" + strings.Join([]string{
-		place("alias/main.go", 0), place("main.go", 0), place("main.go", 1), place("sub/deep.txt", 0), place("alias/sub/deep.txt", 0),
-	}, ",") + "]"})
-	link(t)
-	typeSlowly(e, "gr")
-	if got, want := list(e.Picker()), "> main.go:1: one\n  main.go:2: two\n  sub/deep.txt:1: x"; got != want {
-		t.Errorf("the list shows\n%s\nwant\n%s", got, want)
-	}
-}
-
-func TestApplyEdits(t *testing.T) {
-	tests := []struct{ name, text, edits, want string }{
-		{"one", "a|bc\n", textEdit(0, 1, 0, 2, "X"), "a|Xc"},
-		{"before the cursor", "abc|d\n", textEdit(0, 0, 0, 1, "XYZ"), "XYZbc|d"},
-		{"in the order given", "|a\n", textEdit(0, 1, 0, 1, "1") + "," + textEdit(0, 1, 0, 1, "2"), "|a12"},
-		{"in any order", "|abc\n", textEdit(0, 2, 0, 3, "3") + "," + textEdit(0, 0, 0, 1, "1"), "|1b3"},
-		{"a new line above", "one\nt|wo\n", textEdit(0, 0, 0, 0, "zero\n"), "zero\none\nt|wo"},
-		{"line breaks from elsewhere", "|a\n", textEdit(0, 1, 0, 1, "\r\nb"), "|a\nb"},
-		{"everything, much the same", "one\ntwo\nth|ree\nfour\n", textEdit(0, 0, 4, 0, "one\nTWO\nthree\nfour\n"), "one\nTWO\nth|ree\nfour"},
-		{"everything, no different", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\n"), "one\nt|wo"},
-		{"shorter", "one\nt|wo\nthree\n", textEdit(0, 0, 3, 0, "one\ntwo\n"), "one\nt|wo"},
-		{"longer", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\nthree\n"), "one\nt|wo\nthree"},
-		{"added after the last line", "|one\n", textEdit(1, 0, 1, 0, "two\n"), "|one\ntwo"},
-		{"the last line removed", "|one\ntwo\n", textEdit(1, 0, 2, 0, ""), "|one"},
-		{"everything removed", "o|ne\n", textEdit(0, 0, 1, 0, ""), "|"},
-		{"nothing at all", "o|ne\n", textEdit(1, 0, 1, 0, ""), "o|ne"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e, _ := coding(t, tt.text, answers{"textDocument/formatting": "[" + tt.edits + "]"})
-			typeSlowly(e, " =")
-			if got := marked(e); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-			if typeKeys(e, "u"); string(e.View().Bytes()) != strings.Replace(tt.text, "|", "", 1) {
-				t.Errorf("undo gave %q", e.View().Bytes())
-			}
-		})
-	}
-}
-
-func TestTrim(t *testing.T) {
-	tests := []struct{ text, to, want string }{
-		{"a\nb\nc", "a\nb\nc", ""},
-		{"a\nb\nc", "a\nX\nc", "1:0-1:1 X"},
-		{"a\nb\nc", "X\nb\nc", "0:0-0:1 X"},
-		{"a\nb\nc", "a\nb\nX", "2:0-2:1 X"},
-		{"a\nb\nc", "X", "0:0-2:1 X"},
-		{"a\nb\nc", "a\nb\nb\nc", "2:0-2:1 b\nc"},
-		{"a", "b", "0:0-0:1 b"},
-		{"a", "a\nb", "0:1-0:1 \nb"},
-		{"a\nb", "a", "0:1-1:1 "},
-		{"a\nb", "ab", "0:0-1:1 ab"},
-	}
-	for _, tt := range tests {
-		f := open(t, tt.text).View().File
-		from, to, s := f.trim(buffer.Pos{}, f.End(), tt.to)
-		got := fmt.Sprintf("%d:%d-%d:%d %s", from.Line, from.Col, to.Line, to.Col, s)
-		if tt.want == "" {
-			tt.want = "2:1-2:1 "
-		}
-		if got != tt.want {
-			t.Errorf("%q to %q: got %q, want %q", tt.text, tt.to, got, tt.want)
-		}
 	}
 }
 
@@ -645,6 +459,8 @@ func TestFix(t *testing.T) {
 			"> Do it", "|abc", "gopls: too late"},
 		{"an edit that can't be made", answers{"textDocument/codeAction": `[{"title":"Do it","edit":{"documentChanges":[` + change("main.go", "7") + `]},"command":"go"}]`,
 			"workspace/executeCommand": "!it went on regardless"}, "> Do it", "|abc", "main.go isn't as gopls last saw it"},
+		{"an edit and a command", answers{"textDocument/codeAction": `[{"title":"Do it","edit":` + edit + `,"command":"go"}]`, "workspace/executeCommand": "!it was asked"},
+			"> Do it", "|Abc", "gopls: it was asked"},
 		{"none", answers{"textDocument/codeAction": `[]`}, "", "|abc", "Nothing to suggest here"},
 		{"nonsense", answers{"textDocument/codeAction": `3`}, "", "|abc", "json: cannot unmarshal number"},
 	}

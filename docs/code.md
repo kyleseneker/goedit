@@ -84,9 +84,17 @@ Taking a name from a package you haven't imported adds the import too, if the se
 | `Space` `r` | Rename what's under the cursor, everywhere it's used |
 | `Space` `=` | Format the file |
 
-Renaming can change files you don't have open. goedit opens them without saving, so you can look first: `:wa` saves them
-all. If any of the files has changed in a way the server hasn't seen, nothing is renamed, and goedit says which file it
-was.
+If a new name changes other files too, you see every place first, as it would be. The arrow keys go through them, `Enter`
+makes all the changes, and `Esc` none. The same goes for anything else a server offers to change in several files.
+
+| Keys | Does |
+|------|------|
+| `Space` `u` | Undo the last change to several files, in all of them |
+
+goedit opens the files it changed without saving them; `:wa` saves them all. `u` undoes the change in one file only.
+`Space` `u` still works after you've saved, but not once you've changed one of the files in another way.
+
+If a file has changed in a way the server hasn't seen, nothing is renamed, and goedit says which file it was.
 
 To format each time you save, put `formatonsave` in your [config file](configuration.md#config-file). The file is saved
 as it is if there's a syntax error, or if you carry on typing before the server is done. `:wa` saves without formatting.

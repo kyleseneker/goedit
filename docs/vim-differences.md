@@ -10,6 +10,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | Case in searches | Ignored unless the pattern has a capital, as with Vim's `ignorecase` and `smartcase` |
 | `:s` flags | `g`, `i`, and `c` only. With any other, nothing is replaced |
 | Long lines | They wrap between words, as with Vim's `linebreak` |
+| `u` | It undoes a change to several files, such as a rename, only in the one you're in. [`Space` `u`](code.md#changing-code) undoes it in all of them |
 | Unsaved files | You can switch away from one without saving it, as with Vim's `hidden` |
 | `:w name` | It refuses if `name` exists, and `!` overwrites it |
 | Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |

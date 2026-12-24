@@ -17,6 +17,7 @@ var menu = []struct {
 	{Hint{"d", "list problems"}, (*Editor).pickProblem},
 	{Hint{"a", "fix or improve this"}, (*Editor).fix},
 	{Hint{"r", "rename this"}, (*Editor).rename},
+	{Hint{"u", "undo a change to several files"}, (*Editor).undoWide},
 	{Hint{"=", "format the file"}, (*Editor).formatFile},
 	{Hint{"c", "show what was here before"}, (*Editor).showHunk},
 	{Hint{"z", "take back the change here"}, (*Editor).undoHunk},

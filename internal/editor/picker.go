@@ -36,6 +36,10 @@ type Picker struct {
 
 	preview *File // the last file loaded for a preview
 
+	// accept, if set, makes this a list to agree to as a whole. The choices are
+	// only there to look at.
+	accept func()
+
 	places bool            // the choices are places, to go through one by one with ]q
 	in     map[*File][]int // which of them are in a file, once that is needed
 }
@@ -46,6 +50,7 @@ type choice struct {
 	at   []int  // what to pick out in the text, if not what was typed
 	run  func() // what choosing it does, or nil to go to the place below
 
+	show     *File  // what to show beside the list, or nil to go by path
 	path     string // a file to show beside the list; may be ""
 	from, to buffer.Pos
 	placed   bool // from and to mean something
@@ -75,7 +80,7 @@ func (p *Picker) filter() {
 
 // query returns what the choices have to match.
 func (p *Picker) query() string {
-	if p.search != nil {
+	if p.search != nil || p.accept != nil {
 		return ""
 	}
 	return p.input.text
@@ -118,6 +123,13 @@ func (e *Editor) pickerKey(k Key) {
 	case "<Esc>":
 		e.closePicker()
 	case "<Enter>", "<C-v>", "<C-s>":
+		if p.accept != nil {
+			if key == "<Enter>" {
+				e.picker = nil
+				p.accept()
+			}
+			return
+		}
 		e.closePicker()
 		if p.chosen < len(p.found) {
 			if p.places {
@@ -134,6 +146,9 @@ func (e *Editor) pickerKey(k Key) {
 	case "<PageDown>", "<C-f>":
 		p.move(10)
 	default:
+		if p.accept != nil {
+			return
+		}
 		before := p.input.text
 		if p.input.edit(k); p.input.text == before {
 			return
@@ -160,6 +175,11 @@ func (p *Picker) move(by int) {
 }
 
 func (e *Editor) closePicker() {
+	if e.picker.accept != nil { // it won't be true for long
+		e.picker = nil
+		e.info("Nothing was changed")
+		return
+	}
 	e.picker.cancel()
 	e.picked, e.picker = e.picker, nil
 }
@@ -341,17 +361,9 @@ func (e *Editor) pickText(pattern string) {
 			names := files()
 			added = slices.DeleteFunc(added, func(s string) bool { return slices.Contains(names, s) })
 			for _, h := range project.Search(ctx, dir, append(added, names...), unsaved, re, maxHits) {
-				where := fmt.Sprintf("%s:%d: ", h.Path, h.Line+1)
-				shift := len(where) - len(text.Indent(h.Text))
-				var at []int
-				for i := max(h.Start+shift, len(where)); i < h.End+shift; i++ {
-					at = append(at, i)
-				}
-				all = append(all, choice{
-					text: where + strings.TrimSpace(h.Text), at: at,
-					path: tidy(filepath.Join(dir, h.Path)), placed: true,
-					from: buffer.Pos{Line: h.Line, Col: h.Start}, to: buffer.Pos{Line: h.Line, Col: h.End},
-				})
+				c := found(h.Path, h.Line, h.Text, span{from: buffer.Pos{Line: h.Line, Col: h.Start}, to: buffer.Pos{Line: h.Line, Col: h.End}})
+				c.path = tidy(filepath.Join(dir, h.Path))
+				all = append(all, c)
 			}
 			return all
 		})
@@ -360,6 +372,20 @@ func (e *Editor) pickText(pattern string) {
 		p.input.insert(pattern)
 		p.search(pattern)
 	}
+}
+
+// found returns a choice for something in a line of a file, which it picks out.
+func found(name string, n int, line string, s span) choice {
+	where := fmt.Sprintf("%s:%d: ", name, n+1)
+	shift, end := len(where)-len(text.Indent(line)), len(line)
+	if s.to.Line == n {
+		end = s.to.Col
+	}
+	at := []int{}
+	for i := max(s.from.Col+shift, len(where)); i < end+shift; i++ {
+		at = append(at, i)
+	}
+	return choice{text: where + strings.TrimSpace(line), at: at, placed: true, from: s.from, to: s.to}
 }
 
 func (e *Editor) pickWord() {
@@ -383,7 +409,10 @@ func (e *Editor) Preview(width, height int) (v *View, from, to buffer.Pos) {
 		return nil, from, to
 	}
 	c := p.all[p.found[p.chosen]]
-	f := e.previewOf(c.path)
+	f := c.show
+	if f == nil {
+		f = e.previewOf(c.path)
+	}
 	if f == nil {
 		return nil, from, to
 	}

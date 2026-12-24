@@ -55,6 +55,7 @@ type edit struct {
 
 // change is a set of edits undone and redone as one.
 type change struct {
+	id     int // no two in a buffer have the same
 	edits  []edit
 	before Pos // cursor position when the change began
 }
@@ -86,6 +87,7 @@ type Buffer struct {
 	depth      int // nesting of Begin calls
 	savedAt    int // length of undo when last saved, or neverSaved
 	version    int
+	changes    int // how many there have been
 }
 
 // New returns an empty buffer that will save to path, which may be "".
@@ -277,6 +279,8 @@ func (b *Buffer) record() {
 	if len(b.undo) < b.savedAt {
 		b.savedAt = neverSaved // the saved state was undone and is now replaced
 	}
+	b.changes++
+	b.open.id = b.changes
 	b.undo = append(b.undo, b.open)
 	b.redo = nil
 	b.open = change{}
@@ -291,6 +295,20 @@ func (b *Buffer) saved() {
 		b.open.before = after(last.start, last.new)
 	}
 	b.savedAt = len(b.undo)
+}
+
+// Undoable returns a number for the change that Undo would revert, which no
+// other change to the buffer has, or 0 if there is none.
+func (b *Buffer) Undoable() int { return lastID(b.undo) }
+
+// Redoable does the same for the one that Redo would bring back.
+func (b *Buffer) Redoable() int { return lastID(b.redo) }
+
+func lastID(all []change) int {
+	if len(all) == 0 {
+		return 0
+	}
+	return all[len(all)-1].id
 }
 
 // Undo reverts the latest change and returns where the cursor should go.

@@ -1,0 +1,336 @@
+package editor
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
+)
+
+// applyEverywhere makes a server's changes to any number of files, or none of
+// them if there is anything wrong. Files that weren't open are opened, so that
+// nothing is written before the user says so. steady reports whether a file is
+// still as it was when the server was asked.
+func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) error {
+	targets, err := e.rehearse(s, w, steady)
+	if err != nil {
+		e.fail(oneLine(err.Error()))
+		return err
+	}
+	places, v := 0, e.View()
+	var made []part
+	for _, t := range targets {
+		if !slices.Contains(e.files, t.file) {
+			e.files = append(e.files, t.file)
+		}
+		cursor := t.made[0].from
+		if v.File == t.file {
+			cursor = v.Cursor
+		}
+		t.file.Begin(cursor)
+		for _, edits := range t.edits {
+			_ = e.applyEdits(s, t.file, edits) // it went well on the copy
+		}
+		t.file.Commit()
+		places += len(t.made)
+		made = append(made, part{t.file, t.file.Buffer, t.file.Undoable()})
+	}
+	switch {
+	case places == 0:
+		e.info("Nothing to change")
+	case len(made) > 1:
+		e.wide = made
+		e.info(fmt.Sprintf("Changed %s in %s (:wa saves, Space u takes it back)", plural(places, "place"), plural(len(made), "file")))
+	default:
+		e.info("Changed " + plural(places, "place"))
+	}
+	return nil
+}
+
+// target is a file to change.
+type target struct {
+	file  *File
+	edits [][]lsp.TextEdit // to make one after the other
+	copy  *File            // has them made already
+	made  []span           // where they are in the copy
+}
+
+// rehearse finds the files that a server wants to change, and tries it out on
+// copies of them. It leaves out those that would stay as they are.
+func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) ([]*target, error) {
+	if !slices.Contains(e.servers, s) {
+		return nil, errors.New(s.name + " is no longer running")
+	}
+	changes, err := w.Files()
+	if err != nil {
+		return nil, err
+	}
+	// A file may be listed under several names, such as by way of a symlink and
+	// without it. Only one can count, or it would be changed twice. If the
+	// server was given the text, it is for the name that came with it.
+	var loaded []*File
+	files, names := make([]*File, len(changes)), map[*File]string{}
+	for i, c := range changes {
+		f, err := e.load(c.URI, loaded)
+		if err != nil {
+			return nil, err
+		}
+		if names[f] == "" || c.URI == f.id().URI {
+			names[f] = c.URI
+		}
+		files[i], loaded = f, append(loaded, f)
+	}
+	var all []*target
+	byFile := map[*File]*target{}
+	for i, c := range changes {
+		f := files[i]
+		if c.URI != names[f] {
+			continue
+		}
+		t := byFile[f]
+		if t == nil {
+			if !steady(f) || !s.upToDate(f, c.Version) {
+				return nil, fmt.Errorf("%s isn't as %s last saw it, so nothing was changed", f.Name(), s.name)
+			}
+			t = &target{file: f, copy: &File{Buffer: f.Copy(), TabWidth: f.TabWidth}}
+			t.copy.OnChange = t.changed
+			byFile[f], all = t, append(all, t)
+		}
+		if err := e.applyEdits(s, t.copy, c.Edits); err != nil {
+			return nil, err
+		}
+		t.edits = append(t.edits, c.Edits)
+	}
+	return slices.DeleteFunc(all, func(t *target) bool { return len(t.made) == 0 }), nil
+}
+
+// changed notes where the copy was changed.
+func (t *target) changed(c buffer.Change) {
+	for i, m := range t.made {
+		t.made[i].from, t.made[i].to = c.Adjust(m.from), c.Adjust(m.to)
+	}
+	t.made = append(t.made, span{from: c.From, to: c.End})
+}
+
+// propose makes a server's changes, and then goes on to something else. If they
+// are to more than the file being edited, it shows them first.
+func (e *Editor) propose(title string, s *server, w lsp.WorkspaceEdit, steady func(*File) bool, then func()) {
+	targets, err := e.rehearse(s, w, steady)
+	accept := func() {
+		if e.applyEverywhere(s, w, steady) == nil {
+			then()
+		}
+	}
+	if err != nil || len(targets) == 0 || len(targets) == 1 && targets[0].file == e.View().File {
+		accept() // which says so if there is something wrong
+		return
+	}
+	if !e.idle() {
+		e.fail("Nothing was changed, as you were doing something else (" + title + ")")
+		return
+	}
+	var all []choice
+	for _, t := range targets {
+		t.copy.OnChange = nil
+		t.copy.setLanguage(t.file.language)
+		slices.SortFunc(t.made, func(a, b span) int {
+			return cmp.Or(cmp.Compare(a.from.Line, b.from.Line), cmp.Compare(a.from.Col, b.from.Col))
+		})
+		for _, m := range t.made {
+			c := found(t.file.Name(), m.from.Line, t.copy.Line(m.from.Line), m)
+			c.show = t.copy
+			all = append(all, c)
+		}
+	}
+	p := e.pick(title, all)
+	p.accept = accept
+	p.input.text = fmt.Sprintf("Enter changes %s in %s, Esc none", plural(len(all), "place"), plural(len(targets), "file"))
+	p.input.cursor = len(p.input.text)
+}
+
+// part is what a change to several files did to one of them.
+type part struct {
+	file   *File
+	buffer *buffer.Buffer // the file may have been read again since
+	change int
+}
+
+// made reports whether the change is the last one made to the file.
+func (p part) made() bool { return p.file.Buffer == p.buffer && p.buffer.Undoable() == p.change }
+
+// undone reports whether it is the last one that was undone.
+func (p part) undone() bool { return p.file.Buffer == p.buffer && p.buffer.Redoable() == p.change }
+
+// undoWide takes back the last change to several files, in all of them or not
+// at all. It may have been undone in some already.
+func (e *Editor) undoWide() {
+	if len(e.wide) == 0 {
+		e.fail("No change to several files to take back")
+		return
+	}
+	var left []part
+	for _, p := range e.wide {
+		switch {
+		case !slices.Contains(e.files, p.file):
+			e.fail(p.file.Name() + " was closed since, so nothing was taken back")
+			return
+		case p.made():
+			left = append(left, p)
+		case !p.undone():
+			e.fail(p.file.Name() + " was changed since, so nothing was taken back")
+			return
+		}
+	}
+	if len(left) == 0 {
+		e.info("That was taken back already")
+		return
+	}
+	v := e.View()
+	for _, p := range left {
+		if at, _ := p.file.Undo(); p.file == v.File {
+			v.moveTo(at)
+		}
+	}
+	e.info("Took it back in " + plural(len(left), "file") + " (:wa saves)")
+}
+
+// mentionWide says so if what was just undone in a file is still there in
+// others.
+func (e *Editor) mentionWide(f *File) {
+	here, others := false, 0
+	for _, p := range e.wide {
+		if p.file == f {
+			here = p.undone()
+		} else if p.made() {
+			others++
+		}
+	}
+	if here && others > 0 {
+		e.info("Undone in this file only (Space u takes it back in " + plural(others, "other") + ")")
+	}
+}
+
+// upToDate reports whether a file's text is what a server believes it to be.
+// version is what the server says it is, or 0.
+func (s *server) upToDate(f *File, version int) bool {
+	if d := &f.doc; d.server == s && d.open {
+		return version == 0 || version == d.version
+	}
+	return version == 0 && !f.Modified() && f.CheckDisk() == nil // it can only have read the file
+}
+
+// load returns a file that is open or among those loaded already, or else reads
+// it. It is up to the caller to add it to the open ones.
+func (e *Editor) load(uri string, loaded []*File) (*File, error) {
+	path, err := lsp.Path(uri)
+	if err != nil {
+		return nil, err
+	}
+	if f := cmp.Or(e.opened(path), withPath(loaded, path)); f != nil {
+		return f, nil
+	}
+	b, err := buffer.Load(short(path))
+	if err != nil {
+		return nil, err
+	}
+	if b.IsNew() {
+		return nil, fmt.Errorf("%s doesn't exist", b.Path)
+	}
+	return e.newFile(b), nil
+}
+
+// checkEdits makes sure that changes are to places that a file has, and to
+// different ones.
+func checkEdits(f *File, edits []lsp.TextEdit) error {
+	sorted := slices.Clone(edits)
+	slices.SortStableFunc(sorted, func(a, b lsp.TextEdit) int {
+		return falseFirst(b.Range.Start.Before(a.Range.Start), a.Range.Start.Before(b.Range.Start))
+	})
+	var last lsp.Position // where the one before ends
+	for _, t := range sorted {
+		from, to := t.Range.Start, t.Range.End
+		if from.Before(last) || to.Before(from) || from.Character < 0 || from.Line > f.Len() {
+			return errors.New("the changes to " + f.Name() + " make no sense, so none were made")
+		}
+		last = to
+	}
+	return nil
+}
+
+// applyEdits makes a server's changes to a file as one that can be undone, or
+// none of them if they make no sense. The cursor stays with the text it is on.
+func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
+	if err := checkEdits(f, edits); err != nil {
+		return err
+	}
+	type edit struct {
+		from, to buffer.Pos
+		text     string
+	}
+	var all []edit
+	for _, t := range edits {
+		one := edit{s.fromServer(f, t.Range.Start), s.fromServer(f, t.Range.End), normalizeBreaks(t.NewText)}
+		if t.Range.End.Line >= f.Len() {
+			// Servers see an empty line after the last one, which we don't have.
+			one.text = strings.TrimSuffix(one.text, "\n")
+			if t.Range.Start.Line >= f.Len() && one.text != "" {
+				one.text = "\n" + one.text
+			} else if one.text == "" && one.from.Col == 0 && one.from.Line > 0 {
+				one.from = f.lineEnd(one.from.Line - 1)
+			}
+		}
+		all = append(all, one)
+	}
+	// From the end backwards, so that each leaves the places of the rest alone.
+	slices.SortStableFunc(all, func(a, b edit) int {
+		return falseFirst(b.from.Before(a.from), a.from.Before(b.from))
+	})
+	v := e.View()
+	cursor := v.Cursor
+	f.Begin(cursor)
+	defer f.Commit()
+	for _, t := range slices.Backward(all) {
+		from, to, text := f.trim(t.from, t.to, t.text)
+		end := f.Replace(from, to, text)
+		if v.File == f {
+			cursor = buffer.Change{From: from, To: to, End: end}.Adjust(cursor)
+		}
+	}
+	if v.File == f {
+		v.moveTo(cursor)
+	}
+	return nil
+}
+
+// trim narrows a replacement down to the lines it really changes. Some servers
+// answer with the whole file, which would lose the cursor's place.
+func (f *File) trim(from, to buffer.Pos, s string) (buffer.Pos, buffer.Pos, string) {
+	for from.Line < to.Line {
+		old := f.Slice(from, f.lineEnd(from.Line)) + "\n"
+		rest, same := strings.CutPrefix(s, old)
+		if !same {
+			break
+		}
+		from, s = buffer.Pos{Line: from.Line + 1}, rest
+	}
+	for from.Line < to.Line && to.Line > 0 {
+		old := "\n" + f.Slice(buffer.Pos{Line: to.Line}, to)
+		rest, same := strings.CutSuffix(s, old)
+		if !same {
+			break
+		}
+		to, s = f.lineEnd(to.Line-1), rest
+	}
+	end := f.lineEnd(from.Line)
+	if to.Before(end) {
+		end = to
+	}
+	if rest, same := strings.CutPrefix(s, f.Slice(from, end)); same && (rest == "" || rest[0] == '\n') {
+		from, s = end, rest // only what follows the line changes
+	}
+	return from, to, s
+}

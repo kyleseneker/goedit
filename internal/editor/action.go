@@ -239,7 +239,11 @@ func openLine(e *Editor, v *View, c command) {
 	v.Commit()
 }
 
-func undo(e *Editor, v *View, c command) { e.timeTravel(v, c, v.Undo, "Already at the oldest change") }
+func undo(e *Editor, v *View, c command) {
+	e.timeTravel(v, c, v.Undo, "Already at the oldest change")
+	e.mentionWide(v.File)
+}
+
 func redo(e *Editor, v *View, c command) { e.timeTravel(v, c, v.Redo, "Already at the newest change") }
 
 func (e *Editor) timeTravel(v *View, c command, step func() (buffer.Pos, bool), none string) {

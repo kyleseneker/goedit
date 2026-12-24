@@ -108,6 +108,7 @@ type Editor struct {
 	// and output. If it is nil, there are no language servers.
 	StartServer func(command []string, dir string) (io.ReadWriteCloser, error)
 	servers     []*server
+	wide        []part // the last change that was made to several files at once
 
 	// GitCopy returns a file as Git has it, or false if it doesn't. It runs in
 	// the background, and may be nil.

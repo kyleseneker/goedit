@@ -170,6 +170,7 @@ These need a [language server](code.md).
 | `Space` `d` | List problems |
 | `Space` `a` | List ways to fix or improve this |
 | `Space` `r` | Rename this everywhere |
+| `Space` `u` | Undo the last change to several files, in all of them |
 | `Space` `=` | Format the file |
 
 ### Git
