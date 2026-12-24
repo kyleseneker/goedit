@@ -57,6 +57,8 @@ jobs:
       - run: |
           go install golang.org/x/tools/gopls@v0.24.0
           sudo apt-get install -y --no-install-recommends clangd
+        env:
+          GOTOOLCHAIN: auto # gopls may need a newer Go than goedit does
       - run: go test -race -run TestRealServers -v ./internal/editor
         env:
           GOEDIT_SERVERS: gopls,clangd
