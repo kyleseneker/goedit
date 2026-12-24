@@ -49,6 +49,42 @@ func TestCanReplace(t *testing.T) {
 	}
 }
 
+// Writing to the file itself comes with the same care as replacing it.
+func TestChangedHardLink(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	write(t, path, "a\n", 0o644)
+	if err := os.Link(path, path+"2"); err != nil {
+		t.Fatal(err)
+	}
+	b := load(t, path)
+	b.Insert(Pos{}, "b")
+	write(t, path, "c\n", 0o644)
+	if err := b.Save(false); !errors.Is(err, ErrChanged) || read(t, path) != "c\n" {
+		t.Errorf("got %v, the file has %q", err, read(t, path))
+	}
+	if err := b.Save(true); err != nil || read(t, path+"2") != "ba\n" {
+		t.Errorf("forced: got %v, the file has %q", err, read(t, path+"2"))
+	}
+}
+
+// If the file can't be read any more, there is no telling whether it changed.
+func TestSaveOverUnreadable(t *testing.T) {
+	skipIfPermissionsIgnored(t)
+	path := filepath.Join(t.TempDir(), "f")
+	write(t, path, "a\n", 0o644)
+	b := load(t, path)
+	b.Insert(Pos{}, "b")
+	if err := os.Chmod(path, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Save(false); !errors.Is(err, fs.ErrPermission) || !b.Modified() {
+		t.Errorf("got %v, want a permission error", err)
+	}
+	if err := b.Save(true); err != nil || b.Modified() {
+		t.Errorf("forced: got %v", err)
+	}
+}
+
 // A read-only file with other hard links can't be replaced or written to.
 func TestReadOnlyHardLink(t *testing.T) {
 	skipIfPermissionsIgnored(t)

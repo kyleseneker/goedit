@@ -38,8 +38,9 @@
   type, goes to definitions, finishes names, and renames them across the project.
 - **Nothing to set up.** It picks up each file's indentation, and colors [20 kinds of file](docs/configuration.md#colors)
   with your terminal's own theme. The [config file](docs/configuration.md#config-file) is optional.
-- **Careful with files.** It won't overwrite a change it hasn't seen, and most saves swap a finished file into place, so
-  a crash can't leave you with half of one. [How Saving Works](docs/saving.md) has the details.
+- **Careful with files.** It checks for changes made by other programs before overwriting a file, and most saves swap a
+  finished file into place, so a crash can't leave you with half of one. [How Saving Works](docs/saving.md) has the
+  details, and the exceptions.
 
 ## Quick Start
 
