@@ -278,12 +278,30 @@ func (e *Editor) accept() {
 	v.moveTo(v.Replace(start, v.Cursor, suggested(c)))
 
 	if len(c.More) > 0 {
-		e.applyEdits(g.server, v.File, c.More)
+		e.applyMore(g, c.More)
 	} else if g.server != nil && g.server.CanResolve("completionProvider") {
+		// The user is probably typing by the time this comes. That is fine as
+		// long as the changes are all to what comes before that, and it is
+		// still the same.
+		f, steady := v.File, v.steady()
+		b, before, at := f.Buffer, f.Slice(buffer.Pos{}, start), g.server.toServer(f, start)
+		after := func(t lsp.TextEdit) bool { return at.Before(t.Range.End) }
 		e.call(g.server, patience, "completionItem/resolve", c.Raw, func(answer json.RawMessage, err error) {
-			if full, parseErr := lsp.ParseCompletion(answer); err == nil && parseErr == nil && len(full.More) > 0 {
-				e.applyEdits(g.server, g.file, full.More)
+			full, parseErr := lsp.ParseCompletion(answer)
+			switch {
+			case err != nil || parseErr != nil || len(full.More) == 0:
+			case !steady() && (f.Buffer != b || f.Slice(buffer.Pos{}, start) != before || slices.ContainsFunc(full.More, after)):
+				e.fail("The text changed before " + g.server.name + " answered")
+			default:
+				e.applyMore(g, full.More)
 			}
 		})
+	}
+}
+
+// applyMore makes the changes that go with a suggestion, such as an import.
+func (e *Editor) applyMore(g *suggestions, edits []lsp.TextEdit) {
+	if err := e.applyEdits(g.server, g.file, edits); err != nil {
+		e.fail(g.server.name + ": " + err.Error())
 	}
 }

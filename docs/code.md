@@ -84,7 +84,8 @@ Taking a name from a package you haven't imported adds the import too, if the se
 | `Space` `=` | Format the file |
 
 Renaming can change files you don't have open. goedit opens them without saving, so you can look first: `:wa` saves them
-all.
+all. If any of the files has changed in a way the server hasn't seen, nothing is renamed, and goedit says which file it
+was.
 
 To format each time you save, put `formatonsave` in your [config file](configuration.md#config-file). The file is saved
 as it is if there's a syntax error, or if you carry on typing before the server is done. `:wa` saves without formatting.

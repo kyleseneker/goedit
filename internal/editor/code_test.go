@@ -276,6 +276,90 @@ func TestRename(t *testing.T) {
 	}
 }
 
+// change is a server's change to one file.
+func change(name, version string, edits ...string) string {
+	return `{"textDocument":{"uri":"$DIR/` + name + `","version":` + version + `},"edits":[` + strings.Join(edits, ",") + `]}`
+}
+
+// Either everything that a server wants to change is changed, or nothing is.
+func TestApplyEverywhere(t *testing.T) {
+	const main = "one two\ntwo one\n"
+	first, inDeep := textEdit(0, 0, 0, 3, "uno"), textEdit(1, 7, 1, 10, "uno")
+	const outdated, nonsense = " isn't as gopls last saw it, so nothing was changed", " make no sense, so none were made"
+	tests := []struct {
+		name    string
+		changes []string
+		before  string // keys typed before asking
+		between string // and before the answer
+		disk    string // what is in the other file by then
+		message string // or "" if it should work
+	}{
+		{"this version", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)}, "", "", "", ""},
+		{"a later version", []string{change("sub/deep.txt", "0", inDeep), change("main.go", "3", first)}, "xu", "", "", ""},
+		{"no version", []string{change("main.go", "0", first), change("sub/deep.txt", "-1", inDeep)}, "", "", "", ""},
+		{"an old version", []string{change("sub/deep.txt", "null", inDeep), change("main.go", "1", first)}, "xu", "", "", "main.go" + outdated},
+		{"a version of a file that was closed", []string{change("main.go", "1", first), change("sub/deep.txt", "2", inDeep)}, "", "", "", "sub/deep.txt" + outdated},
+		{"another open file", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)}, ":e sub/deep.txt<Enter>:b1<Enter>", "", "", ""},
+		{"another file with changes", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
+			":e sub/deep.txt<Enter>xu:b1<Enter>:b2<Enter>ddu:s/x/y/<Enter>:b1<Enter>", "", "", "sub/deep.txt" + outdated},
+		{"another file that is changed meanwhile", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
+			":e sub/deep.txt<Enter>:b1<Enter>", ":b2<Enter>x:w<Enter>:b1<Enter>", "", "sub/deep.txt" + outdated},
+		{"another file that is opened and changed meanwhile", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
+			"", ":e sub/deep.txt<Enter>x:b1<Enter>", "", "sub/deep.txt" + outdated},
+		{"another file that is different on disk", []string{change("main.go", "1", first), change("sub/deep.txt", "null", inDeep)},
+			":e sub/deep.txt<Enter>:b1<Enter>", "", "y\nneedle one\n", "sub/deep.txt" + outdated},
+		{"no such line", []string{change("main.go", "1", first), change("sub/deep.txt", "null", textEdit(3, 0, 3, 0, "x"))}, "", "", "", "the changes to sub/deep.txt" + nonsense},
+		{"before the first line", []string{change("main.go", "1", textEdit(-1, 0, 0, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
+		{"before the start of a line", []string{change("main.go", "1", textEdit(1, -1, 1, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
+		{"backwards", []string{change("main.go", "1", textEdit(1, 1, 1, 0, "x"))}, "", "", "", "the changes to main.go" + nonsense},
+		{"overlapping", []string{change("main.go", "1", textEdit(0, 2, 0, 4, "x"), first)}, "", "", "", "the changes to main.go" + nonsense},
+		{"side by side", []string{change("main.go", "1", textEdit(0, 3, 0, 4, " "), first), change("sub/deep.txt", "null", inDeep)}, "", "", "", ""},
+		{"one on top of the other", []string{
+			change("main.go", "1", textEdit(0, 0, 0, 0, "a\nb\nc\nd\n")), change("sub/deep.txt", "null", textEdit(1, 7, 1, 10, "")),
+			change("main.go", "1", textEdit(4, 0, 4, 3, "uno")), change("sub/deep.txt", "null", textEdit(1, 7, 1, 7, "uno")), change("main.go", "1", textEdit(0, 0, 4, 0, "")),
+		}, "", "", "", ""},
+		{"files to delete", []string{change("main.go", "1", first), `{"kind":"delete","uri":"$DIR/sub/deep.txt"}`}, "", "", "", "this would delete files, which isn't supported"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, main, answers{"textDocument/rename": `{"documentChanges":[` + strings.Join(tt.changes, ",") + `]}`})
+			typeSlowly(e, tt.before)
+			total := len(e.files)
+			typeKeys(e, " r<C-u>uno<Enter>"+tt.between)
+			if tt.disk != "" {
+				write(t, "sub/deep.txt", tt.disk)
+			}
+			if tt.between != "" {
+				total = 2
+			}
+			settle(e)
+			msg, bad := e.Message()
+			if tt.message == "" {
+				if !strings.HasPrefix(msg, "Changed ") || bad {
+					t.Errorf("got message %q", msg)
+				}
+				typeKeys(e, ":wa<Enter>")
+				if a, b := contents(t, "main.go"), contents(t, "sub/deep.txt"); a != "uno two\ntwo one\n" || b != "x\nneedle uno\n" {
+					t.Errorf("main.go has %q, the other %q", a, b)
+				}
+				return
+			}
+			if msg != tt.message || !bad {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			if got := string(e.files[0].Bytes()); got != main || e.files[0].Modified() && tt.before == "" {
+				t.Errorf("main.go became %q", got)
+			}
+			if len(e.files) != total {
+				t.Errorf("%d files are open, want %d", len(e.files), total)
+			}
+			if f := e.opened("sub/deep.txt"); f != nil && strings.Contains(string(f.Bytes()), "uno") {
+				t.Errorf("the other file became %q", f.Bytes())
+			}
+		})
+	}
+}
+
 func TestApplyEdits(t *testing.T) {
 	tests := []struct{ name, text, edits, want string }{
 		{"one", "a|bc\n", textEdit(0, 1, 0, 2, "X"), "a|Xc"},
@@ -341,6 +425,9 @@ func TestFormat(t *testing.T) {
 		{"nonsense", "3", " =", "|abc", "abc\n", "gopls: json: cannot unmarshal number"},
 		{"not when saving", better, "x:w<Enter>", "|bc", "bc\n", `"main.go" saved, 1 line`},
 		{"when saving", better, ":set fos<Enter>:w<Enter>", "|Abc", "Abc\n", `"main.go" saved, 1 line`},
+		{"backwards", "[" + textEdit(0, 1, 0, 0, "A") + "]", " =", "|abc", "abc\n", "gopls: the changes to main.go make no sense, so none were made"},
+		{"saved without nonsense", "[" + textEdit(0, 1, 0, 0, "A") + "]", ":set fos<Enter>x:w<Enter>", "|bc", "bc\n",
+			`"main.go" saved, 1 line, not formatted: the changes to main.go make no sense`},
 		{"saved regardless", "!syntax error", ":set fos<Enter>$x:w<Enter>", "a|b", "ab\n", `"main.go" saved, 1 line, not formatted: syntax error`},
 	}
 	for _, tt := range tests {
@@ -511,6 +598,8 @@ func TestFix(t *testing.T) {
 			"> Do it", "|abc", "gopls didn't say how"},
 		{"refused later", answers{"textDocument/codeAction": `[{"title":"Do it"}]`, "codeAction/resolve": `!too late`},
 			"> Do it", "|abc", "gopls: too late"},
+		{"an edit that can't be made", answers{"textDocument/codeAction": `[{"title":"Do it","edit":{"documentChanges":[` + change("main.go", "7") + `]},"command":"go"}]`,
+			"workspace/executeCommand": "!it went on regardless"}, "> Do it", "|abc", "main.go isn't as gopls last saw it"},
 		{"none", answers{"textDocument/codeAction": `[]`}, "", "|abc", "Nothing to suggest here"},
 		{"nonsense", answers{"textDocument/codeAction": `3`}, "", "|abc", "json: cannot unmarshal number"},
 	}
@@ -536,7 +625,14 @@ func TestFix(t *testing.T) {
 			}
 		})
 	}
-	e, _ := coding(t, "abc\n", answers{"textDocument/codeAction": `[{"title":"Do it"}]`})
+	e, _ := coding(t, "abc\n", answers{"textDocument/codeAction": `[{"title":"Do it","edit":` + edit + `}]`})
+	typeSlowly(e, " a")
+	e.Close()
+	typeKeys(e, "<Enter>")
+	if msg, _ := e.Message(); msg != "gopls is no longer running" || marked(e) != "|abc" {
+		t.Errorf("got message %q and text %q", msg, marked(e))
+	}
+	e, _ = coding(t, "abc\n", answers{"textDocument/codeAction": `[{"title":"Do it"}]`})
 	typeKeys(e, " al")
 	if settle(e); e.Picker() != nil {
 		t.Error("the list came up after the user had moved on")

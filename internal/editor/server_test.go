@@ -453,6 +453,11 @@ func TestHear(t *testing.T) {
 		{"window/workDoneProgress/create", `{"token":1}`, "null", ""},
 		{"window/showDocument", `{}`, "", "goedit doesn't support window/showDocument"},
 		{"workspace/applyEdit", `{"edit":{"changes":{"$DIR/main.go":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":7}},"newText":"PACKAGE"}]}}}`, `{"applied":true}`, ""},
+		{"workspace/applyEdit", `{"edit":{"documentChanges":[{"textDocument":{"uri":"$DIR/main.go","version":1},"edits":[]}]}}`,
+			`{"applied":false,"failureReason":"main.go isn't as gopls last saw it, so nothing was changed"}`, ""},
+		{"workspace/applyEdit", `{"edit":{"documentChanges":[{"kind":"create"}]}}`, `{"applied":false,"failureReason":"this would create files, which isn't supported"}`, ""},
+		{"workspace/applyEdit", `{"edit":{"documentChanges":1}}`,
+			`{"applied":false,"failureReason":"json: cannot unmarshal number`, ""},
 	}
 	for _, tt := range questions {
 		done := make(chan string)
@@ -473,7 +478,7 @@ func TestHear(t *testing.T) {
 				return false
 			}
 		})
-		if got != tt.answer+tt.err {
+		if !strings.HasPrefix(got, tt.answer+tt.err) {
 			t.Errorf("%s: answered %s, want %s", tt.method, got, tt.answer+tt.err)
 		}
 	}

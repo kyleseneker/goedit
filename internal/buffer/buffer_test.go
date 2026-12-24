@@ -327,6 +327,20 @@ func BenchmarkNewlineInLargeFile(b *testing.B) {
 	}
 }
 
+func TestCopy(t *testing.T) {
+	b := New("f")
+	b.Insert(Pos{}, "one\ntwo\n")
+	c := b.Copy()
+	c.Insert(Pos{}, "x")
+	b.Insert(Pos{1, 0}, "y")
+	if got := c.Slice(Pos{}, c.End()); got != "xone\ntwo\n" || c.Path != "f" {
+		t.Errorf("the copy %q has %q", c.Path, got)
+	}
+	if got := b.Slice(Pos{}, b.End()); got != "one\nytwo\n" {
+		t.Errorf("the original has %q", got)
+	}
+}
+
 func TestLines(t *testing.T) {
 	b := FromString("a\nb\n")
 	got := b.Lines()

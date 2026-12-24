@@ -18,6 +18,11 @@ type Position struct {
 	Character int `json:"character"`
 }
 
+// Before reports whether p comes before q.
+func (p Position) Before(q Position) bool {
+	return p.Line < q.Line || p.Line == q.Line && p.Character < q.Character
+}
+
 type Range struct {
 	Start Position `json:"start"`
 	End   Position `json:"end"`
@@ -286,7 +291,8 @@ type WorkspaceEdit struct {
 	Document []struct {
 		Kind         string `json:"kind"` // set if this isn't about text
 		TextDocument struct {
-			URI string `json:"uri"`
+			URI     string `json:"uri"`
+			Version int    `json:"version"`
 		} `json:"textDocument"`
 		Edits []TextEdit `json:"edits"`
 	} `json:"documentChanges"`
@@ -294,23 +300,25 @@ type WorkspaceEdit struct {
 
 // FileEdits are the changes to one file.
 type FileEdits struct {
-	URI   string
-	Edits []TextEdit
+	URI     string
+	Version int // of the text they are for, or 0 if the server doesn't say
+	Edits   []TextEdit
 }
 
-// Files returns the changes for each file, in a fixed order. It fails if the
-// edit also wants to create, rename or delete files.
+// Files returns the changes for each file, in a fixed order. A file that comes
+// up again has the later changes made to the result of the earlier ones. It
+// fails if the edit also wants to create, rename or delete files.
 func (w WorkspaceEdit) Files() ([]FileEdits, error) {
 	var all []FileEdits
 	for _, d := range w.Document {
 		if d.Kind != "" {
 			return nil, errors.New("this would " + d.Kind + " files, which isn't supported")
 		}
-		all = append(all, FileEdits{d.TextDocument.URI, d.Edits})
+		all = append(all, FileEdits{d.TextDocument.URI, max(0, d.TextDocument.Version), d.Edits})
 	}
 	if len(all) == 0 {
 		for uri, edits := range w.Changes {
-			all = append(all, FileEdits{uri, edits})
+			all = append(all, FileEdits{URI: uri, Edits: edits})
 		}
 		slices.SortFunc(all, func(a, b FileEdits) int { return cmp.Compare(a.URI, b.URI) })
 	}

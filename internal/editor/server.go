@@ -225,10 +225,16 @@ func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
 		}
 	case "workspace/applyEdit":
 		var p struct{ Edit lsp.WorkspaceEdit }
-		if json.Unmarshal(params, &p) == nil {
-			e.tasks <- func() { e.applyEverywhere(s, p.Edit) }
+		err := json.Unmarshal(params, &p)
+		if err == nil {
+			done := make(chan error, 1)
+			e.tasks <- func() { done <- e.applyEverywhere(s, p.Edit, e.steady()) }
+			err = <-done
 		}
-		return map[string]bool{"applied": true}
+		if err != nil {
+			return map[string]any{"applied": false, "failureReason": err.Error()}
+		}
+		return map[string]any{"applied": true}
 	case "workspace/configuration":
 		var p struct{ Items []json.RawMessage }
 		_ = json.Unmarshal(params, &p)
@@ -399,6 +405,21 @@ func (e *Editor) ask(f *File, capability, method string, params map[string]any, 
 			then(answer)
 		}
 	})
+}
+
+// steady returns a function that does the same as File.steady for any file. One
+// that isn't open yet has the text that is on disk.
+func (e *Editor) steady() func(*File) bool {
+	all := map[*File]func() bool{}
+	for _, f := range e.files {
+		all[f] = f.steady()
+	}
+	return func(f *File) bool {
+		if steady := all[f]; steady != nil {
+			return steady()
+		}
+		return !f.Modified()
+	}
 }
 
 // staying returns a function that reports whether the user is still at the

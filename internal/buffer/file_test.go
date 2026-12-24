@@ -239,6 +239,27 @@ func TestSaveRefusesToLoseOtherChanges(t *testing.T) {
 	}
 }
 
+func TestCheckDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	b := load(t, path)
+	step := func(when string, want bool) {
+		t.Helper()
+		if err := b.CheckDisk(); (err == nil) != want {
+			t.Errorf("%s: got %v", when, err)
+		}
+	}
+	step("before there is a file", true)
+	write(t, path, "", 0o644)
+	step("after something created it", false)
+	if err := b.Save(true); err != nil {
+		t.Fatal(err)
+	}
+	b.Insert(Pos{}, "a")
+	step("saved, with changes since", true)
+	write(t, path, "b", 0o644)
+	step("after something changed it", false)
+}
+
 func TestCheck(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f")

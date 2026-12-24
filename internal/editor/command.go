@@ -255,10 +255,11 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 			return // it couldn't wait
 		}
 		f.waiting = nil
+		if err == nil {
+			err = e.applyEdits(s, f, edits)
+		}
 		if err != nil { // which is no reason not to save
 			x.note = ", not formatted: " + oneLine(err.Error())
-		} else {
-			e.applyEdits(s, f, edits)
 		}
 		// By now it may no longer be the time to close anything.
 		if idle := e.View() == v && e.idle(); e.write(f, x) && idle && then != nil {
