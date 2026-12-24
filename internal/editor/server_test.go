@@ -381,7 +381,8 @@ func TestServerCommand(t *testing.T) {
 	typeKeys(e, ":lsp restart<Enter>")
 	says("Restarting")
 	settle(e)
-	until(t, e, "the new one", func() bool { return strings.HasSuffix(s.told(), "didOpen") && strings.Contains(s.told(), "exit") })
+	// The old one may take longer to go than the new one to start.
+	until(t, e, "the new one", func() bool { return strings.Count(s.told(), "didOpen") == 2 && strings.Contains(s.told(), "exit") })
 	typeKeys(e, ":lsp<Enter>")
 	says("gopls is running in ")
 	typeKeys(e, ":set nolsp<Enter>:lsp<Enter>")
