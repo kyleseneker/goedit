@@ -53,7 +53,7 @@ func Prev(s string, i int) int {
 		return i - 1
 	}
 	// Clusters can only be found reliably by scanning forwards.
-	p := 0
+	p := certain(s, i-1)
 	for {
 		n := Next(s, p)
 		if n >= i {
@@ -61,6 +61,37 @@ func Prev(s string, i int) int {
 		}
 		p = n
 	}
+}
+
+// certain returns the last offset up to i where a character is sure to begin,
+// without having to look at what comes before. That is at the start, and between
+// two letters that never join up with anything.
+func certain(s string, i int) int {
+	for ; i > 0; i-- {
+		if r, _ := utf8.DecodeRuneInString(s[i:]); loner(r) {
+			if before, _ := utf8.DecodeLastRuneInString(s[:i]); loner(before) {
+				return i
+			}
+		}
+	}
+	return 0
+}
+
+// loner reports whether a character is one of the many that others only join by
+// being marks. It needn't know them all.
+func loner(r rune) bool {
+	switch {
+	case r >= ' ' && r <= '~',
+		r >= 0xC0 && r <= 0x24F,                                // Latin
+		r >= 0x370 && r <= 0x3FF,                               // Greek
+		r >= 0x400 && r <= 0x481,                               // Cyrillic
+		r >= 0x3041 && r <= 0x3096,                             // Hiragana
+		r >= 0x30A1 && r <= 0x30FA,                             // Katakana
+		r >= 0x3400 && r <= 0x4DBF, r >= 0x4E00 && r <= 0x9FFF, // Han
+		r >= 0xAC00 && r <= 0xD7A3: // Hangul
+		return true
+	}
+	return false
 }
 
 // Snap returns the start of the character containing offset i, or len(s) if i
@@ -130,11 +161,13 @@ func cell(s string, i, col, tab int) Cell {
 // Column returns the display column of byte offset i.
 func Column(s string, i, tab int) int {
 	col := 0
-	for c := range Cells(s, tab) {
-		if c.Start >= i {
-			return c.Col
+	for at := 0; at < min(i, len(s)); {
+		if s[at] >= ' ' && s[at] < 0x7f && (at+1 == len(s) || s[at+1] < utf8.RuneSelf) {
+			at, col = at+1, col+1 // most text is this simple, and lines can be very long
+			continue
 		}
-		col = c.Col + c.Width
+		c := cell(s, at, col, tab)
+		at, col = c.End, col+c.Width
 	}
 	return col
 }

@@ -149,6 +149,12 @@ func (e *Editor) typedSince(g *suggestions) (string, bool) {
 // was asked for, words from the open files aren't offered.
 func (e *Editor) startSuggesting(asked bool) {
 	v := e.View()
+	s := v.doc.server
+	able := s.ready() && s.Can("completionProvider")
+	if !able && !asked {
+		e.suggest = nil
+		return
+	}
 	start := v.Cursor
 	for start.Col > 0 {
 		before := buffer.Pos{Line: start.Line, Col: text.Prev(v.line(), start.Col)}
@@ -157,14 +163,10 @@ func (e *Editor) startSuggesting(asked bool) {
 		}
 		start = before
 	}
-	s := v.doc.server
-	if !s.ready() || !s.Can("completionProvider") {
-		e.suggest = nil
-		if asked {
-			e.suggest = &suggestions{file: v.File, start: start, all: e.words(v, start)}
-			e.suggest.narrow(v.Slice(start, v.Cursor))
-			e.suggest.moved = true
-		}
+	if !able {
+		e.suggest = &suggestions{file: v.File, start: start, all: e.words(v, start)}
+		e.suggest.narrow(v.Slice(start, v.Cursor))
+		e.suggest.moved = true
 		return
 	}
 	g := &suggestions{file: v.File, start: start, server: s, waiting: true}

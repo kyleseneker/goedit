@@ -135,7 +135,7 @@ func TestClassOf(t *testing.T) {
 
 // Whatever a file contains, what reaches the terminal must be inert.
 func FuzzCells(f *testing.F) {
-	for _, s := range []string{"a\tb", "\x1b[31m", "\u202eevil", "\u009b31m", "\xff\xfe", "👩‍🚀é", "\u0600\u0601"} {
+	for _, s := range []string{"a\tb", "\x1b[31m", "\u202eevil", "\u009b31m", "\xff\xfe", "👩‍🚀é", "\u0600\u0601", "世界か\u3099\xe4世", "가각\u1100가\u11a8", "éы\u0301λ1\ufe0f\u20e3\u06001"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

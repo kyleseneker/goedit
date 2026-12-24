@@ -343,11 +343,8 @@ func TestCopy(t *testing.T) {
 
 func TestLines(t *testing.T) {
 	b := FromString("a\nb\n")
-	got := b.Lines()
-	if !slices.Equal(got, []string{"a", "b"}) {
+	b.Insert(Pos{Line: 1}, "x\n")
+	if got := b.Lines(); !slices.Equal(got, []string{"a", "x", "b"}) {
 		t.Errorf("got %q", got)
-	}
-	if got[0] = "x"; b.Line(0) != "a" {
-		t.Error("changing the copy changed the text")
 	}
 }
