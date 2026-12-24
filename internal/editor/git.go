@@ -13,6 +13,7 @@ import (
 // tracked is what is known about Git's copy of a file.
 type tracked struct {
 	asked  bool     // there is no need to look at it again
+	times  int      // how often it was asked for
 	has    bool     // Git has the file
 	before []string // its lines
 
@@ -55,11 +56,12 @@ func (e *Editor) syncGit() {
 			continue
 		}
 		f.git.asked = true
-		path, get := f.Path, e.GitCopy
+		f.git.times++
+		path, times, get := f.Path, f.git.times, e.GitCopy
 		e.background(func() func() {
 			data, ok := get(path)
 			return func() {
-				if f.Path == path {
+				if f.Path == path && f.git.times == times { // or else there is a newer one on its way
 					f.git.has, f.git.before, f.git.compared = ok, textLines(buffer.FromString(string(data))), false
 				}
 			}

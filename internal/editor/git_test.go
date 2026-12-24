@@ -187,6 +187,34 @@ func TestGitCopy(t *testing.T) {
 	}
 }
 
+// The copy that was asked for last is the one that counts, even if an earlier
+// one takes longer to arrive.
+func TestGitCopyOrder(t *testing.T) {
+	for _, order := range [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}, {2, 0, 1}} {
+		e := open(t, "new\n")
+		calls := make(chan chan string)
+		e.GitCopy = func(string) ([]byte, bool) {
+			answer := make(chan string)
+			calls <- answer
+			return []byte(<-answer), true
+		}
+		e.View().Path = "f"
+		var waiting []chan string
+		for range order {
+			e.Refresh()
+			waiting = append(waiting, <-calls)
+		}
+		copies := []string{"old\n", "older\n", "new\n"}
+		for _, n := range order {
+			waiting[n] <- copies[n]
+			e.Do(<-e.Tasks())
+		}
+		if got := signs(e); got != "." {
+			t.Errorf("answered in the order %v: got %s", order, got)
+		}
+	}
+}
+
 // Taking back every change, one at a time, has to give what Git has.
 func FuzzHunks(f *testing.F) {
 	f.Add("abc", "axc", uint8(0))

@@ -36,8 +36,8 @@
   the whole project as you type.
 - **It knows your code.** With a [language server](docs/code.md) such as `gopls` installed, it shows mistakes as you
   type, goes to definitions, finishes names, and renames them across the project.
-- **Git in the margin.** You see [which lines you've changed](docs/files-and-windows.md#what-youve-changed) since the last
-  commit, and can look at or take back each change.
+- **Git in the margin.** You see [which lines you've changed](docs/files-and-windows.md#what-youve-changed) since you
+  last staged or committed them, and can look at or take back each change.
 - **Nothing to set up.** It picks up each file's indentation, and colors [20 kinds of file](docs/configuration.md#colors)
   with your terminal's own theme. The [config file](docs/configuration.md#config-file) is optional.
 - **Careful with files.** It checks for changes made by other programs before overwriting a file, and most saves swap a
