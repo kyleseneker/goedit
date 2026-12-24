@@ -149,7 +149,7 @@ func TestFileErrors(t *testing.T) {
 	onlyFiles(t, dir, 1)
 }
 
-func TestFailedReplaceCleansUp(t *testing.T) {
+func TestFailedWriteCleansUp(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f")
 	write(t, path, "a\n", 0o644)
@@ -158,7 +158,7 @@ func TestFailedReplaceCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = tmp.Close() // so that writing fails
-	if err := replaceVia(tmp, path, []byte("new"), 0o644); err == nil {
+	if err := fill(tmp, []byte("new")); err == nil {
 		t.Error("should have failed")
 	}
 	if got := read(t, path); got != "a\n" {
@@ -168,32 +168,131 @@ func TestFailedReplaceCleansUp(t *testing.T) {
 }
 
 func TestSaveRefusesToLoseOtherChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "f")
-	write(t, path, "mine\n", 0o644)
-	b := load(t, path)
-	write(t, path, "theirs\n", 0o644)
-	// Make sure the clock's resolution can't hide the change.
-	later := time.Now().Add(time.Second)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
+	// Neither the size nor the time says that anything happened.
+	inPlace := func(t *testing.T, path, s string) {
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, path, s, 0o644)
+		if err := os.Chtimes(path, fi.ModTime(), fi.ModTime()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := b.Save(false); !errors.Is(err, ErrChanged) {
-		t.Errorf("got %v, want ErrChanged", err)
+	plainly := func(t *testing.T, path, s string) { write(t, path, s, 0o644) }
+	tests := []struct {
+		name, was string // "" if there was no file
+		saved     bool   // it has been saved once before
+		change    func(t *testing.T, path, s string)
+		to        string
+		want      error
+	}{
+		{"longer", "mine\n", false, plainly, "somebody else's\n", ErrChanged},
+		{"same size and time", "mine\n", false, inPlace, "hers\n", ErrChanged},
+		{"same size and time since saving", "mine\n", true, inPlace, "xhers\n", ErrChanged},
+		{"emptied", "mine\n", false, plainly, "", ErrChanged},
+		{"rewritten the same", "mine\n", false, func(t *testing.T, path, s string) {
+			write(t, path, s, 0o644)
+			later := time.Now().Add(time.Hour)
+			if err := os.Chtimes(path, later, later); err != nil {
+				t.Fatal(err)
+			}
+		}, "mine\n", nil},
+		{"created", "", false, plainly, "theirs\n", ErrExists},
+		{"created empty", "", false, plainly, "", ErrExists},
+		{"deleted", "mine\n", false, func(t *testing.T, path, _ string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}, "", nil},
 	}
-	if got := read(t, path); got != "theirs\n" {
-		t.Errorf("file was overwritten with %q", got)
-	}
-	if err := b.Save(true); err != nil || read(t, path) != "mine\n" {
-		t.Errorf("forced save: %v, file has %q", err, read(t, path))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "f")
+			if tt.was != "" {
+				write(t, path, tt.was, 0o644)
+			}
+			b := load(t, path)
+			b.Insert(Pos{}, "x")
+			if tt.saved {
+				if err := b.Save(false); err != nil {
+					t.Fatal(err)
+				}
+				b.Insert(Pos{}, "x")
+			}
+			ours := string(b.Bytes())
+			tt.change(t, path, tt.to)
+			want := ours
+			if tt.want != nil {
+				want = tt.to
+			}
+			if err := b.Save(false); !errors.Is(err, tt.want) || read(t, path) != want || b.Modified() != (tt.want != nil) {
+				t.Errorf("got %v, the file has %q, modified %v", err, read(t, path), b.Modified())
+			}
+			onlyFiles(t, dir, 1)
+			if err := b.Save(true); err != nil || read(t, path) != ours || b.Modified() {
+				t.Errorf("forced: got %v, the file has %q, modified %v", err, read(t, path), b.Modified())
+			}
+			onlyFiles(t, dir, 1)
+		})
 	}
 }
 
-func TestSaveRefusesFileCreatedMeanwhile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "f")
-	b := load(t, path)
-	write(t, path, "theirs\n", 0o644)
-	if err := b.Save(false); !errors.Is(err, ErrExists) {
-		t.Errorf("got %v, want ErrExists", err)
+func TestCheck(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	write(t, path, "a\n", 0o644)
+	var other *fs.PathError
+	tests := []struct {
+		name, path, seen string
+		ok               func(error) bool
+	}{
+		{"the same", path, "a\n", func(err error) bool { return err == nil }},
+		{"changed", path, "b\n", func(err error) bool { return errors.Is(err, ErrChanged) }},
+		{"gone", path + "2", "a\n", func(err error) bool { return err == nil }},
+		{"impossible to read", dir, "a\n", func(err error) bool { return errors.As(err, &other) }},
+	}
+	for _, tt := range tests {
+		if err := stampOf([]byte(tt.seen)).check(tt.path); !tt.ok(err) {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+}
+
+// Another program can get in between looking at a file and writing it, so there
+// is one more look just before.
+func TestLateChange(t *testing.T) {
+	data := []byte("mine\n")
+	tests := []struct {
+		name  string
+		write func(tmp *os.File, path string) error
+		want  error
+	}{
+		{"changed", func(tmp *os.File, path string) error {
+			return replaceVia(tmp, path, data, 0o644, func() error { return stampOf(data).check(path) })
+		}, ErrChanged},
+		{"created", func(tmp *os.File, path string) error {
+			return errors.Join(create(path, data), tmp.Close(), os.Remove(tmp.Name()))
+		}, ErrExists},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "f")
+			write(t, path, "theirs\n", 0o644)
+			tmp, err := os.CreateTemp(dir, "tmp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.write(tmp, path); !errors.Is(err, tt.want) {
+				t.Errorf("got %v, want %v", err, tt.want)
+			}
+			if got := read(t, path); got != "theirs\n" {
+				t.Errorf("the file was overwritten with %q", got)
+			}
+			onlyFiles(t, dir, 1)
+		})
 	}
 }
 
@@ -233,6 +332,38 @@ func TestSaveThroughLinks(t *testing.T) {
 		t.Errorf("the hard link was broken; it has %q", got)
 	}
 	onlyFiles(t, dir, 3)
+}
+
+// A link may lead to a file that isn't there yet, by way of another.
+func TestSaveThroughDanglingLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need extra privileges on Windows")
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real, first, second := filepath.Join(dir, "real"), filepath.Join(dir, "first"), filepath.Join(dir, "sub", "second")
+	if err := errors.Join(os.Symlink(second, first), os.Symlink(filepath.Join("..", "real"), second)); err != nil {
+		t.Fatal(err)
+	}
+	b := load(t, first)
+	b.Insert(Pos{}, "b")
+	if err := b.Save(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, real); got != "b\n" {
+		t.Errorf("got %q", got)
+	}
+	onlyFiles(t, dir, 3)
+
+	round := filepath.Join(dir, "round")
+	if err := os.Symlink(round, round); err != nil {
+		t.Fatal(err)
+	}
+	if err := New(round).Save(true); err == nil {
+		t.Error("saved to a link that goes in a circle")
+	}
 }
 
 func TestSaveAs(t *testing.T) {

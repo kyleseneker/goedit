@@ -1,8 +1,10 @@
 package buffer
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,15 +20,36 @@ var (
 	ErrNoName = errors.New("no file name")
 )
 
-// stamp identifies the version of a file on disk. The zero value means there
-// was no file.
+// stamp identifies what a file on disk held. The zero value means there was no
+// file. It goes by contents, because a change needn't show in the size and time
+// of a file, and a new time needn't mean a change.
 type stamp struct {
-	exists  bool
-	size    int64
-	modTime int64
+	exists bool
+	sum    [sha256.Size]byte
 }
 
-func stampOf(fi fs.FileInfo) stamp { return stamp{true, fi.Size(), fi.ModTime().UnixNano()} }
+func stampOf(data []byte) stamp { return stamp{true, sha256.Sum256(data)} }
+
+// check returns an error if a file isn't as it was. One that is gone is fine, as
+// there is nothing left to lose.
+func (s stamp) check(path string) error {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if s.sum != [sha256.Size]byte(h.Sum(nil)) {
+		return ErrChanged
+	}
+	return nil
+}
 
 // Load reads a file. A path that doesn't exist gives an empty buffer that will
 // create it on saving. Any other problem is an error: handing back an empty
@@ -50,9 +73,7 @@ func Load(path string) (*Buffer, error) {
 		return nil, err
 	}
 	b.decode(data)
-	// The stamp is from before the read, so a change made in between is noticed
-	// when saving rather than overwritten.
-	b.disk = stampOf(fi)
+	b.disk = stampOf(data)
 	return b, nil
 }
 
@@ -65,23 +86,11 @@ func (b *Buffer) Save(force bool) error {
 	if b.Path == "" {
 		return ErrNoName
 	}
-	if !force {
-		fi, err := os.Stat(b.Path)
-		switch {
-		case err == nil && !b.disk.exists:
-			return ErrExists
-		case err == nil && stampOf(fi) != b.disk:
-			return ErrChanged
-		case err != nil && !errors.Is(err, fs.ErrNotExist):
-			return err
-		}
-	}
-	if err := writeFile(b.Path, b.Bytes(), force); err != nil {
+	data := b.Bytes()
+	if err := writeFile(b.Path, data, b.disk, force); err != nil {
 		return err
 	}
-	if fi, err := os.Stat(b.Path); err == nil {
-		b.disk = stampOf(fi)
-	}
+	b.disk = stampOf(data)
 	b.saved()
 	return nil
 }
@@ -98,10 +107,7 @@ func (b *Buffer) SaveAs(path string, force bool) error {
 		}
 		return nil
 	}
-	if _, err := os.Stat(path); err == nil && !force {
-		return ErrExists
-	}
-	return writeFile(path, b.Bytes(), force)
+	return writeFile(path, b.Bytes(), stamp{}, force)
 }
 
 const recoverySuffix = ".goedit-save"
@@ -160,21 +166,21 @@ func samePath(a, b string) bool {
 // renames it into place, so that a crash or full disk leaves the original
 // intact. Renaming would break hard links and change ownership, so those files
 // are written in place instead.
-func writeFile(path string, data []byte, force bool) error {
-	// Write through a symlink rather than replacing it.
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
+//
+// Unless force is set, the file has to be as it was last seen. That is checked
+// at the last moment, which leaves other programs next to no time to get in
+// between, though no system offers a way to rule it out.
+func writeFile(path string, data []byte, seen stamp, force bool) error {
+	path = follow(path)
 	fi, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
-		if err != nil {
-			return err
-		}
-		return writeAndClose(f, data)
+		return create(path, data)
 	}
 	if err != nil {
 		return err
+	}
+	if !seen.exists && !force {
+		return ErrExists
 	}
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file", path)
@@ -188,12 +194,19 @@ func writeFile(path string, data []byte, force bool) error {
 	if err == nil {
 		_ = probe.Close()
 	}
+	check := func() error { return seen.check(path) }
+	if force {
+		check = func() error { return nil }
+	}
 	if tmp, err := os.CreateTemp(filepath.Dir(path), ".goedit-*"); err == nil {
 		if canReplace(path, fi, tmp) {
-			return replaceVia(tmp, path, data, fi.Mode().Perm())
+			return replaceVia(tmp, path, data, fi.Mode().Perm(), check)
 		}
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
+	}
+	if err := check(); err != nil {
+		return err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
 	if err != nil {
@@ -202,10 +215,55 @@ func writeFile(path string, data []byte, force bool) error {
 	return writeAndClose(f, data)
 }
 
-func replaceVia(tmp *os.File, path string, data []byte, perm fs.FileMode) error {
+// follow returns what a path leads to by way of symlinks, so that they aren't
+// themselves replaced. The file at the end needn't exist.
+func follow(path string) string {
+	for range 100 { // in case they go in a circle
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			dir, _ := filepath.Split(path)
+			to = dir + to // not joined, as ".." may come after another link
+		}
+		path = to
+	}
+	return path
+}
+
+// create writes a file that doesn't exist. If it turns out to after all, it is
+// left alone.
+func create(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if errors.Is(err, fs.ErrExist) {
+		return ErrExists
+	}
+	if err != nil {
+		return err
+	}
+	return fill(f, data)
+}
+
+// fill writes a new file, or removes it again if that fails.
+func fill(f *os.File, data []byte) error {
+	err := writeAndClose(f, data)
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+func replaceVia(tmp *os.File, path string, data []byte, perm fs.FileMode, check func() error) error {
 	err := writeAndClose(tmp, data)
 	if err == nil {
 		err = os.Chmod(tmp.Name(), perm)
+	}
+	if err == nil {
+		err = check()
 	}
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)

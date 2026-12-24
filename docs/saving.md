@@ -17,11 +17,13 @@ Saving a file you haven't edited leaves it byte for byte the same. When you have
 
 ```mermaid
 flowchart TD
-    Save[":w"] --> Changed{"Changed on disk?"}
-    Changed -->|Yes| Refuse["Refuse, unless !"]
-    Changed -->|No| Swap{"Safe to swap<br>the file?"}
-    Swap -->|Yes| Temp["Write a new file beside it"] --> Rename["Rename it into place"]
-    Swap -->|No| Direct["Write to the file itself"]
+    Save[":w"] --> Swap{"Safe to swap<br>the file?"}
+    Swap -->|Yes| Temp["Write a new file beside it"] --> Changed1{"Changed on disk?"}
+    Swap -->|No| Changed2{"Changed on disk?"}
+    Changed1 -->|No| Rename["Rename it into place"]
+    Changed2 -->|No| Direct["Write to the file itself"]
+    Changed1 -->|Yes| Refuse["Refuse, unless !"]
+    Changed2 -->|Yes| Refuse
 ```
 
 Most saves write a new file and swap it into place, so a crash or a full disk can't leave you with half a file. The new
@@ -33,6 +35,8 @@ goedit writes to the file itself when swapping would change more than its conten
 - It has several hard links, which a swap would separate.
 - It belongs to a user or group goedit can't give the new file.
 - goedit can't create files in that folder.
+
+Those saves aren't as safe: a crash or a full disk partway through can cut the file short.
 
 With [`formatonsave`](configuration.md#settings), the language server gets up to three seconds to format the file first.
 If you change, close, or reread the file before it answers, goedit saves what was there when you typed `:w`, without
@@ -48,6 +52,10 @@ If the path is a symlink, goedit saves to the file it points to and leaves the l
 | `:w name`, and that file exists | `file already exists` |
 | A new file, and something else has created it since | `file already exists` |
 | The file is read-only | `permission denied` |
+
+To tell whether a file changed, goedit reads it again and compares its contents with what it last read or wrote. That
+catches a change that leaves the size and time alone, and ignores a new time with the same contents. It checks just
+before writing, but can't lock the file, so a program that writes to it in that same instant can still lose its change.
 
 Adding `!` goes ahead anyway. For a read-only file, that works if the file is yours and you can write to its folder.
 
