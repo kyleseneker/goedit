@@ -45,7 +45,7 @@ func init() {
 
 	motions = map[string]motion{
 		"h": left, "<Left>": left, "<BS>": left,
-		"l": right, "<Right>": right, " ": right,
+		"l": right, "<Right>": right,
 		"k": up, "<Up>": up,
 		"j": down, "<Down>": down,
 		"gj": byRow(1), "gk": byRow(-1),

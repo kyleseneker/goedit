@@ -290,6 +290,10 @@ func FuzzKeys(f *testing.F) {
 		golang := syntax.Named("go")
 		e.View().setLanguage(golang)
 		for _, k := range ParseKeys(s) {
+			if e.picker != nil {
+				settle(e)
+				return // choosing something would open real files
+			}
 			if e.prompt != nil && k.Code == Enter {
 				k.Code = Esc // commands such as ":w" would touch real files
 			}

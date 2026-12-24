@@ -1,0 +1,264 @@
+package editor
+
+import (
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+)
+
+// library is a workspace with a few more files to find things in.
+func library(t *testing.T) *Editor {
+	t.Helper()
+	e := workspace(t)
+	write(t, "sub/deep.txt", "x\nneedle one\n")
+	write(t, "sub/image", "\x89PNG\x00")
+	return e
+}
+
+func write(t *testing.T, name, s string) {
+	t.Helper()
+	if dir, _, ok := strings.Cut(name, "/"); ok {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// list returns what a picker shows, with ">" by the current choice.
+func list(p *Picker) string {
+	var out []string
+	for _, r := range p.Rows(10) {
+		mark := "  "
+		if r.Chosen {
+			mark = "> "
+		}
+		out = append(out, mark+r.Text)
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestPickers(t *testing.T) {
+	const files = "> a\n  b\n  crlf\n  sub/deep.txt\n  sub/image"
+	const deep, needle = "> sub/deep.txt", "> sub/deep.txt:2: needle one"
+	tests := []struct{ name, keys, want string }{
+		{"files", "<C-p>", files},
+		{"files from the menu", " f", files},
+		{"down", "<C-p><Down><C-n>", "  a\n  b\n> crlf\n  sub/deep.txt\n  sub/image"},
+		{"up past the top", "<C-p><Up>", "  a\n  b\n  crlf\n  sub/deep.txt\n> sub/image"},
+		{"down past the bottom", "<C-p><Up><Tab>", files},
+		{"a page down", "<C-p><PageDown>", "  a\n  b\n  crlf\n  sub/deep.txt\n> sub/image"},
+		{"a page up", "<C-p><PageDown><PageUp>", files},
+		{"narrowed down", "<C-p>dt", deep},
+		{"moving in the text changes nothing", "<C-p>s<Down><Left>", "  sub/image\n> sub/deep.txt"},
+		{"nothing matches", "<C-p>zzz", ""},
+		{"up and down with nothing", "<C-p>zzz<Up><Down>", ""},
+		{"widened again", "<C-p>zzz<C-u>", files},
+
+		{"open files", ":e a<Enter>:e b<Enter>ix<Esc> b", "> a\n  b +"},
+
+		{"search", " /needle", needle},
+		{"search with a pattern", " /^ne+d", needle},
+		{"search ignores case", " /ONE", ""},
+		{"search for part of a pattern", " /needle(", ""},
+		{"search for nothing", " /needle<C-u>", ""},
+		{"search for a word", ":e sub/deep.txt<Enter>jw *", needle},
+
+		{"again", "<C-p>dt<Esc> '", deep},
+		{"again after choosing", " /needle<Enter> '", needle},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			typeSlowly(e, tt.keys)
+			if e.Picker() == nil {
+				t.Fatal("no list is showing")
+			}
+			if got := list(e.Picker()); got != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+			if _, _, busy := e.Picker().Count(); busy {
+				t.Error("still busy")
+			}
+			if s, at := e.Picker().Input(); at < 0 || at > len(s) {
+				t.Errorf("the cursor is at %d in %q", at, s)
+			}
+		})
+	}
+}
+
+func TestPickedOut(t *testing.T) {
+	tests := []struct{ keys, want string }{
+		{"<C-p>dt", "sub/[d]eep.[t]xt"},
+		{"<C-p>", "a"},
+		{" /eedle", "sub/deep.txt:2: n[eedle] one"},
+		{" /indented", "tabs:1: [indented]"},
+		{" /\\s+indented", "tabs:1: [indented]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := library(t)
+			write(t, "tabs", "\t\tindented  \n")
+			typeSlowly(e, tt.keys)
+			row, got := e.Picker().Rows(1)[0], ""
+			for i, r := range row.Text {
+				if slices.Contains(row.At, i) {
+					got += "[" + string(r) + "]"
+				} else {
+					got += string(r)
+				}
+			}
+			if got = strings.ReplaceAll(got, "][", ""); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestChoosing(t *testing.T) {
+	tests := []struct{ name, keys, want string }{ // want is file:line, windows, and any error
+		{"file", "<C-p>dt<Enter>", "sub/deep.txt:1 1"},
+		{"file seen before", ":e sub/deep.txt<Enter>j:e a<Enter><C-p>dt<Enter>", "sub/deep.txt:2 1"},
+		{"match", " /needle<Enter>", "sub/deep.txt:2 1"},
+		{"side by side", "<C-p>dt<C-v>", "sub/deep.txt:1 2"},
+		{"one above the other", " /needle<C-s>", "sub/deep.txt:2 2"},
+		{"nothing", ":e a<Enter><C-p>zzz<Enter>", "a:1 1"},
+		{"cancelled", ":e a<Enter><C-p>dt<Esc>", "a:1 1"},
+		{"back afterwards", ":e a<Enter> /needle<Enter><C-o>", "a:1 1"},
+		{"back and forth", ":e a<Enter> /needle<Enter><C-o><Tab>", "sub/deep.txt:2 1"},
+		{"back after a file", ":e a<Enter><C-p>dt<Enter><C-o>", "a:1 1"},
+		{"open file", ":e a<Enter>:e b<Enter> ba<Enter>", "a:1 1"},
+		{"open file closed since", ":e a<Enter>:e b<Enter> ba<Esc>:b a<Enter>:bd<Enter> '<Enter>", "b:1 1"},
+		{"back to a file closed since", ":e a<Enter> /needle<Enter>:b a<Enter>:bd<Enter><C-o>", "sub/deep.txt:2 1"},
+		{"no room", ":e a<Enter>:sp<Enter>:sp<Enter>:sp<Enter><C-p>dt<C-s>", "a:1 3 Not enough room"},
+		{"no word", ":e a<Enter>dd *", "a:1 1 No word under the cursor"},
+		{"no list", ":e a<Enter> '", "a:1 1 No list to go back to"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			typeSlowly(e, tt.keys)
+			v := e.View()
+			got := v.Path + ":" + strconv.Itoa(v.Cursor.Line+1) + " " + strconv.Itoa(len(e.Windows()))
+			if msg, isError := e.Message(); isError {
+				got += " " + msg
+			}
+			if got != tt.want || e.Picker() != nil {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestChoosingAFileThatIsGone(t *testing.T) {
+	for _, keys := range []string{"<C-p>dt", " /needle"} {
+		e := library(t)
+		typeSlowly(e, keys)
+		if err := os.Remove("sub/deep.txt"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir("sub/deep.txt", 0o755); err != nil { // can't be opened, unlike a missing file
+			t.Fatal(err)
+		}
+		typeSlowly(e, "<Enter>")
+		if msg, isError := e.Message(); !isError || !strings.HasPrefix(msg, "Can't open sub/deep.txt") {
+			t.Errorf("after %q the message is %q", keys, msg)
+		}
+	}
+}
+
+// Results that come in after the list was closed are for nobody.
+func TestPickerClosedEarly(t *testing.T) {
+	e := library(t)
+	typeKeys(e, "<C-p><Esc>")
+	settle(e)
+	if n, _, busy := e.picked.Count(); n != 0 || !busy {
+		t.Errorf("%d results arrived", n)
+	}
+	typeSlowly(e, " '")
+	if n, _, busy := e.Picker().Count(); n != 5 || busy {
+		t.Errorf("%d results after opening it again, busy %v", n, busy)
+	}
+}
+
+func TestLongList(t *testing.T) {
+	e := library(t)
+	for i := range 30 {
+		write(t, "many/f"+strconv.Itoa(100+i), "")
+	}
+	tests := []struct{ keys, first, chosen string }{
+		{"", "many/f100", "many/f100"},
+		{"<PageDown>", "many/f101", "many/f110"},
+		{"<Up>", "many/f101", "many/f109"},
+		{"<PageUp>", "many/f100", "many/f100"},
+		{"<Up>", "many/f120", "many/f129"},
+	}
+	typeSlowly(e, "<C-p>many")
+	for _, tt := range tests {
+		typeSlowly(e, tt.keys)
+		rows := e.Picker().Rows(10)
+		chosen := ""
+		for _, r := range rows {
+			if r.Chosen {
+				chosen = r.Text
+			}
+		}
+		if len(rows) != 10 || rows[0].Text != tt.first || chosen != tt.chosen {
+			t.Errorf("after %q: %d rows from %q, on %q", tt.keys, len(rows), rows[0].Text, chosen)
+		}
+	}
+}
+
+func TestPreview(t *testing.T) {
+	big := strings.Repeat("x\n", 40) + "needle two\n" + strings.Repeat("x\n", 40)
+	tests := []struct {
+		name, keys string
+		want       string // the first row shown, or "" for no preview
+		from, to   buffer.Pos
+	}{
+		{"file", "<C-p>dt", "x", buffer.Pos{}, buffer.Pos{}},
+		{"match", " /one", "x", buffer.Pos{Line: 1, Col: 7}, buffer.Pos{Line: 1, Col: 10}},
+		{"match far down", " /two", "x", buffer.Pos{Line: 40, Col: 7}, buffer.Pos{Line: 40, Col: 10}},
+		{"unsaved changes", ":e a<Enter>inew <Esc> b", "new aaa", buffer.Pos{}, buffer.Pos{}},
+		{"binary", "<C-p>image", "", buffer.Pos{}, buffer.Pos{}},
+		{"too big", "<C-p>huge", "", buffer.Pos{}, buffer.Pos{}},
+		{"not allowed", "<C-p>private", "", buffer.Pos{}, buffer.Pos{}},
+		{"unnamed", " b", "", buffer.Pos{}, buffer.Pos{}},
+		{"nothing chosen", "<C-p>zzz", "", buffer.Pos{}, buffer.Pos{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			write(t, "big", big)
+			write(t, "huge", strings.Repeat("x", maxPreview+1))
+			write(t, "private", "x")
+			if err := os.Chmod("private", 0); err != nil {
+				t.Fatal(err)
+			}
+			typeSlowly(e, tt.keys)
+			v, from, to := e.Preview(30, 7)
+			if (v == nil) != (tt.want == "") {
+				t.Fatalf("got a preview: %v", v != nil)
+			}
+			if v == nil {
+				return
+			}
+			rows := v.Rows()
+			if got := v.Line(rows[0].Line); got != tt.want || from != tt.from || to != tt.to {
+				t.Errorf("starts with %q, points out %v to %v", got, from, to)
+			}
+			if from.Line < rows[0].Line || from.Line > rows[len(rows)-1].Line {
+				t.Error("the match isn't in view")
+			}
+			if again, _, _ := e.Preview(30, 7); again.File != v.File {
+				t.Error("the file was loaded again")
+			}
+		})
+	}
+}

@@ -61,6 +61,8 @@ type Editor struct {
 
 	pending []Key // the start of a command that isn't complete yet
 	prompt  *prompt
+	picker  *Picker
+	picked  *Picker // the last one that was closed
 	history map[string][]string
 
 	message string
@@ -89,6 +91,9 @@ type Editor struct {
 	macroDepth int
 	failed     bool // a command failed, which stops a running macro
 
+	tasks chan func() // see background
+	jobs  int         // how many are still to come
+
 	quit bool
 }
 
@@ -99,6 +104,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		history:   map[string][]string{},
 		registers: map[string]Register{},
 		macros:    map[string][]Key{},
+		tasks:     make(chan func()),
 	}
 	e.reset(buffer.New(""))
 	return e
@@ -161,7 +167,7 @@ func (e *Editor) HandleKey(k Key) {
 
 // idle reports whether the next key starts a new command.
 func (e *Editor) idle() bool {
-	return e.mode == Normal && e.prompt == nil && len(e.pending) == 0
+	return e.mode == Normal && e.prompt == nil && e.picker == nil && len(e.pending) == 0
 }
 
 func (e *Editor) press(k Key) {
@@ -174,6 +180,8 @@ func (e *Editor) press(k Key) {
 		e.typed = append(e.typed, k)
 	}
 	switch {
+	case e.picker != nil:
+		e.pickerKey(k)
 	case e.prompt != nil:
 		e.promptKey(k)
 	case e.mode == Insert:

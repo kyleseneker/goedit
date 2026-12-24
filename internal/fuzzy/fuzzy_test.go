@@ -1,0 +1,104 @@
+package fuzzy
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestMatch(t *testing.T) {
+	tests := []struct {
+		query, s, want string // the matched characters in brackets, or "" for no match
+	}{
+		{"", "abc", "abc"},
+		{"abc", "abc", "[abc]"},
+		{"ac", "abc", "[a]b[c]"},
+		{"ca", "abc", ""},
+		{"abcd", "abc", ""},
+		{"mg", "main.go", "[m]ain.[g]o"},
+		{"main", "domain/main.go", "domain/[main].go"},
+		{"et", "internal/editor/text.go", "internal/[e]ditor/[t]ext.go"},
+		{"fb", "fooBar_fab", "[f]oo[B]ar_fab"},
+		{"FB", "foobar FooBar", "foobar [F]oo[B]ar"},
+		{"Fb", "foobar", ""},
+		{"go main", "main.go", "[main].[go]"},
+		{"go zz", "main.go", ""},
+		{"é", "caf\u00e9", "caf[\u00e9]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query+" in "+tt.s, func(t *testing.T) {
+			_, at, ok := Match(tt.query, tt.s)
+			got := ""
+			if ok {
+				for i, r := range tt.s {
+					if slices.Contains(at, i) {
+						got += "[" + string(r) + "]"
+					} else {
+						got += string(r)
+					}
+				}
+				got = strings.ReplaceAll(got, "][", "")
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFilter(t *testing.T) {
+	files := []string{"internal/editor/editor.go", "editor_test.go", "docs/edit.md", "cmd/main.go", "e/d/i/t.go"}
+	tests := []struct {
+		query string
+		want  []string
+	}{
+		{"", files},
+		{"edit", []string{"docs/edit.md", "editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
+		{"main", []string{"cmd/main.go"}},
+		{"go ed", []string{"editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
+		{"zzz", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			var got []string
+			for _, i := range Filter(tt.query, len(files), func(i int) string { return files[i] }) {
+				got = append(got, files[i])
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// With enough texts the work is shared out, which mustn't change the order.
+func TestFilterManyTexts(t *testing.T) {
+	text := func(i int) string { return fmt.Sprintf("dir%05d/file.go", i) }
+	got := Filter("file", 20_000, text)
+	if len(got) != 20_000 || !slices.IsSorted(got) {
+		t.Errorf("%d results, sorted: %v", len(got), slices.IsSorted(got))
+	}
+}
+
+func FuzzMatch(f *testing.F) {
+	f.Add("ed go", "internal/Editor/é.go")
+	f.Fuzz(func(t *testing.T, query, s string) {
+		if len(query) > 30 || len(s) > 200 {
+			return
+		}
+		_, at, ok := Match(query, s)
+		if ok != (len(Filter(query, 1, func(int) string { return s })) == 1) {
+			t.Fatal("Match and Filter disagree")
+		}
+		if !slices.IsSorted(at) || len(at) > 0 && (at[0] < 0 || at[len(at)-1] >= len(s)) {
+			t.Fatalf("%q in %q matches at %v", query, s, at)
+		}
+	})
+}
+
+func BenchmarkFilter(b *testing.B) {
+	for b.Loop() {
+		Filter("edgo", 100_000, func(i int) string { return "internal/some/deep/path/editor/file_name.go" })
+	}
+}

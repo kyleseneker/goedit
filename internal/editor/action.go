@@ -119,10 +119,12 @@ func init() {
 		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
 		"<C-g>": {run: func(e *Editor, v *View, _ command) { e.info(v.describe()) }},
+		"<C-p>": {run: func(e *Editor, _ *View, _ command) { e.pickFile() }},
 		"ZZ":    {run: func(e *Editor, _ *View, _ command) { e.execute("x") }},
 		"ZQ":    {run: func(e *Editor, _ *View, _ command) { e.execute("q!") }},
 	}
 	maps.Copy(actions, windowActions())
+	maps.Copy(actions, menuActions())
 }
 
 // commandKey handles a key in Normal and Visual mode.
@@ -537,17 +539,18 @@ func runMacro(e *Editor, _ *View, c command) {
 
 // jumpBy moves through the positions that long moves started from.
 func (e *Editor) jumpBy(v *View, n int) {
-	if n < 0 && v.jump == len(v.jumps) {
+	if n < 0 && v.at == len(v.jumps) {
 		v.addJump() // so that there is a way back here
-		v.jump--
+		v.at--
 	}
-	to := v.jump + n
+	to := v.at + n
 	if to < 0 || to >= len(v.jumps) {
 		e.fail("")
 		return
 	}
-	v.jump = to
-	v.moveTo(v.jumps[to])
+	v.at = to
+	e.showFile(v.jumps[to].file)
+	e.View().moveTo(e.View().jumps[to].Pos)
 }
 
 // paste inserts text pasted into the terminal while not in Insert mode.

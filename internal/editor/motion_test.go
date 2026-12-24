@@ -11,7 +11,6 @@ func TestMotions(t *testing.T) {
 		{"", "abc|d", "9<BS>", "|abcd"},
 		{"", "|abc", "l", "a|bc"},
 		{"", "|abc", "9l", "ab|c"},
-		{"space", "|abc", " ", "a|bc"},
 		{"l over accents", "|éa", "l", "é|a"},
 		{"l on empty line", "|", "l", "|"},
 

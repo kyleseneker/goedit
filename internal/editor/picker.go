@@ -1,0 +1,332 @@
+package editor
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/fuzzy"
+	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/text"
+)
+
+// Picker is a list to choose from by typing part of what you want.
+type Picker struct {
+	Title string
+	input prompt
+
+	all    []choice
+	found  []int // positions in all, best first
+	chosen int   // position in found
+	top    int   // the first one shown
+
+	// search, if set, gets the choices anew each time the text changes,
+	// instead of narrowing down the ones there are.
+	search func(query string)
+	cancel context.CancelFunc // stops the work going on in the background
+	busy   bool
+	again  func() // starts that work over
+
+	preview *File // the last file loaded for a preview
+}
+
+// choice is something to choose in a picker.
+type choice struct {
+	text string
+	at   []int  // what to pick out in the text, if not what was typed
+	run  func() // what choosing it does, or nil to go to the place below
+
+	path     string // a file to show beside the list; may be ""
+	from, to buffer.Pos
+	placed   bool // from and to mean something
+}
+
+// pick opens a picker.
+func (e *Editor) pick(title string, all []choice) *Picker {
+	p := &Picker{Title: title, all: all, cancel: func() {}}
+	p.filter()
+	e.picker = p
+	return p
+}
+
+func (p *Picker) filter() {
+	p.found = fuzzy.Filter(p.query(), len(p.all), func(i int) string { return p.all[i].text })
+	p.chosen, p.top = 0, 0
+}
+
+// query returns what the choices have to match.
+func (p *Picker) query() string {
+	if p.search != nil {
+		return ""
+	}
+	return p.input.text
+}
+
+// Input returns the text typed so far and the cursor's byte offset in it.
+func (p *Picker) Input() (s string, cursor int) { return p.input.text, p.input.cursor }
+
+// Count returns how many choices match, out of how many, and whether more may
+// be on their way.
+func (p *Picker) Count() (found, all int, busy bool) { return len(p.found), len(p.all), p.busy }
+
+// PickerRow is a line of a picker's list, with the offsets of characters to pick out.
+type PickerRow struct {
+	Text   string
+	At     []int
+	Chosen bool
+}
+
+// Rows returns the part of the list to show in the given height.
+func (p *Picker) Rows(height int) []PickerRow {
+	p.top = max(min(p.top, p.chosen), p.chosen-height+1, 0)
+	var rows []PickerRow
+	for i := p.top; i < min(p.top+height, len(p.found)); i++ {
+		c := p.all[p.found[i]]
+		if c.at == nil {
+			_, c.at, _ = fuzzy.Match(p.query(), c.text)
+		}
+		rows = append(rows, PickerRow{c.text, c.at, i == p.chosen})
+	}
+	return rows
+}
+
+// Picker returns the list being shown, or nil.
+func (e *Editor) Picker() *Picker { return e.picker }
+
+func (e *Editor) pickerKey(k Key) {
+	p := e.picker
+	switch key := k.String(); key {
+	case "<Esc>":
+		e.closePicker()
+	case "<Enter>", "<C-v>", "<C-s>":
+		e.closePicker()
+		if p.chosen < len(p.found) {
+			e.choose(p.all[p.found[p.chosen]], key)
+		}
+	case "<Up>", "<C-p>", "<C-k>":
+		p.move(-1)
+	case "<Down>", "<C-n>", "<C-j>", "<Tab>":
+		p.move(1)
+	case "<PageUp>", "<C-b>":
+		p.move(-10)
+	case "<PageDown>", "<C-f>":
+		p.move(10)
+	default:
+		before := p.input.text
+		if p.input.edit(k); p.input.text == before {
+			return
+		}
+		if p.search != nil {
+			p.search(p.input.text)
+		} else {
+			p.filter()
+		}
+	}
+}
+
+// move goes up or down the list, and from one end round to the other.
+func (p *Picker) move(by int) {
+	last := len(p.found) - 1
+	switch to := p.chosen + by; {
+	case by == 1 && to > last:
+		p.chosen = 0
+	case by == -1 && to < 0:
+		p.chosen = max(0, last)
+	default:
+		p.chosen = max(0, min(to, last))
+	}
+}
+
+func (e *Editor) closePicker() {
+	e.picker.cancel()
+	e.picked, e.picker = e.picker, nil
+}
+
+func (e *Editor) pickAgain() {
+	if e.picked == nil {
+		e.fail("No list to go back to")
+		return
+	}
+	e.picker = e.picked
+	if e.picker.busy { // it was closed before it had everything
+		e.picker.again()
+	}
+}
+
+// choose acts on a choice, in a new window if that is what key asks for.
+func (e *Editor) choose(c choice, key string) {
+	if key != "<Enter>" && !e.split(key == "<C-v>") {
+		return
+	}
+	switch {
+	case c.run != nil:
+		c.run()
+	case c.placed:
+		e.goTo(c.path, c.from)
+	default:
+		e.View().addJump()
+		if err := e.Open(c.path); err != nil {
+			e.fail("Can't open " + c.path + ": " + err.Error())
+		}
+	}
+}
+
+// root returns the project's directory, relative to the current one.
+func root() string {
+	here, _ := os.Getwd() // if this fails, "" serves as well
+	rel, _ := filepath.Rel(here, project.Root(here))
+	return rel
+}
+
+// fetch fills a picker with choices found in the background, replacing any
+// that are still being looked for.
+func (e *Editor) fetch(p *Picker, find func(context.Context) []choice) {
+	p.cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.cancel, p.busy = cancel, true
+	p.again = func() { e.fetch(p, find) }
+	e.background(func() func() {
+		all := find(ctx)
+		return func() {
+			if ctx.Err() != nil {
+				return
+			}
+			cancel()
+			p.all, p.busy = all, false
+			p.filter()
+		}
+	})
+}
+
+func (e *Editor) pickFile() {
+	dir := root()
+	e.fetch(e.pick("Files", nil), func(ctx context.Context) []choice {
+		var all []choice
+		for _, path := range project.Files(ctx, dir) {
+			all = append(all, choice{text: path, path: filepath.Join(dir, path)})
+		}
+		return all
+	})
+}
+
+func (e *Editor) pickOpenFile() {
+	var all []choice
+	for _, f := range e.files {
+		s := f.Name()
+		if f.Modified() {
+			s += " +"
+		}
+		all = append(all, choice{text: s, path: f.Path, run: func() {
+			if slices.Contains(e.files, f) { // not if it was closed since
+				e.View().addJump()
+				e.showFile(f)
+			}
+		}})
+	}
+	e.pick("Open files", all)
+}
+
+// maxHits is more lines than anyone would read through.
+const maxHits = 2000
+
+// pickText searches the project as the pattern is typed.
+func (e *Editor) pickText(pattern string) {
+	dir := root()
+	files := sync.OnceValue(func() []string { return project.Files(context.Background(), dir) })
+	p := e.pick("Search", nil)
+	p.search = func(s string) {
+		if s == "" {
+			p.cancel()
+			p.all, p.busy = nil, false
+			p.filter()
+			return
+		}
+		re, err := compile(s)
+		if err != nil { // probably not finished yet
+			re = regexp.MustCompile(regexp.QuoteMeta(s))
+		}
+		e.fetch(p, func(ctx context.Context) []choice {
+			var all []choice
+			for _, h := range project.Search(ctx, dir, files(), re, maxHits) {
+				where := fmt.Sprintf("%s:%d: ", h.Path, h.Line+1)
+				shift := len(where) - len(text.Indent(h.Text))
+				var at []int
+				for i := max(h.Start+shift, len(where)); i < h.End+shift; i++ {
+					at = append(at, i)
+				}
+				all = append(all, choice{
+					text: where + strings.TrimSpace(h.Text), at: at,
+					path: filepath.Join(dir, h.Path), placed: true,
+					from: buffer.Pos{Line: h.Line, Col: h.Start}, to: buffer.Pos{Line: h.Line, Col: h.End},
+				})
+			}
+			return all
+		})
+	}
+	if pattern != "" {
+		p.input.insert(pattern)
+		p.search(pattern)
+	}
+}
+
+func (e *Editor) pickWord() {
+	pattern, _ := e.View().wordPattern()
+	if pattern == "" {
+		e.fail(noWord)
+		return
+	}
+	e.pickText(pattern)
+}
+
+// maxPreview is the largest file worth loading just for a look.
+const maxPreview = 1 << 20
+
+// Preview returns the file that goes with the current choice, set up for a
+// window of the given size, and the range to point out in it. It returns nil
+// if there is nothing to show.
+func (e *Editor) Preview(width, height int) (v *View, from, to buffer.Pos) {
+	p := e.picker
+	if p.chosen >= len(p.found) {
+		return nil, from, to
+	}
+	c := p.all[p.found[p.chosen]]
+	f := e.previewOf(c.path)
+	if f == nil {
+		return nil, from, to
+	}
+	v = &View{File: f, width: width, height: height}
+	if c.placed {
+		v.moveTo(c.from)
+		v.cursorAtRow(height / 2)
+	}
+	return v, c.from, c.to
+}
+
+func (e *Editor) previewOf(path string) *File {
+	if path == "" {
+		return nil
+	}
+	if f := e.opened(path); f != nil {
+		return f
+	}
+	if f := e.picker.preview; f != nil && f.Path == path {
+		return f
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxPreview {
+		return nil
+	}
+	b, err := buffer.Load(path)
+	if err != nil || bytes.IndexByte(b.Bytes(), 0) >= 0 {
+		return nil
+	}
+	e.picker.preview = e.newFile(b)
+	return e.picker.preview
+}

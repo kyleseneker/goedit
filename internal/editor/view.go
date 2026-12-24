@@ -26,8 +26,7 @@ type View struct {
 	anchor buffer.Pos // the fixed end of the visual selection
 	last   selection  // for gv
 
-	jumps []buffer.Pos
-	jump  int // index into jumps; len(jumps) when not navigating
+	trail
 }
 
 type selection struct {
@@ -108,19 +107,26 @@ func (v *View) backward(p buffer.Pos) (buffer.Pos, bool) {
 	return p, false
 }
 
+// jump is somewhere that a long move started from.
+type jump struct {
+	file *File
+	buffer.Pos
+}
+
+// trail is a window's list of jumps. It moves along when the window shows
+// another file.
+type trail struct {
+	jumps []jump
+	at    int // where Ctrl-O has got to; len(jumps) when not going back
+}
+
 // addJump records the cursor before a long move, for Ctrl-O and "“".
 func (v *View) addJump() {
-	p := v.Cursor
-	v.marks["`"] = p
-	kept := v.jumps[:0]
-	for _, j := range v.jumps {
-		if j.Line != p.Line {
-			kept = append(kept, j)
-		}
-	}
-	v.jumps = append(kept, p)
+	v.marks["`"] = v.Cursor
+	v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == v.File && j.Line == v.Cursor.Line })
+	v.jumps = append(v.jumps, jump{v.File, v.Cursor})
 	if len(v.jumps) > 100 {
 		v.jumps = v.jumps[1:]
 	}
-	v.jump = len(v.jumps)
+	v.at = len(v.jumps)
 }

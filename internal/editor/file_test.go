@@ -2,6 +2,7 @@ package editor
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,26 @@ func TestPositionsFollowEdits(t *testing.T) {
 		{"jump list", "a\n|b\nc", "GggOx<Esc><C-o>", "x\na\nb\n|c"},
 		{"further back in the jump list", "a\n|b\nc", "GggOx<Esc><C-o><C-o>", "x\na\n|b\nc"},
 	})
+}
+
+func TestOpened(t *testing.T) {
+	e := workspace(t)
+	full, err := filepath.Abs("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeKeys(e, ":e a<Enter>")
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"a", true}, {"./a", true}, {full, true}, {"b", false}, {"", false},
+	}
+	for _, tt := range tests {
+		if got := e.opened(tt.path) != nil; got != tt.want {
+			t.Errorf("opened(%q) is %v", tt.path, got)
+		}
+	}
 }
 
 func TestViewIsKeptWhileHidden(t *testing.T) {

@@ -111,13 +111,27 @@ func (e *Editor) searchAgain(v *View, count int, backward bool) (buffer.Pos, boo
 
 // searchWord looks for the word under the cursor, or the next one along.
 func (e *Editor) searchWord(v *View, count int, backward bool) (buffer.Pos, bool) {
+	pattern, from := v.wordPattern()
+	if pattern == "" {
+		e.fail(noWord)
+		return v.Cursor, false
+	}
+	e.search = search{re: regexp.MustCompile(pattern), backward: backward}
+	v.Cursor = from // so that searching backward skips this occurrence
+	return e.searchAgain(v, count, backward)
+}
+
+const noWord = "No word under the cursor"
+
+// wordPattern returns a pattern for the word under the cursor or after it, and
+// where that starts. The pattern is empty if there is none in the line.
+func (v *View) wordPattern() (string, buffer.Pos) {
 	line, p := v.line(), v.Cursor
 	for p.Col < len(line) && v.classAt(p, false) != text.Word {
 		p.Col = text.Next(line, p.Col)
 	}
 	if p.Col == len(line) {
-		e.fail("No word under the cursor")
-		return v.Cursor, false
+		return "", p
 	}
 	from, to := v.runStart(p, false), v.runEnd(p, false)
 	word := line[from.Col:to.Col]
@@ -129,9 +143,7 @@ func (e *Editor) searchWord(v *View, count int, backward bool) (buffer.Pos, bool
 	if isASCIIWord(word[len(word)-1]) {
 		pattern += `\b`
 	}
-	e.search = search{re: regexp.MustCompile(pattern), backward: backward}
-	v.Cursor = from // so that searching backward skips this occurrence
-	return e.searchAgain(v, count, backward)
+	return pattern, from
 }
 
 func isASCIIWord(b byte) bool {

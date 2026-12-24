@@ -51,6 +51,21 @@ func typeKeys(e *Editor, keys string) {
 	}
 }
 
+// settle waits for everything going on in the background.
+func settle(e *Editor) {
+	for e.jobs > 0 {
+		e.Do(<-e.Tasks())
+	}
+}
+
+// typeSlowly lets the background finish after every key.
+func typeSlowly(e *Editor, keys string) {
+	for _, k := range ParseKeys(keys) {
+		e.HandleKey(k)
+		settle(e)
+	}
+}
+
 // marked returns the text with "|" at the cursor.
 func marked(e *Editor) string {
 	v := e.View()

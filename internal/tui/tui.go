@@ -41,6 +41,8 @@ func (u *ui) run(signals <-chan os.Signal) error {
 			if err := u.handle(ev); err != nil {
 				return err
 			}
+		case task := <-u.ed.Tasks():
+			u.ed.Do(task)
 		case sig := <-signals:
 			return fmt.Errorf("stopped by signal: %v", sig)
 		}

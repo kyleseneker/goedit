@@ -51,30 +51,6 @@ func (e *Editor) promptKey(k Key) {
 		}
 		p.submit(p.text)
 		return
-	case Char:
-		if k.Ctrl {
-			p.ctrl(k.Text)
-		} else {
-			p.insert(k.Text)
-		}
-	case Paste:
-		p.insert(strings.ReplaceAll(normalizeBreaks(k.Text), "\n", " "))
-	case Backspace:
-		if p.text == "" {
-			e.promptKey(Key{Code: Esc})
-			return
-		}
-		p.eraseTo(text.Prev(p.text, p.cursor))
-	case Delete:
-		p.text = p.text[:p.cursor] + p.text[text.Next(p.text, p.cursor):]
-	case Left:
-		p.cursor = text.Prev(p.text, p.cursor)
-	case Right:
-		p.cursor = text.Next(p.text, p.cursor)
-	case Home:
-		p.cursor = 0
-	case End:
-		p.cursor = len(p.text)
 	case Up:
 		p.recall(e.history[p.label], p.past+1)
 	case Down:
@@ -83,6 +59,12 @@ func (e *Editor) promptKey(k Key) {
 		if p.label == ":" {
 			p.completePath()
 		}
+	default:
+		if k.Code == Backspace && p.text == "" {
+			e.promptKey(Key{Code: Esc})
+			return
+		}
+		p.edit(k)
 	}
 	if p.text != before && p.change != nil {
 		p.change(p.text)
@@ -96,6 +78,32 @@ func (e *Editor) closePrompt() {
 		e.stopVisual()
 	}
 	e.prompt = nil
+}
+
+// edit carries out a key that changes the line or moves within it.
+func (p *prompt) edit(k Key) {
+	switch k.Code {
+	case Char:
+		if k.Ctrl {
+			p.ctrl(k.Text)
+		} else {
+			p.insert(k.Text)
+		}
+	case Paste:
+		p.insert(strings.ReplaceAll(normalizeBreaks(k.Text), "\n", " "))
+	case Backspace:
+		p.eraseTo(text.Prev(p.text, p.cursor))
+	case Delete:
+		p.text = p.text[:p.cursor] + p.text[text.Next(p.text, p.cursor):]
+	case Left:
+		p.cursor = text.Prev(p.text, p.cursor)
+	case Right:
+		p.cursor = text.Next(p.text, p.cursor)
+	case Home:
+		p.cursor = 0
+	case End:
+		p.cursor = len(p.text)
+	}
 }
 
 func (p *prompt) insert(s string) {

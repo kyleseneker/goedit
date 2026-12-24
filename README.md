@@ -71,6 +71,22 @@ After an operator, `i` and `a` name the thing the cursor is in: `ciw` changes a 
 
 Most commands take a count first, as in `3dd`.
 
+### Finding things
+
+Press `Space` and a menu shows what can follow:
+
+| Keys | Does |
+| --- | --- |
+| `Space` `f`, or `Ctrl-P` | find a file by typing a few letters of its path |
+| `Space` `/` | search the whole project as you type |
+| `Space` `*` | search it for the word under the cursor |
+| `Space` `b` | switch to an open file |
+| `Space` `'` | go back to the last list |
+
+In a list, the arrows or `Ctrl-N` and `Ctrl-P` move, and `Enter` opens. `Ctrl-V` and `Ctrl-S` open in a new window instead. `Ctrl-O` brings you back to where you were, even in another file.
+
+The project is the Git repository you started in, without the files it ignores, or else the current directory.
+
 ### Windows
 
 | Keys | Does |
@@ -120,6 +136,7 @@ The colors are the ones your terminal is set to use, so they follow its theme.
 ### Differences from Vim
 
 - Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
+- `Space` opens a menu instead of moving right.
 - Long lines wrap between words. With `:set nowrap` they scroll sideways instead.
 
 ## Your files
@@ -138,6 +155,7 @@ goedit tries hard not to lose or alter anything:
 | `internal/text` | characters and their width on screen |
 | `internal/buffer` | a file's text, undo history, loading and saving |
 | `internal/editor` | modes, commands and everything the keys do |
+| `internal/project`, `internal/fuzzy` | finding files and text in a project |
 | `internal/syntax` | working out which parts of a line to color |
 | `internal/tui` | drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
 | `internal/clipboard` | the system clipboard |

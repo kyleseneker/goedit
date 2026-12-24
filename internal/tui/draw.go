@@ -58,8 +58,13 @@ func draw(s tcell.Screen, e *editor.Editor) {
 		}
 	}
 
+	drawHints(s, e.Hints(), w, h-1)
+	if p := e.Picker(); p != nil {
+		drawPicker(s, e, p, w, h-1)
+		return
+	}
 	if label, input, cursor, ok := e.Prompt(); ok {
-		drawPrompt(s, h-1, w, label+input, len(label)+cursor)
+		drawInput(s, 0, h-1, w, label+input, len(label)+cursor)
 		return
 	}
 	msg, isError := e.Message()
@@ -254,13 +259,14 @@ func shorten(s string, room int) string {
 	return "…" + s
 }
 
-// drawPrompt draws a line of input, scrolled so that the cursor is visible.
-func drawPrompt(s tcell.Screen, y, w int, line string, cursor int) {
+// drawInput draws text being typed in the columns from left up to right,
+// scrolled so that the cursor is visible.
+func drawInput(s tcell.Screen, left, y, right int, line string, cursor int) {
 	at := text.Column(line, cursor, 1)
-	skip := max(0, at-w+1)
+	skip := max(0, at-(right-left)+1)
 	for c := range text.Cells(line, 1) {
-		drawCell(s, c, c.Col-skip, y, 0, w, plain)
+		drawCell(s, c, left+c.Col-skip, y, left, right, plain)
 	}
-	s.ShowCursor(at-skip, y)
+	s.ShowCursor(left+at-skip, y)
 	s.SetCursorStyle(tcell.CursorStyleSteadyBar)
 }

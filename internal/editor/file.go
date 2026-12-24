@@ -79,11 +79,13 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 	}
 	for _, w := range e.windows() {
 		v := w.view
+		for i, j := range v.jumps {
+			if j.file == f {
+				v.jumps[i].Pos = c.Adjust(j.Pos)
+			}
+		}
 		if v.File != f {
 			continue
-		}
-		for i, p := range v.jumps {
-			v.jumps[i] = c.Adjust(p)
 		}
 		v.last.anchor, v.last.cursor = c.Adjust(v.last.anchor), c.Adjust(v.last.cursor)
 		if w != e.focus {
@@ -162,8 +164,11 @@ func (e *Editor) showFile(f *File) {
 		return
 	}
 	old.parked = e.focus.view
-	e.focus.view = e.viewOf(f)
+	e.focus.show(e.viewOf(f))
 }
+
+// show puts a view in a window, which keeps its trail.
+func (p *pane) show(v *View) { v.trail, p.view = p.view.trail, v }
 
 // reveal goes to a window showing a file, or shows it in this one.
 func (e *Editor) reveal(f *File) {
@@ -211,11 +216,9 @@ func (e *Editor) add(b *buffer.Buffer) *File {
 // Open loads a file and shows it, or switches to it if it is already open.
 func (e *Editor) Open(path string) error {
 	path = filepath.Clean(expandHome(path))
-	for _, f := range e.files {
-		if f.Path != "" && filepath.Clean(f.Path) == path {
-			e.showFile(f)
-			return nil
-		}
+	if f := e.opened(path); f != nil {
+		e.showFile(f)
+		return nil
 	}
 	b, err := buffer.Load(path)
 	if err != nil {
@@ -229,6 +232,34 @@ func (e *Editor) Open(path string) error {
 	return nil
 }
 
+// opened returns the file with the given path, if it is open.
+func (e *Editor) opened(path string) *File {
+	for _, f := range e.files {
+		if f.Path != "" && samePath(f.Path, path) {
+			return f
+		}
+	}
+	return nil
+}
+
+func samePath(a, b string) bool {
+	fullA, errA := filepath.Abs(a)
+	fullB, errB := filepath.Abs(b)
+	return fullA == fullB && errA == nil && errB == nil || filepath.Clean(a) == filepath.Clean(b)
+}
+
+// goTo opens a file at a position, which Ctrl-O comes back from.
+func (e *Editor) goTo(path string, p buffer.Pos) {
+	e.View().addJump()
+	if err := e.Open(path); err != nil {
+		e.fail("Can't open " + path + ": " + err.Error())
+		return
+	}
+	v := e.View()
+	v.moveTo(p)
+	v.cursorAtRow(v.height / 3)
+}
+
 // closeFile forgets a file. Windows showing it move on to the one before.
 func (e *Editor) closeFile(f *File) {
 	i := slices.Index(e.files, f)
@@ -239,7 +270,10 @@ func (e *Editor) closeFile(f *File) {
 	next := e.files[max(0, i-1)]
 	for _, w := range e.windows() {
 		if w.view.File == f {
-			w.view = e.viewOf(next)
+			w.show(e.viewOf(next))
 		}
+		v := w.view
+		v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == f })
+		v.at = min(v.at, len(v.jumps))
 	}
 }

@@ -162,6 +162,22 @@ func TestRunEndsWithItsTerminal(t *testing.T) {
 	})
 }
 
+func TestBackgroundWork(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("notes.txt", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	term := newTerminal(t, 40, 10, "a\n")
+	done := make(chan error, 1)
+	go func() { done <- Run(term.screen, term.ed, nil) }()
+	term.SendRaw([]byte("\x10")) // Ctrl-P
+	eventually(t, "the list of files", func() bool { return strings.Contains(strings.Join(term.rows(), "\n"), "│notes.txt") })
+	term.SendRaw([]byte("\r:q\r"))
+	if err := <-done; err != nil || term.ed.View().Path != "notes.txt" {
+		t.Errorf("ended on %q with error %v", term.ed.View().Path, err)
+	}
+}
+
 func TestResize(t *testing.T) {
 	term := newTerminal(t, 40, 10, "a\n")
 	done := make(chan error, 1)
