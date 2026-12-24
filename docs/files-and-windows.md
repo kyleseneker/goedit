@@ -42,6 +42,27 @@ A window shows a file. Split one to see two files, or two parts of the same file
 
 Closing a window doesn't close its file. `:ls` still lists it.
 
+## What You've Changed
+
+In a Git repository, the margin beside the line numbers shows how a file differs from what you last staged or committed:
+
+| Mark | Means |
+|------|-------|
+| Green bar | The line is new |
+| Blue bar | The line has changed |
+| Red edge | Lines between these two are gone |
+
+| Keys | Does |
+|------|------|
+| `]c` `[c` | Go to the next or previous change |
+| `Space` `c` | Show what was here before; any key closes it |
+| `Space` `z` | Take back the change here; `u` undoes that |
+
+The marks follow what you type. After a commit in another terminal, they catch up when you switch back to goedit or save.
+Some terminals don't say when you switch back, and then it's when you save.
+
+Files that Git doesn't have get no marks, and nor do ones kept in Git LFS. `:set nogit` turns the marks off.
+
 ## Saving
 
 | Command | Does |

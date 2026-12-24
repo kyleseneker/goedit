@@ -75,6 +75,22 @@ func Files(ctx context.Context, root string) []string {
 	return files
 }
 
+// GitCopy returns a file as Git has it: as it was last staged or committed. It
+// returns false if Git doesn't have the file.
+func GitCopy(path string) ([]byte, bool) {
+	path, err := filepath.EvalSymlinks(path) // or else Git gives where a link goes
+	if err != nil {
+		return nil, false
+	}
+	// As above, nothing here may run a program that the repository chose. That
+	// goes for filters too, so files kept elsewhere can't be compared.
+	cmd := exec.Command("git", "-c", "core.fsmonitor=false", "cat-file", "blob", ":./"+filepath.Base(path))
+	cmd.Dir = filepath.Dir(path)
+	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1") // not from the network
+	data, err := cmd.Output()
+	return data, err == nil && !bytes.HasPrefix(data, []byte("version https://git-lfs."))
+}
+
 // Hit is a line that matches a search.
 type Hit struct {
 	Path       string

@@ -38,12 +38,13 @@ type Settings struct {
 	Servers        bool // use language servers
 	Suggest        bool // suggest words while typing
 	FormatOnSave   bool
+	Git            bool // show how files differ from Git's copy
 	Clipboard      bool // yank to and put from the system clipboard by default
 }
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true}
 }
 
 // Clipboard gives access to the system clipboard.
@@ -102,6 +103,10 @@ type Editor struct {
 	// and output. If it is nil, there are no language servers.
 	StartServer func(command []string, dir string) (io.ReadWriteCloser, error)
 	servers     []*server
+
+	// GitCopy returns a file as Git has it, or false if it doesn't. It runs in
+	// the background, and may be nil.
+	GitCopy func(path string) (data []byte, ok bool)
 
 	tasks chan func() // see background
 	jobs  int         // how many are still to come
@@ -175,8 +180,14 @@ func (e *Editor) HandleKey(k Key) {
 		e.recorded = append(e.recorded, k)
 	}
 	e.press(k)
+	e.catchUp()
+}
+
+// catchUp follows up on anything that may have happened.
+func (e *Editor) catchUp() {
 	e.arrange()
 	e.syncServers()
+	e.syncGit()
 }
 
 // idle reports whether the next key starts a new command.

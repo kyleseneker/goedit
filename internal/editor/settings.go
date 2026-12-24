@@ -23,6 +23,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.Servers
 	case "suggest":
 		return &e.Suggest
+	case "git":
+		return &e.Git
 	case "formatonsave", "fos":
 		return &e.FormatOnSave
 	case "wrap":

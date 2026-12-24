@@ -18,6 +18,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/clipboard"
 	"github.com/kyleseneker/goedit/internal/editor"
 	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/project"
 	"github.com/kyleseneker/goedit/internal/tui"
 )
 
@@ -90,6 +91,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
 	ed.StartServer = lsp.Stream
+	ed.GitCopy = project.GitCopy
 	defer ed.Close()
 	misconfigured := configure(ed)
 	for _, f := range o.files {

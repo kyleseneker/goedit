@@ -15,8 +15,7 @@ func (e *Editor) Tasks() <-chan func() { return e.tasks }
 // Do carries out a task.
 func (e *Editor) Do(task func()) {
 	task()
-	e.arrange()
-	e.syncServers()
+	e.catchUp()
 }
 
 // background runs work on another goroutine, where it mustn't touch the

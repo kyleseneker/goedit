@@ -106,25 +106,15 @@ func nextProblem(dir int) func(*Editor, *View, command) {
 			e.fail("No problems found")
 			return
 		}
-		after := func(p Problem) bool {
-			at := v.Clamp(p.From)
+		i := nextOf(n, dir, func(i int) int {
+			at := v.Clamp(v.problems[i].From)
 			if line := v.Line(at.Line); at.Col == len(line) { // the cursor would go before that
 				at.Col = text.Prev(line, at.Col)
 			}
-			if at.Line < v.Cursor.Line || at.Line == v.Cursor.Line && at.Col < v.Cursor.Col {
-				return false
-			}
-			return dir < 0 || at != v.Cursor
-		}
-		i := slices.IndexFunc(v.problems, after)
-		if i < 0 {
-			i = n
-		}
-		if dir < 0 {
-			i--
-		}
+			return cmp.Or(cmp.Compare(at.Line, v.Cursor.Line), cmp.Compare(at.Col, v.Cursor.Col))
+		})
 		v.addJump()
-		v.moveTo(v.problems[(i+n)%n].From)
+		v.moveTo(v.problems[i].From)
 	}
 }
 

@@ -117,6 +117,9 @@ func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
 		if rows[i].Start == 0 {
 			l.drawNumber(s, e, v, win.X, y)
 		}
+		if v.Gutter > 0 {
+			drawSign(s, e.Sign(v.File, l.n), rows[i].Start == 0, rows[i].End == len(l.text), win.X+v.Gutter-1, y)
+		}
 		left := win.X + v.Gutter
 		end := l.draw(s, rows[i].Row, left, y, right)
 		// While typing in a line, what it looks like halfway is of no interest.
@@ -134,6 +137,21 @@ func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
 func cursorAt(win editor.Window) (x, y int) {
 	x, y = win.View.CursorAt()
 	return win.X + win.View.Gutter + x, win.Y + y
+}
+
+// drawSign marks a row of a line that differs from Git's copy. What was removed
+// shows as an edge between two lines, so only on the first or last row.
+func drawSign(s tcell.Screen, sign editor.Sign, first, last bool, x, y int) {
+	switch {
+	case sign == editor.Added:
+		s.Put(x, y, "▎", colored(2))
+	case sign == editor.Changed:
+		s.Put(x, y, "▎", colored(4))
+	case sign == editor.RemovedBelow && last:
+		s.Put(x, y, "▁", colored(1))
+	case sign == editor.RemovedAbove && first:
+		s.Put(x, y, "▔", colored(1))
+	}
 }
 
 func (l line) drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y int) {

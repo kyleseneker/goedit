@@ -25,6 +25,7 @@ type File struct {
 
 	doc      document // what the language server knows
 	problems []Problem
+	git      tracked
 
 	marks  map[string]buffer.Pos
 	parked *View // from the last window to stop showing it, to come back to
@@ -46,6 +47,7 @@ func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
 	f.doc.resend = true
 	f.problems = nil
+	f.git.asked, f.git.compared = false, false
 	f.setLanguage(f.language)
 	f.detectLanguage()
 }

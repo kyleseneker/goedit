@@ -279,3 +279,14 @@ func BenchmarkNewlineInLargeFile(b *testing.B) {
 		buf.Insert(Pos{10, 0}, "\n")
 	}
 }
+
+func TestLines(t *testing.T) {
+	b := FromString("a\nb\n")
+	got := b.Lines()
+	if !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("got %q", got)
+	}
+	if got[0] = "x"; b.Line(0) != "a" {
+		t.Error("changing the copy changed the text")
+	}
+}

@@ -103,6 +103,9 @@ func (b *Buffer) Len() int { return len(b.lines) }
 // Line returns line n without its line break.
 func (b *Buffer) Line(n int) string { return b.lines[n] }
 
+// Lines returns a copy of every line.
+func (b *Buffer) Lines() []string { return slices.Clone(b.lines) }
+
 // End returns the position after the last character.
 func (b *Buffer) End() Pos {
 	n := len(b.lines) - 1

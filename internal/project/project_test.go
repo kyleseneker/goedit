@@ -114,3 +114,46 @@ func TestSearch(t *testing.T) {
 		t.Errorf("a cancelled search returned %v", got)
 	}
 }
+
+func TestGitCopy(t *testing.T) {
+	const pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:0\n"
+	root := tree(t, map[string]string{"a.txt": "one\n", "sub/b: c.txt": "two\r\n", "empty": "", "big": pointer, "new.txt": "new\n"})
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("config", "core.autocrlf", "false")
+	git("add", "a.txt", "sub", "empty", "big")
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("a.txt", filepath.Join(root, "link")); err != nil {
+		t.Skip(err)
+	}
+	git("add", "link")
+	outside := tree(t, map[string]string{"a.txt": "one\n"})
+	tests := []struct {
+		path, want string
+		ok         bool
+	}{
+		{filepath.Join(root, "a.txt"), "one\n", true},
+		{filepath.Join(root, "sub", "b: c.txt"), "two\r\n", true},
+		{filepath.Join(root, "empty"), "", true},
+		{filepath.Join(root, "link"), "one\n", true},
+		{filepath.Join(root, "big"), pointer, false},
+		{filepath.Join(root, "new.txt"), "", false},
+		{filepath.Join(root, "gone"), "", false},
+		{filepath.Join(outside, "a.txt"), "", false},
+	}
+	for _, tt := range tests {
+		got, ok := GitCopy(tt.path)
+		if ok != tt.ok || ok && string(got) != tt.want {
+			t.Errorf("%s: got %q, %v", tt.path, got, ok)
+		}
+	}
+}

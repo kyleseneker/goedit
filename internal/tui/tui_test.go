@@ -247,7 +247,7 @@ func TestSuspend(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &suspendScreen{err: tt.err}
-			u := &ui{screen: s, stop: func() { s.calls = append(s.calls, "stop") }}
+			u := &ui{screen: s, ed: editor.New(editor.DefaultSettings(), nil), stop: func() { s.calls = append(s.calls, "stop") }}
 			if err := u.handle(tcell.NewEventKey(tcell.KeyCtrlZ, "", tcell.ModCtrl)); err != nil {
 				t.Fatal(err)
 			}
@@ -255,5 +255,28 @@ func TestSuspend(t *testing.T) {
 				t.Errorf("got %v, want %v", s.calls, tt.want)
 			}
 		})
+	}
+}
+
+// Coming back to the terminal is a sign that Git's copy may have changed.
+func TestFocus(t *testing.T) {
+	term := newTerminal(t, 30, 4, "one\n")
+	asked := 0
+	term.ed.GitCopy = func(string) ([]byte, bool) { asked++; return nil, false }
+	u := &ui{screen: term.screen, ed: term.ed}
+	tests := []struct {
+		focused bool
+		want    int
+	}{{false, 0}, {true, 1}, {false, 1}, {true, 2}}
+	for _, tt := range tests {
+		if err := u.handle(tcell.NewEventFocus(tt.focused)); err != nil {
+			t.Fatal(err)
+		}
+		if tt.focused {
+			term.ed.Do(<-term.ed.Tasks())
+		}
+		if asked != tt.want {
+			t.Errorf("asked %d times, want %d", asked, tt.want)
+		}
 	}
 }

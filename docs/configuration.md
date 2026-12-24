@@ -15,6 +15,7 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `expandtab` | `et` | off | Indent with spaces instead of tabs |
 | `tabstop=4` | `ts` | 4 | How wide a tab looks, from 1 to 32 |
 | `shiftwidth=4` | `sw` | 4 | How far `>` and `<` move text, from 1 to 32 |
+| `git` | | on | Mark lines that [differ from Git's copy](files-and-windows.md#what-youve-changed) |
 | `lsp` | | on | Use [language servers](code.md) |
 | `suggest` | | on | Suggest ways to finish a word as you type |
 | `formatonsave` | `fos` | off | Have the language server format a file when you save it |

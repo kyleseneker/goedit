@@ -170,6 +170,16 @@ These need a [language server](code.md).
 | `Space` `r` | Rename this everywhere |
 | `Space` `=` | Format the file |
 
+### Git
+
+These work on [what you've changed](files-and-windows.md#what-youve-changed) since you last staged or committed the file.
+
+| Keys | Does |
+|------|------|
+| `]c` `[c` | Go to the next or previous change |
+| `Space` `c` | Show what was here before |
+| `Space` `z` | Take back the change here |
+
 ### Everything Else
 
 | Keys | Does |

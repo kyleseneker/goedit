@@ -321,8 +321,9 @@ func (e *Editor) sync(f *File) {
 	}
 }
 
-// saved tells the server that a file was written.
+// saved follows up on a file having been written.
 func (e *Editor) saved(f *File) {
+	f.git.asked = false // what Git has may be different by now too
 	if e.sync(f); f.doc.open {
 		f.doc.server.Notify("textDocument/didSave", map[string]any{"textDocument": f.id()})
 	}

@@ -13,6 +13,7 @@ flowchart LR
     editor --> lsp
     lsp <-->|requests, answers| Servers[Language servers]
     editor --> clipboard
+    editor --> diff
     buffer <-->|Load, Save| Disk
     project -->|read| Disk
 ```
@@ -26,7 +27,8 @@ flowchart LR
 | `internal/editor` | Modes, commands, windows, and everything the keys do |
 | `internal/buffer` | A file's text, undo history, loading, and saving |
 | `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
-| `internal/project` | Listing the files in a project, and searching them |
+| `internal/project` | Listing the files in a project, searching them, and reading Git's copy of one |
+| `internal/diff` | Finding the lines that differ between two texts |
 | `internal/fuzzy` | Matching a few typed letters against a path |
 | `internal/syntax` | Working out which parts of a line to color |
 | `internal/text` | Characters, their width on screen, and wrapping |
@@ -71,6 +73,7 @@ the cursor. They also check that undo restores the original.
 | The `Space` menu, or a list | `internal/editor/menu.go`, `picker.go` |
 | A `:` command | `internal/editor/command.go` |
 | Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
+| The marks for Git | `internal/editor/git.go` |
 | Which language servers there are | `internal/editor/server.go` |
 | A setting | `internal/editor/settings.go` |
 | A language's colors | `internal/syntax/languages.go` |

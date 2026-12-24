@@ -126,6 +126,7 @@ func init() {
 	maps.Copy(actions, windowActions())
 	maps.Copy(actions, menuActions())
 	maps.Copy(actions, codeActions())
+	maps.Copy(actions, gitActions())
 }
 
 // commandKey handles a key in Normal and Visual mode.

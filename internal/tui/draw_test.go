@@ -245,3 +245,41 @@ func TestShorten(t *testing.T) {
 		}
 	}
 }
+
+func TestSigns(t *testing.T) {
+	tests := []struct {
+		name, before, content string
+		w                     int
+		want                  []string
+		color                 int
+	}{
+		{"added", "one\n", "one\ntwo\n", 30, []string{"  1 one", "  2▎two"}, 2},
+		{"changed, on every row", "one\nx\n", "one\ntwo two two\n", 14, []string{"  1 one", "  2▎two two", "   ▎two"}, 4},
+		{"removed, on the last row", "two two two\nx\nend\n", "two two two\nend\n", 14, []string{"  1 two two", "   ▁two", "  2 end"}, 1},
+		{"removed at the start", "x\ntwo two two\n", "two two two\n", 14, []string{"  1▔two two", "    two"}, 1},
+		{"no line numbers", "x\n", "one\n", 12, []string{"one"}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			term := newTerminal(t, tt.w, 6, tt.content)
+			term.ed.GitCopy = func(string) ([]byte, bool) { return []byte(tt.before), true }
+			term.ed.Refresh()
+			term.ed.Do(<-term.ed.Tasks())
+			draw(term.screen, term.ed)
+			term.screen.Show()
+			var got []string
+			ok := func() bool { got = term.rows()[:len(tt.want)]; return slices.Equal(got, tt.want) }
+			if eventually(t, "the screen", ok); !ok() {
+				t.Errorf("screen shows\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
+			}
+			for y, row := range tt.want {
+				if tt.color == 0 || !strings.ContainsAny(row, "▎▁▔") {
+					continue
+				}
+				if st := term.GetCell(vt.Coord{X: 3, Y: vt.Row(y)}).S; st.Fg() != colored(tt.color).GetForeground() {
+					t.Errorf("the sign on row %d is in %v", y, st.Fg())
+				}
+			}
+		})
+	}
+}

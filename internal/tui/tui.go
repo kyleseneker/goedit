@@ -27,6 +27,7 @@ type ui struct {
 // restoring it is up to the caller.
 func Run(s tcell.Screen, e *editor.Editor, signals <-chan os.Signal) error {
 	s.EnablePaste()
+	s.EnableFocus()
 	u := &ui{screen: s, ed: e, stop: stopProcess}
 	return u.run(signals)
 }
@@ -71,6 +72,10 @@ func (u *ui) handle(ev tcell.Event) error {
 		return fmt.Errorf("%w: %v", ErrClosed, ev)
 	case *tcell.EventResize:
 		u.screen.Sync()
+	case *tcell.EventFocus:
+		if ev.Focused {
+			u.ed.Refresh()
+		}
 	case *tcell.EventPaste:
 		if ev.Start() {
 			u.paste = &strings.Builder{}
@@ -118,4 +123,5 @@ func (u *ui) suspend() {
 	u.stop()
 	_ = u.screen.Resume()
 	u.screen.Sync()
+	u.ed.Refresh()
 }
