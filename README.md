@@ -2,104 +2,117 @@
 
 [![Go Report Card](https://goreportcard.com/badge/github.com/kyleseneker/goedit)](https://goreportcard.com/report/github.com/kyleseneker/goedit)
 
-`goedit` is a simple terminal text editor written in Go. It provides basic modal editing capabilities (Normal, Insert, Command modes) inspired by editors like Vim.
+A text editor for the terminal, written in Go. It works like Vim: you move around and give commands in Normal mode, and type text in Insert mode.
 
-<!-- Consider adding a GIF screencast here showing basic editing, mode switching, and commands -->
-<!-- ![goedit demo](link/to/your/demo.gif) -->
+## Install
 
-## Features
+With Go 1.26 or later:
 
-*   **Modal Editing:** Switch between Normal, Insert, and Command modes.
-*   **Basic Text Manipulation:** Insert/delete characters, insert newlines.
-*   **Vim-like Navigation:** Use `h`, `j`, `k`, `l` or Arrow Keys for cursor movement.
-*   **File Operations:**
-    *   Open files from the command line.
-    *   Save files (`:w`, `:wq`).
-    *   Filename prompting on save if needed.
-    *   Dirty file indicator (`+`).
-*   **Essential Commands:** `:w`, `:wq`, `:q`, `:q!`.
-*   **Terminal UI:**
-    *   Uses raw mode and alternate screen buffer for clean interaction.
-    *   Status bar showing mode, filename, position, and messages.
-    *   Basic vertical scrolling.
+```sh
+go install github.com/kyleseneker/goedit@latest
+```
 
-## Getting Started
+Or from a copy of the source, `go build`.
 
-### Prerequisites
+It is developed on macOS, and also builds for Linux, FreeBSD and Windows.
 
-*   Go (version 1.18 or later recommended)
+## Use
 
-### Installation & Running
+```sh
+goedit notes.txt          # open a file, or start a new one
+goedit +42 main.go        # start on line 42
+goedit main.go main_test.go
+```
 
-1.  Clone the repository:
-    ```sh
-    git clone https://github.com/kyleseneker/goedit.git # Replace if needed
-    cd goedit
-    ```
-2.  Build the executable:
-    ```sh
-    go build
-    ```
-3.  Run the editor:
-    ```sh
-    ./goedit [optional_filename]
-    ```
-    If `optional_filename` is provided, the editor attempts to load it. Otherwise, it starts with an empty buffer.
+If you have never used a modal editor, four things will get you through: `i` starts typing, `Esc` stops, `:w` saves, and `:q` quits.
 
-## Usage
+### Moving
 
-### Modes
+| Keys | Moves |
+| --- | --- |
+| `h` `j` `k` `l`, arrows | one character or line |
+| `w` `b` `e` `ge`, or `W` `B` `E` `gE` | by word |
+| `0` `^` `$` `g_` | within the line |
+| `f` `F` `t` `T`, then `;` and `,` | to a character in the line |
+| `gg` `G` `42G` | to the start, the end, or a line |
+| `{` `}` | by paragraph |
+| `%` | to the matching bracket |
+| `H` `M` `L` | to the top, middle or bottom of the screen |
+| `/` `?`, then `n` and `N` | to a search match |
+| `*` `#` | to the next or previous use of the word under the cursor |
+| `ma`, then `` `a `` or `'a` | back to a mark |
+| `Ctrl-O` `Tab` | back and forward through earlier positions |
+| `Ctrl-D` `Ctrl-U` `Ctrl-F` `Ctrl-B` | by half a screen or a whole one |
 
-*   **Normal Mode:** Default mode for navigation and entering commands.
-*   **Insert Mode:** Entered by pressing `i` in Normal Mode. Allows text insertion. Press `Esc` to return to Normal Mode.
-*   **Command Mode:** Entered by pressing `:` in Normal Mode. Allows executing commands like `:w` or `:q`. Press `Enter` to execute, `Esc` to cancel.
+### Changing text
 
-### Key Bindings
+An operator acts on whatever the motion after it covers, so `dw` deletes a word and `y}` copies to the end of the paragraph. Doubling it acts on lines: `dd`, `yy`.
 
-*   **Normal Mode:**
-    *   `i`: Enter Insert Mode
-    *   `h`, `j`, `k`, `l` / Arrow Keys: Navigate
-    *   `: `: Enter Command Mode
-*   **Insert Mode:**
-    *   `Esc`: Exit to Normal Mode
-    *   `Enter`: Insert Newline
-    *   `Backspace`: Delete previous character / join lines
-    *   Arrow Keys: Navigate
-    *   *(Printable Characters)*: Insert text
-*   **Command Mode:**
-    *   `Enter`: Execute command
-    *   `Esc`: Cancel and return to Normal Mode
-    *   `Backspace`: Edit command
+| Operator | Does |
+| --- | --- |
+| `d` `c` `y` | delete, change, copy |
+| `>` `<` | indent, unindent |
+| `gu` `gU` `g~` | lower case, upper case, swap case |
+
+After an operator, `i` and `a` name the thing the cursor is in: `ciw` changes a word, `di"` empties a string, `da(` deletes brackets and all. The things are `w` `W` `p` `"` `'` `` ` `` `(` `[` `{` `<`.
+
+| Keys | Does |
+| --- | --- |
+| `i` `a` `I` `A` `o` `O` | start typing |
+| `x` `D` `C` `s` `S` `r` `J` `~` | small edits |
+| `p` `P` | put back what was copied or deleted |
+| `u` `Ctrl-R` | undo, redo |
+| `.` | repeat the last change |
+| `v` `V` | select characters or lines, then use an operator |
+| `"a` before a command | use register `a`; `"+` is the system clipboard |
+| `qa` … `q`, then `@a` | record and replay a macro |
+
+Most commands take a count first, as in `3dd`.
 
 ### Commands
 
-*   `:w`: Write (save) the file. Prompts for filename if needed.
-*   `:wq`: Write (save) and quit.
-*   `:q`: Quit if the file is not modified.
-*   `:q!`: Quit without saving changes (force quit).
+| Command | Does |
+| --- | --- |
+| `:w` `:w name` | save, or save a copy |
+| `:q` `:q!` `:wq` `:x` | quit, discard and quit, save and quit |
+| `:e name` `:e!` | open a file, or reload this one |
+| `:bn` `:bp` `:b name` `:ls` `:bd` | move between open files, list them, close one |
+| `:%s/old/new/g` | replace |
+| `:42` | go to a line |
+| `:set name` `:set noname` | change a setting |
+| `:noh` | stop highlighting search matches |
 
-## Project Structure
+Commands that work on lines take a range: `:2,5d`, `:%s/…/…/`, or a selection.
 
-The codebase is organized into several packages:
+Settings are `number`, `relativenumber`, `hlsearch`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file. Settings last until you quit; there is no configuration file yet.
 
-*   `main`: Entry point, initialization, main loop.
-*   `editor`: Core editor state (`Editor` struct) and text manipulation methods.
-*   `terminal`: Low-level terminal handling (raw mode, key reading, size).
-*   `ui`: Screen rendering logic (drawing text, status bar, cursor).
-*   `cmd`: Command mode processing and command implementations.
-*   `input`: Normal and Insert mode input handling.
+### Differences from Vim
 
-## Known Issues / Future Work
+- Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
+- Long lines scroll sideways instead of wrapping.
+- There is no block selection, no split windows and no syntax highlighting.
 
-*   No horizontal scrolling (`colOffset` implementation is pending).
-*   Limited command set (no search, replace, settings, etc.).
-*   No support for advanced features like syntax highlighting, undo/redo, configuration.
-*   Basic escape sequence handling in `ReadKey` (might not cover all terminals/keys like Home, End, PgUp/Dn).
+## Your files
 
-## Contributing
+goedit tries hard not to lose or alter anything:
 
-This project was primarily a learning exercise. However, contributions, bug reports, or suggestions are welcome! Please feel free to open an issue or submit a pull request.
+- Saving a file you haven't changed leaves it byte for byte the same, including Windows line endings, a missing final line break, and bytes that aren't valid text.
+- Most saves write a new file and swap it into place, so a crash or full disk can't leave half a file. Files with several hard links or a different owner are written directly.
+- It won't overwrite a file that something else has changed since you opened it, unless you add `!`.
+- If goedit crashes or its terminal closes, unsaved changes go into `name.goedit-save` beside the original.
+
+## Code
+
+| Package | Holds |
+| --- | --- |
+| `internal/text` | characters and their width on screen |
+| `internal/buffer` | a file's text, undo history, loading and saving |
+| `internal/editor` | modes, commands and everything the keys do |
+| `internal/tui` | drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
+| `internal/clipboard` | the system clipboard |
+
+The editor package knows nothing about terminals, so its tests simply type keys and check the text that results. Each source file has its tests beside it. Run them with `go test ./...`.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).
