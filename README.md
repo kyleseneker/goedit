@@ -69,12 +69,23 @@ After an operator, `i` and `a` name the thing the cursor is in: `ciw` changes a 
 
 Most commands take a count first, as in `3dd`.
 
+### Windows
+
+| Keys | Does |
+| --- | --- |
+| `Ctrl-W` `s` or `v` | split the window, one above the other or side by side |
+| `Ctrl-W` `h` `j` `k` `l` | go to the window in that direction |
+| `Ctrl-W` `w` | go to the next window |
+| `Ctrl-W` `c` or `o` | close this window, or all the others |
+
 ### Commands
 
 | Command | Does |
 | --- | --- |
 | `:w` `:w name` | save, or save a copy |
-| `:q` `:q!` `:wq` `:x` | quit, discard and quit, save and quit |
+| `:q` `:q!` `:wq` `:x` | quit, discard and quit, save and quit; with several windows, close this one |
+| `:qa` `:qa!` | quit however many windows there are |
+| `:sp name` `:vs name` | split the window, showing another file if you name one |
 | `:e name` `:e!` | open a file, or reload this one |
 | `:bn` `:bp` `:b name` `:ls` `:bd` | move between open files, list them, close one |
 | `:%s/old/new/g` | replace |
@@ -90,7 +101,7 @@ Settings are `number`, `relativenumber`, `hlsearch`, `clipboard` (use the system
 
 - Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
 - Long lines scroll sideways instead of wrapping.
-- There is no block selection, no split windows and no syntax highlighting.
+- There is no block selection and no syntax highlighting.
 
 ## Your files
 

@@ -95,7 +95,7 @@ func TestScreen(t *testing.T) {
 			" NORMAL  f 2/2:1 │ f 1/2:1", "",
 		}, 0, 1},
 		{"one above the other", "one\ntwo\n", "<C-w>s<C-w>jl", 30, 6, []string{
-			"  1 one", " f"+strings.Repeat(" ", 22)+"1/2:1", "  1 one", "  2 two", " NORMAL  f            1/2:2", "",
+			"  1 one", " f" + strings.Repeat(" ", 22) + "1/2:1", "  1 one", "  2 two", " NORMAL  f            1/2:2", "",
 		}, 5, 2},
 		{"tiny", "one\n", "", 1, 1, []string{`"`}, 0, 0},
 		{"very short", "one\n", "", 20, 2, []string{" NORMAL  f  1/1:1", message}, 4, 0},
