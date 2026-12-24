@@ -5,6 +5,7 @@ package editor
 
 import (
 	"io"
+	"io/fs"
 	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -114,6 +115,9 @@ type Editor struct {
 	// the background, and may be nil.
 	GitCopy func(path string) (data []byte, ok bool)
 
+	// Docs holds the documentation, for ":help". It may be nil.
+	Docs fs.FS
+
 	tasks chan func() // see background
 	jobs  int         // how many are still to come
 
@@ -191,6 +195,7 @@ func (e *Editor) HandleKey(k Key) {
 
 // catchUp follows up on anything that may have happened.
 func (e *Editor) catchUp() {
+	e.dropHelp()
 	e.arrange()
 	e.syncServers()
 	e.syncGit()
@@ -240,6 +245,9 @@ func (e *Editor) feed(keys []Key) {
 
 // Warn shows a message as an error.
 func (e *Editor) Warn(msg string) { e.message, e.isError = msg, true }
+
+// Say shows a message.
+func (e *Editor) Say(msg string) { e.info(msg) }
 
 func (e *Editor) info(msg string) { e.message, e.isError = msg, false }
 

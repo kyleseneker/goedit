@@ -85,6 +85,12 @@ These work on the current line unless you give a [range](#ranges). `:u` and `:re
 | `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
 | `:lsp` | | Say which [language server](code.md) this file has; `:lsp restart` starts it again |
 
+## Help
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:h` | `:help` | [Find help](finding.md#finding-help); `:h word` starts with what matches `word` |
+
 ## Ranges
 
 A range goes before a command and says which lines it's for. On its own, it moves to the last of them, so `:42` goes to

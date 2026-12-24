@@ -153,6 +153,7 @@ These open a [list to choose from](finding.md#using-the-list).
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |
 | `Space` `'` | Go back to the last list |
+| `Space` `?` | [Find help](finding.md#finding-help) |
 | `]q` `[q` | Go to the next or previous [result](finding.md#going-through-results), without the list |
 
 ### Code

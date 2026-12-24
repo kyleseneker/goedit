@@ -97,6 +97,7 @@ func init() {
 	add(substitute, "s", "substitute")
 	add(set, "se", "set")
 	add(serverCommand, "lsp")
+	add(func(e *Editor, _ *View, x exCommand) { e.findHelp(x.arg) }, "h", "help")
 	add(func(e *Editor, _ *View, _ exCommand) { e.search.hidden = true }, "noh", "nohlsearch")
 }
 

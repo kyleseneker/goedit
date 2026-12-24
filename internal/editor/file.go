@@ -27,6 +27,7 @@ type File struct {
 	doc      document // what the language server knows
 	problems []Problem
 	git      tracked
+	help     string     // the title, if this is a page of the documentation
 	waiting  *exCommand // to save once the language server has formatted the text
 
 	real struct{ of, path string } // see File.realPath
@@ -132,7 +133,10 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 
 // Name returns the file's path, or a stand-in if it has none.
 func (f *File) Name() string {
-	if f.Path == "" {
+	switch {
+	case f.isHelp():
+		return "Help: " + f.help
+	case f.Path == "":
 		return "[No Name]"
 	}
 	return f.Path

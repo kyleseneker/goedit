@@ -2,6 +2,7 @@
 package main
 
 import (
+	"embed"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,9 @@ import (
 	"github.com/kyleseneker/goedit/internal/tui"
 )
 
+//go:embed docs/*.md
+var docs embed.FS
+
 const usage = `Usage: goedit [+line] [file ...]
        goedit folder
 
@@ -34,6 +38,7 @@ Settings are read from ~/.config/goedit/config. Each line is one that :set
 would take, such as "relativenumber" or "tabstop=8".
 
 Inside the editor, press i to type and Esc to stop. Then :w saves and :q quits.
+:help finds the key or command for anything else.
 `
 
 func main() {
@@ -93,6 +98,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
 	ed.StartServer = lsp.Stream
 	ed.GitCopy = project.GitCopy
+	ed.Docs, _ = fs.Sub(docs, "docs") // which can't fail for a name like that
 	defer ed.Close()
 	misconfigured := configure(ed)
 	if len(o.files) == 1 && os.Chdir(o.files[0]) == nil {
@@ -106,6 +112,9 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	}
 	if len(o.files) > 1 {
 		ed.Show(0)
+	}
+	if len(o.files) == 0 {
+		ed.Say("Type :help for help, or :q to quit")
 	}
 	if o.command != "" {
 		ed.Execute(o.command)

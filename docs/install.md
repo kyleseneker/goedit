@@ -54,6 +54,7 @@ These pages describe the newest commit. It has a few things that v0.1.1 doesn't:
 - [Starting in a folder](finding.md#what-counts-as-the-project), as in `goedit .`.
 - `]q` and `[q`, which [go through results](finding.md#going-through-results), and searching text you haven't saved.
 - A [look at the changes](code.md#changing-code) before a rename reaches other files, and a way to undo it in all of them.
+- [`:help`](finding.md#finding-help), which finds the key or command for something.
 - [Confirming each match](searching.md#one-at-a-time) with `:s/old/new/c`.
 
 To get them now, install `@main` or build from source.

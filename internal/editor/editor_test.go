@@ -223,3 +223,17 @@ func TestRecover(t *testing.T) {
 		t.Errorf("got %v, want a not-exist error", err)
 	}
 }
+
+func TestSayAndWarn(t *testing.T) {
+	e := open(t, "")
+	tests := []struct {
+		say     func(string)
+		isError bool
+	}{{e.Say, false}, {e.Warn, true}}
+	for _, tt := range tests {
+		tt.say("hi")
+		if msg, isError := e.Message(); msg != "hi" || isError != tt.isError {
+			t.Errorf("got message %q (error %v)", msg, isError)
+		}
+	}
+}

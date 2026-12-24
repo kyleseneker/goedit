@@ -10,6 +10,7 @@ a menu shows what can follow:
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |
 | `Space` `'` | Go back to the last list, where you left it |
+| `Space` `?` | Find help |
 
 The menu also has keys for [working with code](code.md) and for
 [what you've changed](files-and-windows.md#what-youve-changed).
@@ -30,6 +31,14 @@ ignores case unless it has a capital letter in it. Accents count, so `é` finds 
 
 It looks at your text as it is now, saved or not, in the files you have open, and at what's on disk for the rest. It
 skips binary files and any over 4 MB, and stops at 2,000 lines.
+
+## Finding Help
+
+`Space` `?` or `:help` lists every key, command, and setting. Type what you want to do, or a key you'd like to know
+about: `:help swap case` and `:help ctrl-o` both work.
+
+`Enter` opens that page of these docs in a window of its own, which `:q` closes. Everything in there works as in any
+other file, so `/` searches it.
 
 ## Using the List
 

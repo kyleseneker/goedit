@@ -21,6 +21,7 @@ var menu = []struct {
 	{Hint{"=", "format the file"}, (*Editor).formatFile},
 	{Hint{"c", "show what was here before"}, (*Editor).showHunk},
 	{Hint{"z", "take back the change here"}, (*Editor).undoHunk},
+	{Hint{"?", "find help"}, func(e *Editor) { e.findHelp("") }},
 	{Hint{"'", "back to the last list"}, (*Editor).pickAgain},
 }
 

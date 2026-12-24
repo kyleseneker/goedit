@@ -29,6 +29,7 @@ flowchart LR
 | `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
 | `internal/project` | Listing the files in a project, searching them, and reading Git's copy of one |
 | `internal/diff` | Finding the lines that differ between two texts |
+| `internal/help` | Laying out these docs for the terminal, and finding topics in them |
 | `internal/fuzzy` | Matching a few typed letters against a path |
 | `internal/syntax` | Working out which parts of a line to color |
 | `internal/text` | Characters, their width on screen, and wrapping |

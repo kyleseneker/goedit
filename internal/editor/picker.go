@@ -40,6 +40,8 @@ type Picker struct {
 	// only there to look at.
 	accept func()
 
+	ordered bool // matches that are equally good stay in order, or else the shortest comes first
+
 	places bool            // the choices are places, to go through one by one with ]q
 	in     map[*File][]int // which of them are in a file, once that is needed
 }
@@ -49,6 +51,8 @@ type choice struct {
 	text string
 	at   []int  // what to pick out in the text, if not what was typed
 	run  func() // what choosing it does, or nil to go to the place below
+
+	apart bool // it goes in a window of its own
 
 	show     *File  // what to show beside the list, or nil to go by path
 	path     string // a file to show beside the list; may be ""
@@ -74,7 +78,7 @@ func (e *Editor) pickPlace(title string, all []choice) *Picker {
 
 func (p *Picker) filter() {
 	p.in = nil
-	p.found = fuzzy.Filter(p.query(), len(p.all), true, func(i int) string { return p.all[i].text })
+	p.found = fuzzy.Filter(p.query(), len(p.all), !p.ordered, func(i int) string { return p.all[i].text })
 	p.chosen, p.top = 0, 0
 }
 
@@ -238,7 +242,9 @@ func (p *Picker) changed(f *File, c buffer.Change) {
 
 // choose acts on a choice, in a new window if that is what key asks for.
 func (e *Editor) choose(c choice, key string) {
-	if key != "<Enter>" && !e.split(key == "<C-v>") {
+	if key == "<Enter>" && c.apart {
+		e.splitForHelp()
+	} else if key != "<Enter>" && !e.split(key == "<C-v>") {
 		return
 	}
 	switch {
@@ -416,7 +422,7 @@ func (e *Editor) Preview(width, height int) (v *View, from, to buffer.Pos) {
 	if f == nil {
 		return nil, from, to
 	}
-	v = &View{File: f, width: width, height: height}
+	v = &View{File: f, width: width, height: height, wrap: c.apart}
 	if c.placed {
 		v.moveTo(c.from)
 		v.cursorAtRow(height / 2)

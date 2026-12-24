@@ -135,6 +135,7 @@ func TestRun(t *testing.T) {
 		{"first of several files", session{args: "a b", send: "x:wq\r"}, "a", "ne\ntwo\n"},
 		{"new file", session{args: "c", send: "ihi\x1b:wq\r"}, "c", "hi\n"},
 		{"configured", session{args: "a", config: "zap\nexpandtab sw=2 ts=2", send: "i\t\x1b:wq\r"}, "a", "  one\ntwo\n"},
+		{"help inside", session{send: ":h text objects\r\ryy:q\rPjdd:w c\r:q\r"}, "c", "## Text Objects\n"},
 		{"signal", session{args: "a", send: "x", signal: true, code: 1, err: "unsaved changes are in a.goedit-save"}, "a.goedit-save", "ne\ntwo\n"},
 		{"signal with nothing unsaved", session{args: "a", signal: true, code: 1, err: "stopped by signal"}, "a", "one\ntwo\n"},
 		{"no terminal", session{code: 1, err: "can't use this terminal: not a tty", open: func() (tcell.Screen, error) {

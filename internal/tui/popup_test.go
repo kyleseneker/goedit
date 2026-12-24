@@ -94,7 +94,7 @@ func TestPopups(t *testing.T) {
 			"~    ╰───────────────────────────────────────────╯╰───────────────────────────────────────────╯",
 			" NORMAL  f" + strings.Repeat(" ", 84) + "1/1:1", "",
 		}},
-		{"menu", " ", 60, 18, []string{
+		{"menu", " ", 60, 19, []string{
 			"  1 one              ╭─────────────────────────────────────╮",
 			"~                    │ f  find a file                      │",
 			"~                    │ b  switch to an open file           │",
@@ -109,6 +109,7 @@ func TestPopups(t *testing.T) {
 			"~                    │ =  format the file                  │",
 			"~                    │ c  show what was here before        │",
 			"~                    │ z  take back the change here        │",
+			"~                    │ ?  find help                        │",
 			"~                    │ '  back to the last list            │",
 			"~                    ╰─────────────────────────────────────╯",
 			" NORMAL  f                                            1/1:1", "",
