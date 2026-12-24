@@ -164,6 +164,57 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// The tutorial promises a certain file at the end. This types what it says to,
+// in the order it says it.
+func TestTutorial(t *testing.T) {
+	const esc, enter = "\x1b", "\r"
+	steps := []struct{ says, send string }{
+		{"`G`", "G"}, {"`o`", "o"}, {"`coffee`", "coffee"}, {"`Esc`", esc},
+		{"`/bred`", "/bred"}, {"`Enter`", enter}, {"`cw`", "cw"}, {"`bread`", "bread"}, {"`Esc`", esc},
+		{"`5G`", "5G"}, {"`dd`", "dd"}, {"`u`", "u"}, {"`Ctrl-R`", "\x12"},
+		{"`f(`", "f("}, {"`ci(`", "ci("}, {"`rye`", "rye"}, {"`Esc`", esc},
+		{"`3G`", "3G"}, {"`Ctrl-V`", "\x16"}, {"`G`", "G"}, {"`I`", "I"}, {"a dash and a space", "- "}, {"`Esc`", esc},
+		{"`:%s/pears/plums/`", ":%s/pears/plums/"}, {"`Enter`", enter},
+		{"`:w`", ":w"}, {"`Enter`", enter}, {"`:q`", ":q"}, {"`Enter`", enter},
+	}
+	data, err := os.ReadFile(filepath.Join("docs", "tutorial.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest := strings.ReplaceAll(string(data), "\r\n", "\n") // Git may have checked it out like that
+	next := func(end string) string {
+		t.Helper()
+		before, after, ok := strings.Cut(rest, end)
+		if !ok {
+			t.Fatalf("the tutorial doesn't go on to say %q", end)
+		}
+		rest = after
+		return before
+	}
+	next("<<'LIST'\n")
+	before := next("LIST\n")
+	send := ""
+	for _, step := range steps {
+		next(step.says)
+		send += step.send
+	}
+	next("```text\n")
+	want := next("```")
+
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("shopping.txt", []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	session{args: "shopping.txt", send: send}.run(t)
+	if got, err := os.ReadFile("shopping.txt"); err != nil || string(got) != want {
+		t.Errorf("the file holds\n%s(%v), want\n%s", got, err, want)
+	}
+	session{args: "shopping.txt", send: "ggx:wq\r"}.run(t) // it opens again
+	if got, err := os.ReadFile("shopping.txt"); err != nil || string(got) != want[1:] {
+		t.Errorf("opened again, the file holds\n%s(%v)", got, err)
+	}
+}
+
 func TestConfigure(t *testing.T) {
 	const good, bad = "expandtab\n", "expandtab\nzap\n"
 	tests := []struct {

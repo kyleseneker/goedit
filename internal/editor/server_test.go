@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -186,7 +187,12 @@ func coding(t *testing.T, marked string, a answers) (*Editor, *fakeServer) {
 // until carries out tasks until something is so.
 func until(t *testing.T, e *Editor, what string, ok func() bool) {
 	t.Helper()
-	deadline, tick := time.After(5*time.Second), time.NewTicker(time.Millisecond)
+	within(t, e, 5*time.Second, what, ok)
+}
+
+func within(t *testing.T, e *Editor, limit time.Duration, what string, ok func() bool) {
+	t.Helper()
+	deadline, tick := time.After(limit), time.NewTicker(time.Millisecond)
 	defer tick.Stop()
 	for !ok() {
 		select {
@@ -423,6 +429,98 @@ func TestServerCrash(t *testing.T) {
 	typeKeys(e, "x")
 	if e.jobs > 0 {
 		t.Error("it was started again unasked")
+	}
+}
+
+// The fake server only does what we think servers do. This tries out the ones
+// named in GOEDIT_SERVERS, which have to be installed.
+func TestRealServers(t *testing.T) {
+	type step struct {
+		keys, then string // what is typed, and what comes of it
+		ok         func(e *Editor) bool
+	}
+	says := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { msg, _ := e.Message(); return strings.Contains(msg, want) }
+	}
+	problem := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool {
+			return slices.ContainsFunc(e.View().problems, func(p Problem) bool { return strings.Contains(p.Message, want) })
+		}
+	}
+	fine := func(e *Editor) bool { return len(e.View().problems) == 0 }
+	on := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { return strings.HasPrefix(e.View().line(), want) }
+	}
+	tests := []struct {
+		server string
+		files  map[string]string // the first to open is main
+		main   string
+		steps  []step
+		want   map[string]string
+	}{
+		{"gopls", map[string]string{
+			"go.mod":  "module x\n\ngo 1.24\n",
+			"main.go": "package main\n\nimport \"fmt\"\n\n// greet says hello.\nfunc greet(name string) string {\n      return \"hello \" + name\n}\n\nfunc main() {\n\tfmt.Println(greet(\"you\"), missing)\n}\n",
+			"b.go":    "package main\n\nvar other = greet(\"b\")\n",
+		}, "main.go", []step{
+			{"", "a problem", problem("undefined: missing")},
+			{":%s/, missing//<Enter>", "it to go away", fine},
+			{`/greet\(<Enter>K`, "an explanation", func(e *Editor) bool {
+				return slices.ContainsFunc(e.Popup(), func(l PopupLine) bool { return strings.Contains(l.Text, "greet says hello") })
+			}},
+			{"<Esc>gd", "the definition", on("func greet")},
+			{"wcwwelcome<Esc>u r<C-u>welcome<Enter>", "a new name", says("in 2 files")},
+			{":set formatonsave<Enter>:w<Enter>", "it to be saved", says(`"main.go" saved, 12 lines`)},
+			{":wa<Enter>", "the other to be saved", says("1 file saved")},
+		}, map[string]string{
+			"main.go": "package main\n\nimport \"fmt\"\n\n// welcome says hello.\nfunc welcome(name string) string {\n\treturn \"hello \" + name\n}\n\nfunc main() {\n\tfmt.Println(welcome(\"you\"))\n}\n",
+			"b.go":    "package main\n\nvar other = welcome(\"b\")\n",
+		}},
+		{"clangd", map[string]string{
+			"a.c": "int add(int a, int b) { return a + b; }\nint main(void) { return add(1, 2) }\n",
+		}, "a.c", []step{
+			{"", "a problem", problem("xpected ';'")},
+			{"]d a", "a way to fix it", func(e *Editor) bool { return e.Picker() != nil }},
+			{"<Enter>", "it to be fixed", fine},
+			{"gg/add<Enter>ngd", "the definition", on("int add")},
+			{" r<C-u>sum<Enter>", "a new name", says("Changed 2 places")},
+			{":w<Enter>", "it to be saved", says("saved")},
+		}, map[string]string{
+			"a.c": "int sum(int a, int b) { return a + b; }\nint main(void) { return sum(1, 2); }\n",
+		}},
+	}
+	wanted := strings.Split(os.Getenv("GOEDIT_SERVERS"), ",")
+	for _, tt := range tests {
+		t.Run(tt.server, func(t *testing.T) {
+			if !slices.Contains(wanted, tt.server) {
+				t.Skip("not in GOEDIT_SERVERS")
+			}
+			e := workspace(t)
+			for name, s := range tt.files {
+				write(t, name, s)
+			}
+			e.StartServer = lsp.Stream
+			t.Cleanup(e.Close)
+			t.Cleanup(func() {
+				if msg, _ := e.Message(); t.Failed() {
+					t.Logf("the message is %q and the text\n%s", msg, marked(e))
+				}
+			})
+			if err := e.Open(tt.main); err != nil {
+				t.Fatal(err)
+			}
+			e.Do(func() {})
+			within(t, e, 30*time.Second, tt.server, func() bool { return e.View().doc.server.ready() })
+			for _, s := range tt.steps {
+				typeKeys(e, s.keys)
+				within(t, e, 30*time.Second, s.then, func() bool { return s.ok(e) })
+			}
+			for name, want := range tt.want {
+				if got := contents(t, name); got != want {
+					t.Errorf("%s holds\n%s\nwant\n%s", name, got, want)
+				}
+			}
+		})
 	}
 }
 
