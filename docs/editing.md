@@ -1,0 +1,122 @@
+# Moving and Editing
+
+Most commands in Normal mode are built from a few parts. Learn some of each and they multiply.
+
+```mermaid
+flowchart LR
+    Count["Count<br>3"] --> Operator["Operator<br>d"] --> Target["Motion or text object<br>w"]
+```
+
+`3dw` and `d3w` both delete three words. This page explains the parts, and [Keys](keys.md) lists all of them.
+
+## Motions
+
+A motion moves the cursor. These cover most of it:
+
+| Keys | Moves |
+|------|-------|
+| `h` `j` `k` `l` | Left, down, up, right |
+| `w` `b` `e` | To the next word, back a word, to the end of the word |
+| `0` `^` `$` | To the start of the line, its first character, its end |
+| `f` and a character | To that character in the line; `;` repeats it and `,` goes back |
+| `{` `}` | To the blank line before or after this paragraph |
+| `gg` `G` | To the first line, the last line; `42G` goes to line 42 |
+| `%` | To the matching bracket |
+| `/` and a pattern | To the next match |
+
+Most take a count, so `5j` moves down five lines.
+
+`w`, `b`, and `e` stop at punctuation. `W`, `B`, and `E` only stop at spaces.
+
+### Going Back
+
+Long moves such as `G`, `%`, and a search are remembered. `Ctrl-O` goes back to where you were, even if that was in
+another file, and `Tab` goes forward again. To mark a place yourself, press `ma`, and `` `a `` returns to it. Any letter works in place of `a`.
+
+## Operators
+
+An operator acts on whatever the motion after it covers:
+
+| Operator | Does |
+|----------|------|
+| `d` | Delete |
+| `c` | Change: delete, then start typing |
+| `y` | Yank, which means copy |
+| `>` `<` | Indent, unindent |
+| `gu` `gU` `g~` | Lower case, upper case, swap case |
+
+So `y}` copies to the end of the paragraph, `dt,` deletes up to the next comma, and `d/end` followed by `Enter` deletes
+up to the next `end`.
+
+Doubling an operator makes it act on whole lines: `dd`, `yy`, `>>`. `3dd` deletes three lines.
+
+## Text Objects
+
+After an operator, `i` (inside) or `a` (around) names the thing the cursor is in, wherever in it you are:
+
+| Keys | Acts On |
+|------|---------|
+| `iw` `aw` | A word; with `a`, the space beside it too |
+| `ip` `ap` | A paragraph; with `a`, the blank lines after it too |
+| `i"` `a"` | What's between quotes; with `a`, the quotes and the space after them too |
+| `i(` `a(` | What's in brackets; with `a`, the brackets too |
+
+`ciw` changes a word, `di"` empties a string, and `da(` deletes brackets and everything in them. `'`, `` ` ``, `[`, `{`,
+and `<` work the same way. A count goes further out: `d2i(` works on the second pair of brackets around the cursor.
+
+## Repeating and Undoing
+
+`.` repeats the last change where the cursor is now. Change one word with `ciw`, move to the next one, and press `.` to
+make the same change.
+
+`u` undoes and `Ctrl-R` redoes. Everything typed between entering Insert mode and pressing `Esc` counts as one change.
+
+## Selecting First
+
+To see what you're about to change, select it:
+
+| Key | Selects |
+|-----|---------|
+| `v` | Characters |
+| `V` | Lines |
+| `Ctrl-V` | A block, which is a rectangle of text |
+
+Move to stretch the selection, then use an operator without a motion: `vjjd`. `o` switches to the other end of the
+selection, and `gv` brings back the last one.
+
+With a block, `I` types before it on every line and `A` types after it. `$` stretches the block to the end of each line,
+however long they are.
+
+If your terminal uses `Ctrl-V` to paste, `Ctrl-Q` also starts a block.
+
+## Copying and Pasting
+
+What you delete or copy goes into a register, and `p` puts it back after the cursor, or `P` before it. Lines go below or
+above the current one. With text selected, `p` swaps it with the register.
+
+To use a particular register, name it first with `"`:
+
+| Register | Holds |
+|----------|-------|
+| `"a` to `"z`, `"0` to `"9` | Whatever you put there |
+| `"A` to `"Z` | The same as the small letters, but adding to what's there |
+| `"0` | Also the last thing copied, even if you've deleted something since |
+| `"+` or `"*` | The system clipboard |
+| `"_` | Nothing: what you delete is thrown away |
+
+`"+yy` copies a line to the clipboard and `"+p` pastes from it. To use the clipboard for everything, turn on
+[`clipboard`](configuration.md#settings).
+
+Pasting with your terminal works too, in any mode. The text goes in as it is, with no extra indentation.
+
+## Macros
+
+A macro records keys so you can play them back:
+
+1. Press `qa` to start recording in `a`.
+2. Do something, finishing where the next one should start.
+3. Press `q` to stop.
+4. Press `@a` to replay it, or `20@a` to replay it 20 times.
+
+`@@` replays the last one again. A macro stops at the first command that fails, such as a search with no match, so a
+count that's too high does no harm.

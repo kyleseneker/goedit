@@ -1,0 +1,104 @@
+# Commands
+
+## Starting goedit
+
+```text
+goedit [+line] [file ...]
+```
+
+| Option | Does |
+|--------|------|
+| `+42` | Start on line 42 |
+| `+` | Start on the last line |
+| `--` | Treat everything after this as a file name |
+| `-h`, `--help` | Show the usage |
+| `--version` | Show the version |
+
+With several files, goedit shows the first, and `+line` applies to that one.
+
+| Exit Code | Means |
+|-----------|-------|
+| 0 | You quit normally |
+| 1 | A file couldn't be opened, the terminal couldn't be used, or goedit was stopped or crashed |
+| 2 | An option wasn't recognized |
+
+## Files
+
+Type these after `:`. The short and long names do the same thing.
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:w` | `:write` | Save; `:w name` saves a copy |
+| `:wa` | `:wall` | Save every file that has changed |
+| `:e name` | `:edit` | Open a file |
+| `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes |
+| `:enew` | | Start an empty file with no name |
+| `:ls` | `:files`, `:buffers` | List the open files |
+| `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
+| `:b 2` | `:buffer` | Go to a file by number, or part of its name |
+| `:bd` | `:bdelete` | Close this file; `:bd!` drops your changes |
+
+`:w!` saves even if the file has [changed on disk, exists already, or is read-only](saving.md#when-it-refuses).
+
+## Quitting
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:q` | `:quit` | Close this window, or quit if it's the only one |
+| `:wq` | | Save, then do the same |
+| `:x` | `:xit` | The same as `:wq`, but only saves if something changed |
+| `:qa` | `:qall` | Quit, whatever windows are open |
+| `:wqa` `:xa` | `:wqall`, `:xall` | Save everything and quit |
+
+`:q!` and `:qa!` quit without saving.
+
+## Windows
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:sp` | `:split` | Split, one above the other; `:sp name` opens a file there |
+| `:vs` | `:vsplit` | Split side by side; `:vs name` opens a file there |
+| `:clo` | `:close` | Close this window |
+| `:on` | `:only` | Close all the others |
+
+## Editing
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:s/old/new/` | `:substitute` | [Replace](searching.md#replacing) |
+| `:d` | `:delete` | Delete lines; `:d a` keeps them in register `a` |
+| `:y` | `:yank` | Copy lines; `:y a` puts them in register `a` |
+| `:>` `:<` | | Indent, unindent lines |
+| `:u` | `:undo` | Undo |
+| `:red` | `:redo` | Redo |
+
+These work on the current line unless you give a [range](#ranges). `:u` and `:red` don't take one.
+
+## Settings
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:se` | `:set` | Change or show a [setting](configuration.md#settings) |
+| `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
+
+## Ranges
+
+A range goes before a command and says which lines it's for. On its own, it moves to the last of them, so `:42` goes to
+line 42.
+
+| Range | Means |
+|-------|-------|
+| `5` | Line 5 |
+| `2,5` | Lines 2 to 5 |
+| `%` | Every line |
+| `.` | The current line |
+| `$` | The last line |
+| `'a` | The line with mark `a` |
+| `'<,'>` | The selected lines; goedit fills this in when you press `:` with a selection |
+| `.,$` | From here to the end |
+| `.,+3` | This line and the next three |
+| `$-1` | The last line but one |
+
+`3:` starts the command with `.,.+2`, which is three lines from the current one.
+
+`:w` doesn't take a range, because writing part of a file isn't supported.

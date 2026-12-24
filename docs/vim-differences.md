@@ -1,0 +1,30 @@
+# Differences from Vim
+
+goedit has Vim's everyday keys, and they do what your fingers expect. This page is about the rest.
+
+## What Works Another Way
+
+| Thing | In goedit |
+|-------|-----------|
+| Patterns | They use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's <code>(a&#124;b)+</code> where Vim has <code>\(a\&#124;b\)\+</code>, and `\b` where Vim has `\<` and `\>` |
+| Case in searches | Ignored unless the pattern has a capital, as with Vim's `ignorecase` and `smartcase` |
+| `:s` flags | `g` and `i` only. Others are ignored, so `c` replaces without asking |
+| Long lines | They wrap between words, as with Vim's `linebreak` |
+| Unsaved files | You can switch away from one without saving it, as with Vim's `hidden` |
+| `:w name` | It refuses if `name` exists, and `!` overwrites it |
+| Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |
+| Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
+| Marks | Capital letters are marks in the current file like any other, and don't jump between files |
+| `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
+| Indentation | Taken from the file when you open it, ahead of your settings |
+| Swap files | There are none. [Recovery](saving.md#after-a-crash) works another way |
+
+## What Isn't There
+
+- Vimscript, plugins, key mappings, and abbreviations. The config file holds settings and nothing else.
+- Folds, tabs, spell checking, and the quickfix list.
+- Replace mode (`R`), `Ctrl-A` and `Ctrl-X` for numbers, and `=` to reindent.
+- Sentence and tag objects (`is`, `it`), and the `(` and `)` motions.
+- `:g`, `:!`, `:r`, and `:w` with a range.
+- Completion in Insert mode.
+- Undo history after you close a file.

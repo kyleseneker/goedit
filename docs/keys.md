@@ -1,0 +1,215 @@
+# Keys
+
+Keys are case-sensitive: `w` and `W` are different commands. `Ctrl-W` `s` means press `Ctrl-W`, let go, then press `s`.
+[Moving and Editing](editing.md) explains how these fit together.
+
+## Motions
+
+These work in Normal and Visual mode, and after an operator. Most take a count first, as in `3w`.
+
+### Within a Line
+
+| Keys | Moves To |
+|------|----------|
+| `h` `l`, `Left` `Right` | The character before or after; `Backspace` is the same as `h` |
+| `0`, `Home` | The start of the line |
+| `^` | The first character that isn't a space |
+| `$`, `End` | The end of the line |
+| `g_` | The last character that isn't a space |
+| <code>&#124;</code> | The first column, or with a count, that column |
+| `f` `F` and a character | The next or previous one in the line |
+| `t` `T` and a character | Just before the next one, or just after the previous one |
+| `;` `,` | Repeat the last `f`, `F`, `t`, or `T`, the same way or the other way |
+
+### Words and Paragraphs
+
+| Keys | Moves To |
+|------|----------|
+| `w` `W` | The start of the next word |
+| `b` `B` | The start of this word or the one before |
+| `e` `E` | The end of this word or the next one |
+| `ge` `gE` | The end of the word before |
+| `{` `}` | The blank line before or after the paragraph |
+| `%` | The matching bracket |
+
+The capitals only count spaces as the end of a word.
+
+### Lines and the Screen
+
+| Keys | Moves To |
+|------|----------|
+| `j` `k`, `Down` `Up` | The line below or above |
+| `gj` `gk` | The row below or above, where a long line wraps |
+| `g0` `g$` | The start or end of the row |
+| `+` `-`, `Enter` | The first character of the line below or above; `Enter` is the same as `+` |
+| `_` | The first character of this line, or with a count, that many lines on, counting this one |
+| `gg` `G` | The first line or the last, or with a count, that line |
+| `H` `M` `L` | The top, middle, or bottom of the window |
+
+### Searches, Marks, and Jumps
+
+| Keys | Moves To |
+|------|----------|
+| `/` `?` | The next or previous match of a pattern |
+| `n` `N` | The next match, or the one before |
+| `*` `#` | The next or previous use of the word under the cursor |
+| `` ` `` and a letter | A mark |
+| `'` and a letter | The first character of a mark's line |
+| `Ctrl-O` `Tab` | Back and forward through where long moves started, even in another file; Normal mode only |
+
+## Operators
+
+Follow one with a motion or a text object, or double it for whole lines. In Visual mode it acts on the selection.
+
+| Keys | Lines | Does |
+|------|-------|------|
+| `d` | `dd` | Delete |
+| `c` | `cc` | Delete and start typing |
+| `y` | `yy` | Copy |
+| `>` `<` | `>>` `<<` | Indent, unindent |
+| `gu` `gU` `g~` | `gugu` `gUgU` `g~g~` | Lower case, upper case, swap case |
+
+## Text Objects
+
+These work after an operator and in Visual mode. `i` takes the inside, and `a` takes what's around it too.
+
+| Keys | Means |
+|------|-------|
+| `iw` `aw`, `iW` `aW` | A word |
+| `ip` `ap` | A paragraph |
+| `i"` `a"`, `i'` `a'`, `` i` `` `` a` `` | Quotes |
+| `i(` `a(` | Round brackets; `)` and `b` also work |
+| `i[` `a[` | Square brackets; `]` also works |
+| `i{` `a{` | Curly brackets; `}` and `B` also work |
+| `i<` `a<` | Angle brackets; `>` also works |
+
+## Normal Mode
+
+### Start Typing
+
+| Keys | Types |
+|------|-------|
+| `i` `a` | Before or after the cursor |
+| `I` `A` | At the start or end of the line |
+| `o` `O` | On a new line below or above |
+
+### Change Text
+
+| Keys | Does |
+|------|------|
+| `x` `X` | Delete the character under or before the cursor; `Delete` is the same as `x` |
+| `D` `C` | Delete or change to the end of the line |
+| `s` `S` | Change this character or this line |
+| `Y` | Copy this line |
+| `r` and a character | Replace the character under the cursor |
+| `~` | Swap the case of a character |
+| `J` `gJ` | Join the next line onto this one, with or without tidying the space between |
+| `p` `P` | Put back what was copied or deleted, after or before the cursor |
+| `u` `Ctrl-R` | Undo, redo |
+| `.` | Repeat the last change |
+
+### Registers, Marks, and Macros
+
+| Keys | Does |
+|------|------|
+| `"` and a register | Use that [register](editing.md#copying-and-pasting) for the next command |
+| `m` and a letter | Mark this place |
+| `q` and a letter or digit | Record a macro; `q` again stops |
+| `@` and a letter or digit | Replay a macro |
+| `@@` | Replay the last one again |
+
+### Scroll
+
+| Keys | Moves |
+|------|-------|
+| `Ctrl-D` `Ctrl-U` | Down or up half a window |
+| `Ctrl-F` `Ctrl-B`, `PageDown` `PageUp` | Down or up a whole window |
+| `Ctrl-E` `Ctrl-Y` | The view down or up a row |
+| `zt` `zz` `zb` | The view, to put this line at the top, middle, or bottom |
+
+### Windows
+
+The second key works whether or not `Ctrl` is still held.
+
+| Keys | Does |
+|------|------|
+| `Ctrl-W` `s` | Split, one above the other |
+| `Ctrl-W` `v` | Split side by side |
+| `Ctrl-W` `h` `j` `k` `l`, or arrows | Go to the window in that direction |
+| `Ctrl-W` `w` `p` | Go to the next or previous window |
+| `Ctrl-W` `c` | Close this window |
+| `Ctrl-W` `o` | Close all the others |
+| `Ctrl-W` `q` | The same as `:q` |
+
+### Find
+
+These open a [list to choose from](finding.md#using-the-list).
+
+| Keys | Does |
+|------|------|
+| `Space` `f`, `Ctrl-P` | Find a file in the project |
+| `Space` `b` | Switch to an open file |
+| `Space` `/` | Search the project |
+| `Space` `*` | Search the project for the word under the cursor |
+| `Space` `'` | Go back to the last list |
+
+### Everything Else
+
+| Keys | Does |
+|------|------|
+| `v` `V` `Ctrl-V` | Select characters, lines, or a block; `Ctrl-Q` is the same as `Ctrl-V` |
+| `gv` | Select what was last selected |
+| `:` | Type a [command](commands.md) |
+| `Ctrl-G` | Show the file's name and length |
+| `ZZ` `ZQ` | The same as `:x` and `:q!` |
+| `Ctrl-C` | The same as `Esc`, in any mode |
+| `Ctrl-Z` | Suspend goedit; not on Windows |
+
+## Visual Mode
+
+Motions stretch the selection, and operators act on it.
+
+| Keys | Does |
+|------|------|
+| `v` `V` `Ctrl-V` | Change what kind of selection it is, or stop selecting |
+| `o` | Go to the other end of the selection |
+| `O` | Go to the other corner of a block, on the same line |
+| `x` `s` | Delete or change the selection |
+| `X` `S` `Y` | Delete, change, or copy the lines it touches; with a block, `Y` copies only the block |
+| `D` `C` | The same as `X` and `S`; with a block, delete or change from its left edge to the end of each line |
+| `u` `U` `~` | Lower case, upper case, swap case |
+| `r` and a character | Replace every character with it |
+| `J` `gJ` | Join the lines |
+| `p` `P` | Swap the selection with what was copied |
+| `I` `A` | With a block, type before or after it on every line |
+| `$` | With a block, stretch it to the end of every line |
+| `:` | Type a command for the selected lines |
+| `Esc` | Stop selecting |
+
+## Insert Mode
+
+| Keys | Does |
+|------|------|
+| `Esc` | Go back to Normal mode |
+| `Tab` | Indent, with spaces if `expandtab` is on |
+| `Backspace`, `Ctrl-H` | Delete the character before the cursor |
+| `Delete` | Delete the character under the cursor |
+| `Ctrl-W` | Delete the word before the cursor |
+| `Ctrl-U` | Delete back to the start of the text on this line |
+| Arrows, `Home` `End`, `PageUp` `PageDown` | Move without leaving Insert mode |
+
+A count repeats what you type: `20i-` and `Esc` types 20 dashes.
+
+## Command Line
+
+After `:`, `/`, or `?`:
+
+| Keys | Does |
+|------|------|
+| `Enter` | Run it |
+| `Esc` | Cancel |
+| `Up` `Down` | Go through earlier ones |
+| `Tab` | Complete a file name, after `:` |
+| `Left` `Right`, `Home` `End` | Move the cursor |
+| `Ctrl-W` | Delete the word before the cursor |
+| `Ctrl-U` | Delete back to the start |

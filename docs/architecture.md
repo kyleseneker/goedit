@@ -1,0 +1,75 @@
+# Architecture
+
+goedit is one small Go program. The editor itself knows nothing about terminals: it takes keys and updates its state, and
+another package draws the result.
+
+```mermaid
+flowchart LR
+    Terminal <-->|keys, cells| tui
+    tui -->|HandleKey| editor
+    editor -->|Replace| buffer
+    editor -->|line| syntax
+    editor --> project
+    editor --> clipboard
+    buffer <-->|Load, Save| Disk
+    project -->|read| Disk
+```
+
+## Packages
+
+| Package | Holds |
+|---------|-------|
+| `main` | Options, the config file, and rescuing unsaved work |
+| `internal/tui` | Drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
+| `internal/editor` | Modes, commands, windows, and everything the keys do |
+| `internal/buffer` | A file's text, undo history, loading, and saving |
+| `internal/project` | Listing the files in a project, and searching them |
+| `internal/fuzzy` | Matching a few typed letters against a path |
+| `internal/syntax` | Working out which parts of a line to color |
+| `internal/text` | Characters, their width on screen, and wrapping |
+| `internal/clipboard` | The system clipboard |
+
+## From a Key to a Change
+
+Take `d2w`:
+
+1. `tui` turns the terminal's events into keys and passes each one to `Editor.HandleKey`.
+2. The editor collects keys until they make a whole command. `d` and `d2` are incomplete. `d2w` is an operator, a count,
+   and a motion.
+3. The motion says where it would move the cursor, which gives the span of text to act on.
+4. The operator acts on that span. It changes the text through `buffer.Replace` and saves what it removed in a register.
+5. `tui` draws the windows again, once it has dealt with every key that's waiting.
+
+## Design
+
+**Every change goes through `buffer.Replace`.** There's no other way to modify the text, so undo can't miss anything. The
+buffer reports each change, and the editor uses that to keep marks, other windows, and syntax colors in the right place.
+
+**Commands are tables.** Motions, operators, actions, and `:` commands are maps from a name to a function. A new motion
+works with every operator, because operators only see the span it covers.
+
+**`.` and macros replay keys.** goedit remembers what you typed, not what it did. A repeated change goes through the same
+code as the original.
+
+**Slow work happens in the background.** Listing and searching a project run on other goroutines, which never touch the
+editor. They hand back a function for the main one to run, so the editor's state needs no locks and typing never waits.
+
+**Tests type keys.** Most editor tests are a line of text, some keys, and the text that should result, with `|` marking
+the cursor. They also check that undo restores the original.
+
+## Where to Make a Change
+
+| To Change | Look In |
+|-----------|---------|
+| A motion | `internal/editor/motion.go` |
+| A text object | `internal/editor/object.go` |
+| An operator | `internal/editor/operator.go` |
+| Any other key | `internal/editor/action.go`, or `insert.go` for Insert mode |
+| The `Space` menu, or a list | `internal/editor/menu.go`, `picker.go` |
+| A `:` command | `internal/editor/command.go` |
+| A setting | `internal/editor/settings.go` |
+| A language's colors | `internal/syntax/languages.go` |
+| How something looks | `internal/tui/draw.go` |
+
+Each source file has its tests beside it. `make test` runs them all, and `make vet` looks for mistakes the compiler
+doesn't catch.

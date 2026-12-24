@@ -1,0 +1,88 @@
+# Configuration
+
+goedit works without any configuration. Settings change with `:set`, and a file keeps the ones you want every time.
+
+## Settings
+
+| Setting | Short | Default | Does |
+|---------|-------|---------|------|
+| `number` | `nu` | on | Show line numbers |
+| `relativenumber` | `rnu` | off | Number lines by their distance from the cursor |
+| `wrap` | | on | Continue long lines on the next row |
+| `hlsearch` | `hls` | on | Highlight search matches |
+| `syntax` | `syn` | on | Color text according to its language |
+| `clipboard` | `cb` | off | Copy to and paste from the system clipboard by default |
+| `expandtab` | `et` | off | Indent with spaces instead of tabs |
+| `tabstop=4` | `ts` | 4 | How wide a tab looks, from 1 to 32 |
+| `shiftwidth=4` | `sw` | 4 | How far `>` and `<` move text, from 1 to 32 |
+| `filetype=go` | `ft` | detected | The language to color the file as |
+
+| Command | Does |
+|---------|------|
+| `:set wrap` | Turn a setting on |
+| `:set nowrap` | Turn it off |
+| `:set tabstop=8` | Give it a value |
+| `:set wrap?` | Show what it is now |
+
+`:set` takes several at once: `:set expandtab shiftwidth=2`.
+
+With both `number` and `relativenumber` on, the current line shows its real number and the others show their distance.
+
+## Config File
+
+Put settings in `~/.config/goedit/config`, written as you would after `:set`:
+
+```sh
+relativenumber
+clipboard
+expandtab shiftwidth=2   # for new files
+```
+
+If `$XDG_CONFIG_HOME` is set, goedit looks for `goedit/config` in there instead. `#` starts a comment, and lines may
+begin with `set`.
+
+A line with a mistake doesn't stop the others. goedit starts, and the bottom of the screen says what was wrong with the
+first one: `Config file: line 2: Unknown setting: relativenumbers`.
+
+## Indentation
+
+goedit looks at how a file is already indented when it opens it, and does the same. A file indented with tabs gets tabs,
+and one indented with two spaces gets two spaces. `expandtab` and `shiftwidth` in your config file apply to new files and
+to files with no indentation to go by.
+
+If it guesses wrong, `:set` changes the current file, and files you open after it that have no indentation of their own.
+
+A new line starts with the same indentation as the one before. With `expandtab` on, `Backspace` at the start of a line
+removes a whole step of indentation.
+
+## Colors
+
+The colors are the ones your terminal is set to use, so they follow its theme.
+
+goedit goes by the file's name, or by a first line such as `#!/bin/sh`. If it guesses wrong, name the language with
+`:set filetype=python`. `text` means none.
+
+| Language | `filetype` |
+|----------|------------|
+| Go | `go` |
+| C and C++ | `c` |
+| Java | `java` |
+| JavaScript and TypeScript | `javascript` |
+| Python | `python` |
+| Rust | `rust` |
+| Ruby | `ruby` |
+| Lua | `lua` |
+| Shell | `shell` |
+| SQL | `sql` |
+| HTML and XML | `html` |
+| CSS | `css` |
+| JSON | `json` |
+| YAML | `yaml` |
+| TOML and INI | `toml` |
+| Markdown | `markdown` |
+| Makefiles | `make` |
+| Dockerfiles | `dockerfile` |
+| Patches | `diff` |
+| Commit messages | `commit` |
+
+goedit works as Git's editor with `git config --global core.editor goedit`, and colors commit messages.
