@@ -73,7 +73,7 @@ func TestPopups(t *testing.T) {
 	}{
 		{"files", "<C-p>ma", 44, 12, []string{
 			"  1 one",
-			"~ ╭─ Files ─────────────────────────────╮",
+			"~ ╭─ Files in work ─────────────────────╮",
 			"~ │> ma                              1/2│",
 			"~ │main.go                              │",
 			"~ │                                     │",
@@ -86,7 +86,7 @@ func TestPopups(t *testing.T) {
 		}},
 		{"preview", " /main", 100, 9, []string{
 			"  1 one",
-			"~    ╭─ Search ──────────────────────────────────╮╭─ main.go ─────────────────────────────────╮",
+			"~    ╭─ Search in work ──────────────────────────╮╭─ main.go ─────────────────────────────────╮",
 			"~    │> main                                  3/3││package main                               │",
 			"~    │main.go:1: package main                    ││                                           │",
 			"~    │main.go:3: func main() {}                  ││func main() {}                             │",
@@ -115,7 +115,7 @@ func TestPopups(t *testing.T) {
 		{"menu without room", " ", 12, 4, []string{"one", "~", " NORMAL  f", ""}},
 		{"narrow", " /main", 24, 9, []string{
 			"  1 one",
-			"~╭─ Search ──────────╮",
+			"~╭─ Search in work ──╮",
 			"~│> main          3/3│",
 			"~│main.go:1: package │",
 			"~│main.go:3: func mai│",
@@ -129,6 +129,10 @@ func TestPopups(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
+			if err := os.Mkdir("work", 0o755); err != nil { // its name shows
+				t.Fatal(err)
+			}
+			t.Chdir("work")
 			for name, s := range map[string]string{"main.go": "package main\n\nfunc main() {}\n", "notes.txt": "a\nmain idea\n"} {
 				if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
 					t.Fatal(err)

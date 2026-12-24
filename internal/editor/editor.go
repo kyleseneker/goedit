@@ -68,6 +68,7 @@ type Editor struct {
 	prompt  *prompt
 	picker  *Picker
 	picked  *Picker // the last one that was closed
+	results *Picker // the last one that a place was chosen from
 	history map[string][]string
 
 	message string

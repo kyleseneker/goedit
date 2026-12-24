@@ -35,6 +35,9 @@ type Picker struct {
 	again  func() // starts that work over
 
 	preview *File // the last file loaded for a preview
+
+	places bool            // the choices are places, to go through one by one with ]q
+	in     map[*File][]int // which of them are in a file, once that is needed
 }
 
 // choice is something to choose in a picker.
@@ -56,7 +59,16 @@ func (e *Editor) pick(title string, all []choice) *Picker {
 	return p
 }
 
+// pickPlace opens a picker of places, which can be gone through afterwards
+// without opening it again.
+func (e *Editor) pickPlace(title string, all []choice) *Picker {
+	p := e.pick(title, all)
+	p.places = true
+	return p
+}
+
 func (p *Picker) filter() {
+	p.in = nil
 	p.found = fuzzy.Filter(p.query(), len(p.all), true, func(i int) string { return p.all[i].text })
 	p.chosen, p.top = 0, 0
 }
@@ -108,6 +120,9 @@ func (e *Editor) pickerKey(k Key) {
 	case "<Enter>", "<C-v>", "<C-s>":
 		e.closePicker()
 		if p.chosen < len(p.found) {
+			if p.places {
+				e.results = p
+			}
 			e.choose(p.all[p.found[p.chosen]], key)
 		}
 	case "<Up>", "<C-p>", "<C-k>":
@@ -160,6 +175,47 @@ func (e *Editor) pickAgain() {
 	}
 }
 
+// nextResult goes to the next or previous place in the last list that one was
+// chosen from, and round again at the ends.
+func nextResult(dir int) func(*Editor, *View, command) {
+	return func(e *Editor, _ *View, c command) {
+		p := e.results
+		if p == nil || len(p.found) == 0 {
+			e.fail("No results to go through")
+			return
+		}
+		n := len(p.found)
+		p.chosen = ((p.chosen+dir*c.times())%n + n) % n
+		to := p.all[p.found[p.chosen]]
+		opened := e.opened(to.path) != nil
+		e.choose(to, "<Enter>")
+		if !e.failed && (opened || e.View().Recovered() == "") { // or else there is something more important to say
+			e.info(fmt.Sprintf("%d of %d: %s", p.chosen+1, n, strings.TrimSpace(to.text)))
+		}
+	}
+}
+
+// changed keeps the places in a file pointing at the same text.
+func (p *Picker) changed(f *File, c buffer.Change) {
+	if !p.places {
+		return
+	}
+	if p.in[f] == nil {
+		if p.in == nil {
+			p.in = map[*File][]int{}
+		}
+		p.in[f] = []int{}
+		for i := range p.all {
+			if samePath(p.all[i].path, f.Path) {
+				p.in[f] = append(p.in[f], i)
+			}
+		}
+	}
+	for _, i := range p.in[f] {
+		p.all[i].from, p.all[i].to = c.Adjust(p.all[i].from), c.Adjust(p.all[i].to)
+	}
+}
+
 // choose acts on a choice, in a new window if that is what key asks for.
 func (e *Editor) choose(c choice, key string) {
 	if key != "<Enter>" && !e.split(key == "<C-v>") {
@@ -205,9 +261,14 @@ func (e *Editor) fetch(p *Picker, find func(context.Context) []choice) {
 	})
 }
 
-func (e *Editor) pickFile() {
-	dir := root()
-	e.fetch(e.pick("Files", nil), func(ctx context.Context) []choice {
+// titled names a list after the directory that it is about.
+func titled(what, dir string) string {
+	full, _ := filepath.Abs(dir)
+	return what + " in " + filepath.Base(full)
+}
+
+func (e *Editor) pickFile(dir string) {
+	e.fetch(e.pick(titled("Files", dir), nil), func(ctx context.Context) []choice {
 		var all []choice
 		for _, path := range project.Files(ctx, dir) {
 			all = append(all, choice{text: path, path: tidy(filepath.Join(dir, path))})
@@ -233,6 +294,28 @@ func (e *Editor) pickOpenFile() {
 	e.pick("Open files", all)
 }
 
+// unsaved returns the text of the files in a directory that have changes to
+// save, under their paths in there. Those that aren't on disk at all yet are in
+// added as well.
+func (e *Editor) unsaved(dir string) (texts map[string]string, added []string) {
+	texts, dir = map[string]string{}, realPath(dir)
+	for _, f := range e.files {
+		if f.Path == "" || !f.Modified() {
+			continue
+		}
+		path, err := filepath.Rel(dir, f.realPath())
+		if err != nil || !filepath.IsLocal(path) {
+			continue
+		}
+		path = filepath.ToSlash(path)
+		texts[path] = f.Slice(buffer.Pos{}, f.lineEnd(f.Len()-1))
+		if f.IsNew() {
+			added = append(added, path)
+		}
+	}
+	return texts, added
+}
+
 // maxHits is more lines than anyone would read through.
 const maxHits = 2000
 
@@ -240,7 +323,7 @@ const maxHits = 2000
 func (e *Editor) pickText(pattern string) {
 	dir := root()
 	files := sync.OnceValue(func() []string { return project.Files(context.Background(), dir) })
-	p := e.pick("Search", nil)
+	p := e.pickPlace(titled("Search", dir), nil)
 	p.search = func(s string) {
 		if s == "" {
 			p.cancel()
@@ -252,9 +335,12 @@ func (e *Editor) pickText(pattern string) {
 		if err != nil { // probably not finished yet
 			re = regexp.MustCompile(regexp.QuoteMeta(s))
 		}
+		unsaved, added := e.unsaved(dir)
 		e.fetch(p, func(ctx context.Context) []choice {
 			var all []choice
-			for _, h := range project.Search(ctx, dir, files(), re, maxHits) {
+			names := files()
+			added = slices.DeleteFunc(added, func(s string) bool { return slices.Contains(names, s) })
+			for _, h := range project.Search(ctx, dir, append(added, names...), unsaved, re, maxHits) {
 				where := fmt.Sprintf("%s:%d: ", h.Path, h.Line+1)
 				shift := len(where) - len(text.Indent(h.Text))
 				var at []int

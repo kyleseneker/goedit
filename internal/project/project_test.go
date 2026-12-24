@@ -80,9 +80,10 @@ func TestFiles(t *testing.T) {
 
 func TestSearch(t *testing.T) {
 	root := tree(t, map[string]string{
-		"a": "one\r\ntwo one one\n", "b": "none\nlast one", "binary": "one\x00", "huge": strings.Repeat("one\n", maxSize/4+1),
+		"a": "one\r\ntwo one one\n", "b": "none\nlast one", "binary": "one\x00", "bom": "\ufeffa zoo\n", "edited": "a zoo\n", "huge": strings.Repeat("one\n", maxSize/4+1),
 	})
-	files := []string{"a", "missing", "binary", "huge", ".", "b"}
+	files := []string{"a", "missing", "binary", "huge", ".", "b", "bom", "edited", "new"}
+	unsaved := map[string]string{"edited": "a zebra\n", "new": "zebra"}
 	tests := []struct {
 		pattern string
 		limit   int
@@ -93,11 +94,13 @@ func TestSearch(t *testing.T) {
 		{"one", 1, []string{"a:0:0-3 one"}},
 		{"one", 3, []string{"a:0:0-3 one", "a:1:4-7 two one one", "b:0:1-4 none"}},
 		{"zzz", 10, nil},
+		{"zoo", 10, []string{"bom:0:2-5 a zoo"}},
+		{"zebra", 10, []string{"edited:0:2-7 a zebra", "new:0:0-5 zebra"}},
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprint(tt.pattern, tt.limit), func(t *testing.T) {
 			var got []string
-			for _, h := range Search(t.Context(), root, files, regexp.MustCompile(tt.pattern), tt.limit) {
+			for _, h := range Search(t.Context(), root, files, unsaved, regexp.MustCompile(tt.pattern), tt.limit) {
 				got = append(got, fmt.Sprintf("%s:%d:%d-%d %s", h.Path, h.Line, h.Start, h.End, h.Text))
 			}
 			if !slices.Equal(got, tt.want) {
@@ -107,7 +110,7 @@ func TestSearch(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
-	if got := Search(ended, root, files, regexp.MustCompile("one"), 10); got != nil {
+	if got := Search(ended, root, files, unsaved, regexp.MustCompile("one"), 10); got != nil {
 		t.Errorf("a cancelled search returned %v", got)
 	}
 }

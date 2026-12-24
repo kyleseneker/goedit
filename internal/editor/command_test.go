@@ -128,7 +128,8 @@ func TestFiles(t *testing.T) {
 		{name: "open two", keys: ":e a<Enter>:e b<Enter>", showing: "b", total: 2},
 		{name: "open again", keys: ":e a<Enter>:e b<Enter>:e ./a<Enter>", showing: "a", total: 2},
 		{name: "open at home", keys: ":e ~/old<Enter>", showing: "home/old", total: 1, message: `"home/old" 1 line`},
-		{name: "open directory", keys: ":e .<Enter>", total: 1, message: "Can't open .: . is a directory"},
+		{name: "open impossible name", keys: ":e a\x00<Enter>", total: 1, message: "Can't open a\x00: "},
+		{name: "open directory", keys: ":e home<Enter>", total: 1},
 		{name: "keeps an unnamed file with text", keys: "ix<Esc>:e a<Enter>", showing: "a", total: 2},
 		{name: "enew", keys: ":e a<Enter>:enew<Enter>", total: 2},
 

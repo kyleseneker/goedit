@@ -83,6 +83,8 @@ func init() {
 	add(func(e *Editor, _ *View, _ exCommand) { e.cycle(1) }, "bn", "bnext")
 	add(func(e *Editor, _ *View, _ exCommand) { e.cycle(-1) }, "bp", "bprevious")
 	add(switchTo, "b", "buffer")
+	add(func(e *Editor, v *View, _ exCommand) { nextResult(1)(e, v, command{}) }, "cn", "cnext")
+	add(func(e *Editor, v *View, _ exCommand) { nextResult(-1)(e, v, command{}) }, "cp", "cprevious")
 	add(deleteFile, "bd", "bdelete")
 	add(listFiles, "ls", "files", "buffers")
 

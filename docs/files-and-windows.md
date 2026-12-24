@@ -10,7 +10,7 @@ goedit main.go main_test.go
 
 | Command | Does |
 |---------|------|
-| `:e name` | Open a file, or start a new one |
+| `:e name` | Open a file, start a new one, or list the files in a folder |
 | `:ls` | List the open files |
 | `:bn` `:bp` | Go to the next or previous one |
 | `:b 2` | Go to a file by its number in `:ls` |

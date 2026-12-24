@@ -8,7 +8,7 @@ var menu = []struct {
 	Hint
 	run func(*Editor)
 }{
-	{Hint{"f", "find a file"}, (*Editor).pickFile},
+	{Hint{"f", "find a file"}, func(e *Editor) { e.pickFile(root()) }},
 	{Hint{"b", "switch to an open file"}, (*Editor).pickOpenFile},
 	{Hint{"/", "search the project"}, func(e *Editor) { e.pickText("") }},
 	{Hint{"*", "search the project for this word"}, (*Editor).pickWord},

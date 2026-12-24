@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"slices"
@@ -62,6 +63,9 @@ func TestPickers(t *testing.T) {
 		{"up and down with nothing", "<C-p>zzz<Up><Down>", ""},
 		{"widened again", "<C-p>zzz<C-u>", files},
 
+		{"a directory", ":e sub<Enter>", "> deep.txt\n  image"},
+		{"a directory by another way", ":e sub/../sub/<Enter>", "> deep.txt\n  image"},
+
 		{"open files", ":e a<Enter>:e b<Enter>ix<Esc> b", "> a\n  b +"},
 
 		{"search", " /needle", needle},
@@ -69,6 +73,11 @@ func TestPickers(t *testing.T) {
 		{"search ignores case", " /ONE", ""},
 		{"search for part of a pattern", " /needle(", ""},
 		{"search for nothing", " /needle<C-u>", ""},
+		{"search finds what isn't saved", ":e sub/deep.txt<Enter>jcwhaystack<Esc> /haystack", "> sub/deep.txt:2: haystack one"},
+		{"search leaves out what is gone", ":e sub/deep.txt<Enter>jcwhaystack<Esc> /needle", ""},
+		{"search finds a new file", ":e sub/new<Enter>ineedle two<Esc> /needle", "> sub/new:1: needle two\n  sub/deep.txt:2: needle one"},
+		{"search leaves out unnamed files", "ineedle two<Esc> /needle", needle},
+		{"search leaves out files elsewhere", ":e ../other<Enter>ineedle two<Esc> /needle", needle},
 		{"search for a word", ":e sub/deep.txt<Enter>jw *", needle},
 
 		{"again", "<C-p>dt<Esc> '", deep},
@@ -127,6 +136,8 @@ func TestChoosing(t *testing.T) {
 		{"file", "<C-p>dt<Enter>", "sub/deep.txt:1 1"},
 		{"file seen before", ":e sub/deep.txt<Enter>j:e a<Enter><C-p>dt<Enter>", "sub/deep.txt:2 1"},
 		{"match", " /needle<Enter>", "sub/deep.txt:2 1"},
+		{"match that isn't saved", ":e sub/deep.txt<Enter>Onew<Enter>needle two<Esc>:e a<Enter> /two<Enter>", "sub/deep.txt:2 1"},
+		{"file in a directory", ":e a<Enter>:e sub<Enter><Enter>", "sub/deep.txt:1 1"},
 		{"file in a directory called ~", "<C-p>home<Enter>", "~/home:1 1"},
 		{"side by side", "<C-p>dt<C-v>", "sub/deep.txt:1 2"},
 		{"one above the other", " /needle<C-s>", "sub/deep.txt:2 2"},
@@ -159,6 +170,47 @@ func TestChoosing(t *testing.T) {
 	}
 }
 
+func TestNextResult(t *testing.T) {
+	const all = ":e a<Enter> /two|one<Enter>"     // which gives a:2, a:4, b:1 and sub/deep.txt:2
+	tests := []struct{ name, keys, want string }{ // want is file:line:column, and the message
+		{"next", all + "]q", "a:4:1 2 of 4: a:4: two"},
+		{"in another file", all + "3]q", "sub/deep.txt:2:8 4 of 4: sub/deep.txt:2: needle one"},
+		{"round to the start", all + "4]q", "a:2:1 1 of 4: a:2: one"},
+		{"round to the end", all + "[q", "sub/deep.txt:2:8 4 of 4: sub/deep.txt:2: needle one"},
+		{"there and back", all + "]q]q[q", "a:4:1 2 of 4: a:4: two"},
+		{"many times round", all + "4001[q", "sub/deep.txt:2:8 4 of 4: sub/deep.txt:2: needle one"},
+		{"as commands", all + ":cn<Enter>:cn<Enter>:cp<Enter>", "a:4:1 2 of 4: a:4: two"},
+		{"Ctrl-O afterwards", all + "]q]q<C-o>", "a:4:1 "},
+		{"after lines came before", all + "Onew<Enter>new<Esc>]q", "a:6:1 2 of 4: a:4: two"},
+		{"after a change and undo", all + "Onew<Esc>u]q", "a:4:1 2 of 4: a:4: two"},
+		{"after changes in a file opened since", all + "2]qOnew<Esc>[q]q", "b:2:1 3 of 4: b:1: one"},
+		{"from the last list that was chosen from", all + " /needle<Esc>]q", "a:4:1 2 of 4: a:4: two"},
+		{"not from a list of files", all + "<C-p>dt<Enter>]q", "a:4:1 2 of 4: a:4: two"},
+		{"narrowed down since", all + " '<C-u>needle<Esc>]q", "sub/deep.txt:2:1 1 of 1: sub/deep.txt:2: needle one"},
+		{"nothing found since", all + " '<C-u>zzz<Esc>]q", "a:2:1 No results to go through"},
+		{"no results yet", ":e a<Enter>]q", "a:1:1 No results to go through"},
+		{"crash recovered", ":e a<Enter> /rescue<Enter>]q", "saved:1:1 Unsaved changes from a crash are in saved.goedit-save"},
+		{"crash recovered, seen already", ":e a<Enter> /rescue<Enter>]q[q]q", "saved:1:1 2 of 3: saved:1: rescue"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			for name, s := range map[string]string{
+				"a": "x\none\nx\ntwo\n", "b": "one\n", "saved": "rescue\n", "saved.goedit-save": "rescue\n", "first": "rescue\n",
+			} {
+				write(t, name, s)
+			}
+			typeSlowly(e, tt.keys)
+			v := e.View()
+			msg, _ := e.Message()
+			got := fmt.Sprintf("%s:%d:%d %s", v.Path, v.Cursor.Line+1, v.Cursor.Col+1, msg)
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestChoosingAFileThatIsGone(t *testing.T) {
 	for _, keys := range []string{"<C-p>dt", " /needle"} {
 		e := library(t)
@@ -166,8 +218,8 @@ func TestChoosingAFileThatIsGone(t *testing.T) {
 		if err := os.Remove("sub/deep.txt"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Mkdir("sub/deep.txt", 0o755); err != nil { // can't be opened, unlike a missing file
-			t.Fatal(err)
+		if err := os.Symlink("deep.txt", "sub/deep.txt"); err != nil { // can't be opened, unlike a missing file
+			t.Skip(err)
 		}
 		typeSlowly(e, "<Enter>")
 		if msg, isError := e.Message(); !isError || !strings.HasPrefix(msg, "Can't open sub/deep.txt") {

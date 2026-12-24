@@ -3,6 +3,7 @@ package editor
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -105,6 +106,11 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 	}
 	for name, p := range f.marks {
 		f.marks[name] = c.Adjust(p)
+	}
+	for i, p := range []*Picker{e.results, e.picked, e.picker} {
+		if p != nil && (i == 0 || p != e.results) {
+			p.changed(f, c)
+		}
 	}
 	for _, w := range e.windows() {
 		v := w.view
@@ -214,8 +220,17 @@ func (e *Editor) add(b *buffer.Buffer) *File {
 	return f
 }
 
-// Open loads a file and shows it, or switches to it if it is already open.
+// Open loads a file and shows it, or switches to it if it is already open. If
+// it is a directory, it lists the files in there to choose from.
 func (e *Editor) Open(path string) error {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		e.pickFile(tidy(path))
+		return nil
+	}
+	return e.openFile(path)
+}
+
+func (e *Editor) openFile(path string) error {
 	path = tidy(path)
 	if f := e.opened(path); f != nil {
 		e.showFile(f)
@@ -290,7 +305,7 @@ func samePath(a, b string) bool {
 // goTo opens a file at a position, which Ctrl-O comes back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {
 	e.View().addJump()
-	if err := e.Open(path); err != nil {
+	if err := e.openFile(path); err != nil {
 		e.fail("Can't open " + path + ": " + err.Error())
 		return false
 	}

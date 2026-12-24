@@ -118,8 +118,10 @@ func init() {
 
 		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
+		"]q":    {run: nextResult(1)},
+		"[q":    {run: nextResult(-1)},
 		"<C-g>": {run: func(e *Editor, v *View, _ command) { e.info(v.describe()) }},
-		"<C-p>": {run: func(e *Editor, _ *View, _ command) { e.pickFile() }},
+		"<C-p>": {run: func(e *Editor, _ *View, _ command) { e.pickFile(root()) }},
 		"ZZ":    {run: func(e *Editor, _ *View, _ command) { e.execute("x") }},
 		"ZQ":    {run: func(e *Editor, _ *View, _ command) { e.execute("q!") }},
 	}

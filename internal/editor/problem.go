@@ -137,7 +137,7 @@ func (e *Editor) pickProblem() {
 		e.info("No problems found")
 		return
 	}
-	e.pick("Problems", all)
+	e.pickPlace("Problems", all)
 }
 
 // short returns a path relative to the current directory, if it is inside.

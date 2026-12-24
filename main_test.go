@@ -127,7 +127,9 @@ func TestRun(t *testing.T) {
 		{"help", session{args: "--help", out: "Usage: goedit"}, "", ""},
 		{"version", session{args: "--version", out: "goedit "}, "", ""},
 		{"bad option", session{args: "--zap", code: 2, err: "unknown option --zap"}, "", ""},
-		{"directory", session{args: ".", code: 1, err: "can't open .: . is a directory"}, "", ""},
+		{"directory", session{args: "sub", send: "\r" + "x:wq\r"}, "deep", "ne\n"},
+		{"directory among files", session{args: "a sub", send: "\x1b" + "x:wq\r"}, "a", "ne\ntwo\n"},
+		{"impossible name", session{args: "a\x00", code: 1, err: "can't open a\x00: "}, "", ""},
 		{"edit and save", session{args: "a", send: "ihi \x1b:wq\r"}, "a", "hi one\ntwo\n"},
 		{"start on a line", session{args: "+2 a", send: "x:wq\r"}, "a", "one\nwo\n"},
 		{"first of several files", session{args: "a b", send: "x:wq\r"}, "a", "ne\ntwo\n"},
@@ -148,7 +150,10 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			for name, s := range map[string]string{"a": "one\ntwo\n", "b": "bee\n"} {
+			if err := os.Mkdir("sub", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, s := range map[string]string{"a": "one\ntwo\n", "b": "bee\n", "sub/deep": "one\n"} {
 				if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
 					t.Fatal(err)
 				}

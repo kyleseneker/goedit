@@ -28,8 +28,8 @@ ignores case unless it has a capital letter in it. Accents count, so `é` finds 
 
 `Space` `/` lists each matching line as you type. The [patterns](searching.md#patterns) are the same as for `/`.
 
-It searches files as they are on disk, so changes you haven't saved don't show up. It skips binary files and any over
-4 MB, and stops at 2,000 lines.
+It looks at your text as it is now, saved or not, in the files you have open, and at what's on disk for the rest. It
+skips binary files and any over 4 MB, and stops at 2,000 lines.
 
 ## Using the List
 
@@ -43,12 +43,29 @@ It searches files as they are on disk, so changes you haven't saved don't show u
 | `Ctrl-W` `Ctrl-U` | Delete a word, or everything before the cursor |
 | `Esc` | Close the list |
 
-`Ctrl-O` brings you back to where you were, even in another file. To work through a list, open one, then press `Space`
-`'` to go back for the next.
+`Ctrl-O` brings you back to where you were, even in another file.
+
+## Going Through Results
+
+Once you've opened one result, you can reach the others without the list:
+
+| Keys | Command | Does |
+|------|---------|------|
+| `]q` | `:cn` | Go to the next result |
+| `[q` | `:cp` | Go to the one before |
+
+They work for a search of the project, for places such as [where a name is used](code.md#looking-around), and for
+problems. The bottom line says which one you're at. After the last comes the first again.
+
+If you had narrowed the list down, they keep to what was left. They still find the right place after you've changed the
+text around it. Finding a file in between doesn't disturb them.
 
 ## What Counts as the Project
 
-The project is the Git repository you started goedit in, without the files it ignores.
+The project is the Git repository you started goedit in, without the files it ignores. The top of the list has its name.
 
-Outside a repository, it's the folder you started in and everything below it. goedit leaves out hidden folders, and ones
-named `node_modules`, `vendor`, `target`, `dist`, `build`, or `__pycache__`.
+`goedit ~/code/site` starts in that folder and lists its files, and `goedit .` lists the ones in the folder you're in.
+Once you're in goedit, `:e folder` lists the files in one, but the project stays the same.
+
+Outside a repository, the project is the folder you started in and everything below it. goedit leaves out hidden
+folders, and ones named `node_modules`, `vendor`, `target`, `dist`, `build`, or `__pycache__`.

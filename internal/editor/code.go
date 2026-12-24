@@ -63,7 +63,7 @@ func (e *Editor) askWhere(v *View, capability, method, what string) {
 		case len(all) == 1:
 			e.goToLocation(s, all[0])
 		default:
-			e.pick(strings.ToUpper(what[:1])+what[1:], e.choices(s, all))
+			e.pickPlace(strings.ToUpper(what[:1])+what[1:], e.choices(s, all))
 		}
 	})
 }

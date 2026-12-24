@@ -57,7 +57,8 @@ While you're typing in a line, goedit leaves out the reason after it.
 | `Space` `s` | Go to a name in this file |
 | `Space` `S` | Go to a name anywhere in the project |
 
-If there are several places, they come up in a [list](finding.md#using-the-list). `Ctrl-O` brings you back.
+If there are several places, they come up in a [list](finding.md#using-the-list), and `]q` and `[q`
+[go through them](finding.md#going-through-results). `Ctrl-O` brings you back.
 
 ## Suggestions
 

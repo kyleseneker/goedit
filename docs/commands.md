@@ -4,6 +4,7 @@
 
 ```text
 goedit [+line] [file ...]
+goedit folder
 ```
 
 | Option | Does |
@@ -14,7 +15,8 @@ goedit [+line] [file ...]
 | `-h`, `--help` | Show the usage |
 | `--version` | Show the version |
 
-With several files, goedit shows the first, and `+line` applies to that one.
+With several files, goedit shows the first, and `+line` applies to that one. With a folder, it starts there and
+[lists the files](finding.md#what-counts-as-the-project) to choose from.
 
 | Exit Code | Means |
 |-----------|-------|
@@ -30,13 +32,14 @@ Type these after `:`. The short and long names do the same thing.
 |---------|-----------|------|
 | `:w` | `:write` | Save; `:w name` saves a copy |
 | `:wa` | `:wall` | Save every file that has changed |
-| `:e name` | `:edit` | Open a file |
+| `:e name` | `:edit` | Open a file, or list the files in a folder |
 | `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes |
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
 | `:b 2` | `:buffer` | Go to a file by number, or part of its name |
 | `:bd` | `:bdelete` | Close this file; `:bd!` drops your changes |
+| `:cn` `:cp` | `:cnext`, `:cprevious` | Go to the next or previous [result](finding.md#going-through-results) |
 
 `:w!` saves even if the file has [changed on disk, exists already, or is read-only](saving.md#when-it-refuses).
 

@@ -99,9 +99,10 @@ type Hit struct {
 // maxSize is the largest file worth searching.
 const maxSize = 4 << 20
 
-// Search looks for a pattern in files, which are relative to root. It returns
-// the first hits in order, up to a limit, or nil if ctx ends first.
-func Search(ctx context.Context, root string, files []string, re *regexp.Regexp, limit int) []Hit {
+// Search looks for a pattern in files, which are relative to root. For those in
+// unsaved, it looks in the text given there instead. It returns the first hits
+// in order, up to a limit, or nil if ctx ends first.
+func Search(ctx context.Context, root string, files []string, unsaved map[string]string, re *regexp.Regexp, limit int) []Hit {
 	hits := make([][]Hit, len(files))
 	var next, total atomic.Int64
 	var wg sync.WaitGroup
@@ -114,7 +115,11 @@ func Search(ctx context.Context, root string, files []string, re *regexp.Regexp,
 				if i >= len(files) {
 					return
 				}
-				hits[i] = searchFile(root, files[i], re, limit)
+				if s, ok := unsaved[files[i]]; ok {
+					hits[i] = searchText(files[i], []byte(s), re, limit)
+				} else {
+					hits[i] = searchFile(root, files[i], re, limit)
+				}
 				total.Add(int64(len(hits[i])))
 			}
 		})
@@ -137,6 +142,10 @@ func searchFile(root, path string, re *regexp.Regexp, limit int) []Hit {
 	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil
 	}
+	return searchText(path, bytes.TrimPrefix(data, []byte("\ufeff")), re, limit)
+}
+
+func searchText(path string, data []byte, re *regexp.Regexp, limit int) []Hit {
 	var hits []Hit
 	n := 0
 	for line := range bytes.Lines(data) {

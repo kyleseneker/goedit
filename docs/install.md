@@ -51,6 +51,8 @@ These pages describe the newest commit. It has a few things that v0.1.1 doesn't:
 - [Marks for what you've changed](files-and-windows.md#what-youve-changed) since you last staged or committed a file.
 - `gc`, which turns lines into comments and back.
 - [Indentation](configuration.md#indentation) that suits the language, in new files.
+- [Starting in a folder](finding.md#what-counts-as-the-project), as in `goedit .`.
+- `]q` and `[q`, which [go through results](finding.md#going-through-results), and searching text you haven't saved.
 
 To get them now, install `@main` or build from source.
 

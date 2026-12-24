@@ -23,6 +23,7 @@ import (
 )
 
 const usage = `Usage: goedit [+line] [file ...]
+       goedit folder
 
   +line        start on this line, or on the last one with just "+"
   --           treat everything after this as a file name
@@ -94,6 +95,9 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed.GitCopy = project.GitCopy
 	defer ed.Close()
 	misconfigured := configure(ed)
+	if len(o.files) == 1 && os.Chdir(o.files[0]) == nil {
+		o.files[0] = "." // so that everything else is about the project in there
+	}
 	for _, f := range o.files {
 		if err := ed.Open(f); err != nil {
 			say(stderr, "goedit: can't open %s: %v\n", f, err)
