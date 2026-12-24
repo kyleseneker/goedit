@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -357,6 +358,50 @@ func TestApplyEverywhere(t *testing.T) {
 				t.Errorf("the other file became %q", f.Bytes())
 			}
 		})
+	}
+}
+
+// A server may know a file by two names, and give the changes to it for each.
+func TestTwoNames(t *testing.T) {
+	link := func(t *testing.T) {
+		t.Helper()
+		if err := os.Symlink(".", "alias"); err != nil {
+			t.Skip(err) // on Windows it needs extra privileges
+		}
+	}
+	main, deep := textEdit(1, 0, 1, 3, "total"), textEdit(1, 7, 1, 10, "total")
+	onDisk := textEdit(0, 0, 0, 3, "total") // where it was before a line was added above
+	tests := []struct{ name, changes string }{
+		{"by file", `"changes":{"$DIR/alias/main.go":[` + onDisk + `],"$DIR/main.go":[` + main + `],"$DIR/alias/sub/deep.txt":[` + deep + `],"$DIR/sub/deep.txt":[` + deep + `]}`},
+		{"in order", `"documentChanges":[` + strings.Join([]string{
+			change("alias/main.go", "null", onDisk), change("sub/deep.txt", "null", deep), change("main.go", "null", main), change("alias/sub/deep.txt", "null", deep),
+		}, ",") + `]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "|add\n", answers{"textDocument/rename": "{" + tt.changes + "}"})
+			link(t)
+			typeSlowly(e, "Onew<Esc>j0 r<C-u>total<Enter>")
+			if msg, _ := e.Message(); msg != "Changed 2 places in 2 files (:wa saves them)" || len(e.files) != 2 {
+				t.Errorf("got message %q, with %d files open", msg, len(e.files))
+			}
+			typeKeys(e, ":wa<Enter>")
+			if a, b := contents(t, "main.go"), contents(t, "sub/deep.txt"); a != "new\ntotal\n" || b != "x\nneedle total\n" {
+				t.Errorf("main.go has %q, the other %q", a, b)
+			}
+		})
+	}
+
+	place := func(name string, line int) string {
+		return fmt.Sprintf(`{"uri":"$DIR/%s","range":%s}`, name, between(line, 0, line, 1))
+	}
+	e, _ := coding(t, "one\ntwo\n", answers{"textDocument/references": "[" + strings.Join([]string{
+		place("alias/main.go", 0), place("main.go", 0), place("main.go", 1), place("sub/deep.txt", 0), place("alias/sub/deep.txt", 0),
+	}, ",") + "]"})
+	link(t)
+	typeSlowly(e, "gr")
+	if got, want := list(e.Picker()), "> main.go:1: one\n  main.go:2: two\n  sub/deep.txt:1: x"; got != want {
+		t.Errorf("the list shows\n%s\nwant\n%s", got, want)
 	}
 }
 

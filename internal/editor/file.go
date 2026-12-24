@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,8 @@ type File struct {
 	problems []Problem
 	git      tracked
 	waiting  *exCommand // to save once the language server has formatted the text
+
+	real struct{ of, path string } // see File.realPath
 
 	marks  map[string]buffer.Pos
 	parked *View // from the last window to stop showing it, to come back to
@@ -239,7 +242,39 @@ func withPath(files []*File, path string) *File {
 			return f
 		}
 	}
+	if path == "" {
+		return nil
+	}
+	path = realPath(path)
+	for _, f := range files {
+		if f.Path != "" && f.realPath() == path {
+			return f
+		}
+	}
 	return nil
+}
+
+// realPath returns where a file is once symlinks have been followed, as there
+// may be several ways to it. The file itself needn't exist.
+func realPath(path string) string {
+	full, _ := filepath.Abs(path)
+	full = cmp.Or(full, path) // there may be no current directory any more
+	if real, err := filepath.EvalSymlinks(full); err == nil {
+		return real
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(full)); err == nil {
+		return filepath.Join(dir, filepath.Base(full))
+	}
+	return full
+}
+
+// realPath remembers its answer, because it is needed for every place that a
+// language server mentions.
+func (f *File) realPath() string {
+	if f.real.of != f.Path {
+		f.real.of, f.real.path = f.Path, realPath(f.Path)
+	}
+	return f.real.path
 }
 
 func samePath(a, b string) bool {

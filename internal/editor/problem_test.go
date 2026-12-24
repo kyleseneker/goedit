@@ -3,6 +3,7 @@ package editor
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -167,5 +168,21 @@ func TestShort(t *testing.T) {
 		if got := short(full); got != want {
 			t.Errorf("%s: got %s, want %s", full, got, want)
 		}
+	}
+
+	write(t, "real/f", "")
+	real, err := filepath.Abs("real")
+	if err == nil {
+		real, err = filepath.EvalSymlinks(real)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", "way"); err != nil {
+		t.Skip(err)
+	}
+	t.Chdir("way")
+	if got := short(filepath.Join(real, "f")); got != "f" {
+		t.Errorf("by way of a link: got %s", got)
 	}
 }

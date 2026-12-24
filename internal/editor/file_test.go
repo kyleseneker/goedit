@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -90,6 +91,62 @@ func TestOpened(t *testing.T) {
 		if got := e.opened(tt.path) != nil; got != tt.want {
 			t.Errorf("opened(%q) is %v", tt.path, got)
 		}
+	}
+}
+
+// A file is the same one whichever way it is reached. Language servers tend to
+// give the way without symlinks.
+func TestOpenedThroughLinks(t *testing.T) {
+	e := workspace(t)
+	write(t, "real/a", "one\n")
+	write(t, "real/b", "two\n")
+	links := errors.Join(os.Symlink("real", "way"), os.Symlink(filepath.Join("real", "a"), "a2"), os.Link("real/a", "real/hard"))
+	if links != nil {
+		t.Skip(links) // on Windows they need extra privileges
+	}
+	full, err := filepath.EvalSymlinks("real")
+	if err == nil {
+		full, err = filepath.Abs(full)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	typeKeys(e, ":e way/a<Enter>:e way/new<Enter>")
+	tests := []struct {
+		path string
+		want string // the path of the open file, if it is one
+	}{
+		{"real/a", "way/a"}, {"way/a", "way/a"}, {filepath.Join(full, "a"), "way/a"}, {"a2", "way/a"},
+		{"real/new", "way/new"}, {"real/b", ""}, {"real/hard", ""}, {"new", ""}, {"gone/a", ""},
+	}
+	for _, tt := range tests {
+		got := ""
+		if f := e.opened(tt.path); f != nil {
+			got = f.Path
+		}
+		if got != tt.want {
+			t.Errorf("%s is open as %q, want %q", tt.path, got, tt.want)
+		}
+	}
+	typeKeys(e, ":e real/a<Enter>")
+	if got := e.View().Path; got != "way/a" || len(e.files) != 2 {
+		t.Errorf("opening it again shows %q, with %d files open", got, len(e.files))
+	}
+}
+
+// Without a current directory, paths can only be compared as they are.
+func TestOpenedNowhere(t *testing.T) {
+	e := workspace(t)
+	typeKeys(e, ":e a<Enter>")
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(here); err != nil {
+		t.Skip(err) // Windows doesn't allow it
+	}
+	if e.opened("a") == nil || e.opened("b") != nil {
+		t.Error("one file was taken for another")
 	}
 }
 

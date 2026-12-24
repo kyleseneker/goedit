@@ -84,16 +84,21 @@ func (e *Editor) goToLocation(s *server, l lsp.Location) {
 
 // choices lists places along with the text that is there.
 func (e *Editor) choices(s *server, all []lsp.Location) []choice {
-	files := map[string]*File{} // those that aren't open are read just once
+	type place struct {
+		file     *File
+		from, to buffer.Pos
+	}
 	var out []choice
+	var loaded []*File
+	files, seen := map[string]*File{}, map[place]bool{} // a file may come up under several names
 	for _, l := range all {
 		path, err := lsp.Path(l.URI)
 		if err != nil {
 			continue
 		}
-		f := e.opened(path)
+		f := files[path]
 		if f == nil {
-			f = files[path]
+			f = cmp.Or(e.opened(path), withPath(loaded, path))
 		}
 		if f == nil {
 			b, err := buffer.Load(path)
@@ -101,12 +106,17 @@ func (e *Editor) choices(s *server, all []lsp.Location) []choice {
 				continue
 			}
 			f = &File{Buffer: b}
-			files[path] = f
+			loaded = append(loaded, f)
 		}
+		files[path] = f
 		from, to := s.fromServer(f, l.Range.Start), s.fromServer(f, l.Range.End)
+		if seen[place{f, from, to}] {
+			continue
+		}
+		seen[place{f, from, to}] = true
 		out = append(out, choice{
-			text: fmt.Sprintf("%s:%d: %s", short(path), from.Line+1, strings.TrimSpace(f.Line(from.Line))),
-			path: short(path), placed: true, from: from, to: to,
+			text: fmt.Sprintf("%s:%d: %s", short(f.Path), from.Line+1, strings.TrimSpace(f.Line(from.Line))),
+			path: short(f.Path), placed: true, from: from, to: to,
 		})
 	}
 	return out
@@ -314,19 +324,32 @@ func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) boo
 	if err != nil {
 		return nil, err
 	}
-	var targets []target
+	// A file may be listed under several names, such as by way of a symlink and
+	// without it. Only one can count, or it would be changed twice. If the
+	// server was given the text, it is for the name that came with it.
 	var loaded []*File
-	copies := map[*File]*File{}
-	for _, c := range changes {
+	files, names := make([]*File, len(changes)), map[*File]string{}
+	for i, c := range changes {
 		f, err := e.load(c.URI, loaded)
 		if err != nil {
 			return nil, err
+		}
+		if names[f] == "" || c.URI == f.id().URI {
+			names[f] = c.URI
+		}
+		files[i], loaded = f, append(loaded, f)
+	}
+	var targets []target
+	copies := map[*File]*File{}
+	for i, c := range changes {
+		f := files[i]
+		if c.URI != names[f] {
+			continue
 		}
 		if copies[f] == nil {
 			if !steady(f) || !s.upToDate(f, c.Version) {
 				return nil, fmt.Errorf("%s isn't as %s last saw it, so nothing was changed", f.Name(), s.name)
 			}
-			loaded = append(loaded, f)
 			copies[f] = &File{Buffer: f.Copy()}
 		}
 		if err := e.applyEdits(s, copies[f], c.Edits); err != nil {

@@ -143,8 +143,10 @@ func (e *Editor) pickProblem() {
 // short returns a path relative to the current directory, if it is inside.
 func short(path string) string {
 	here, _ := filepath.Abs(".") // or nothing, which path isn't relative to
-	if rel, err := filepath.Rel(here, path); err == nil && filepath.IsLocal(rel) {
-		return rel
+	for _, dir := range []string{here, realPath(here)} {
+		if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
 	}
 	return path
 }
