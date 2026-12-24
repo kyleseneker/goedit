@@ -51,8 +51,20 @@ first one: `Config file: line 2: Unknown setting: relativenumbers`.
 ## Indentation
 
 goedit looks at how a file is already indented when it opens it, and does the same. A file indented with tabs gets tabs,
-and one indented with two spaces gets two spaces. `expandtab` and `shiftwidth` in your config file apply to new files and
-to files with no indentation to go by.
+and one indented with two spaces gets two spaces.
+
+A new file, or one with no indentation to go by, gets what's usual for its language:
+
+| Language | Indentation |
+|----------|-------------|
+| Go, Makefiles | Tabs |
+| Python, Rust, Java | Four spaces |
+| JavaScript, TypeScript, JSON, HTML, CSS, Ruby, Lua, TOML, Markdown | Two spaces |
+| YAML | Two spaces |
+| Anything else | Tabs |
+
+`expandtab` and `shiftwidth` in your config file replace these, and `noexpandtab` asks for tabs. Go and Makefiles get
+tabs regardless, and YAML gets spaces, because the language needs them or everyone agrees on them.
 
 If it guesses wrong, `:set` changes the current file, and files you open after it that have no indentation of their own.
 

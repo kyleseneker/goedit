@@ -96,6 +96,9 @@ type Editor struct {
 	macroDepth int
 	failed     bool // a command failed, which stops a running macro
 
+	// Whether the user asked for tabs or spaces, and for a width.
+	choseTabs, choseWidth bool
+
 	popup   []PopupLine
 	suggest *suggestions
 

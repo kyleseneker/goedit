@@ -101,6 +101,7 @@ func (e *Editor) setOne(v *View, arg string) bool {
 			return false
 		}
 		v.setLanguage(l)
+		e.chooseIndent(v.File)
 		return true
 	}
 	if n := e.number(name); n != nil {
@@ -116,7 +117,7 @@ func (e *Editor) setOne(v *View, arg string) bool {
 		if n == &e.TabWidth {
 			v.TabWidth = width
 		} else {
-			v.ShiftWidth = width
+			v.ShiftWidth, e.choseWidth = width, true
 		}
 		return true
 	}
@@ -133,7 +134,7 @@ func (e *Editor) setOne(v *View, arg string) bool {
 	}
 	*f = on
 	if f == &e.ExpandTab {
-		v.ExpandTab = on
+		v.ExpandTab, e.choseTabs = on, true
 	}
 	return true
 }

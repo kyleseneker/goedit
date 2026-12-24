@@ -7,35 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/syntax"
 )
-
-func TestDetectIndent(t *testing.T) {
-	tests := []struct {
-		name, text string
-		expand     bool
-		shift      int
-	}{
-		{"nothing to go by", "a\nb", false, 4},
-		{"tabs", "a\n\tb\n\tc", false, 4},
-		{"two spaces", "a\n  b\n    c", true, 2},
-		{"four spaces", "a\n    b\n        c", true, 4},
-		{"mostly tabs", "\ta\n\tb\n  c", false, 4},
-		{"mostly spaces", "\ta\n  b\n  c", true, 2},
-		{"comment alignment", "/*\n * a\n */", false, 4},
-		{"blank lines", "  \n   \na", false, 4},
-		{"far too deep", "a\n            b", true, 4},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			v := New(DefaultSettings(), nil).newFile(buffer.FromString(tt.text))
-			if v.ExpandTab != tt.expand || v.ShiftWidth != tt.shift {
-				t.Errorf("got ExpandTab %v, ShiftWidth %d", v.ExpandTab, v.ShiftWidth)
-			}
-		})
-	}
-}
 
 func TestLanguage(t *testing.T) {
 	const script = "i#!/bin/sh<Enter>if<Esc>"

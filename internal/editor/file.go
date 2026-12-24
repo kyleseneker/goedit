@@ -7,7 +7,6 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/syntax"
-	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // File is an open file: its text, and what the editor knows about it. It stays
@@ -32,12 +31,9 @@ type File struct {
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
-	f := &File{
-		TabWidth: e.TabWidth, ShiftWidth: e.ShiftWidth, ExpandTab: e.ExpandTab,
-		marks: map[string]buffer.Pos{},
-	}
+	f := &File{marks: map[string]buffer.Pos{}}
 	e.setBuffer(f, b)
-	f.detectIndent()
+	e.chooseIndent(f)
 	return f
 }
 
@@ -52,11 +48,14 @@ func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
 	f.detectLanguage()
 }
 
-// detectLanguage works out what a file is written in, unless that is known.
-func (f *File) detectLanguage() {
+// detectLanguage works out what a file is written in, unless that is known. It
+// reports whether it found out something new.
+func (f *File) detectLanguage() bool {
 	if f.language == nil {
 		f.setLanguage(syntax.Detect(f.Path, f.Line(0)))
+		return f.language != nil
 	}
+	return false
 }
 
 func (f *File) setLanguage(l *syntax.Language) {
@@ -109,34 +108,6 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 		if w != e.focus {
 			v.Cursor = c.Adjust(v.Cursor)
 			v.Top = c.Adjust(buffer.Pos{Line: v.Top}).Line
-		}
-	}
-}
-
-// detectIndent adopts the indentation style a file already uses.
-func (f *File) detectIndent() {
-	tabs, spaces, smallest := 0, 0, 0
-	for i := range min(f.Len(), 2000) {
-		line := f.Line(i)
-		in := text.Indent(line)
-		switch {
-		case in == "" || len(in) == len(line):
-		case in[0] == '\t':
-			tabs++
-		case len(in) >= 2: // a single space is usually comment alignment
-			spaces++
-			if smallest == 0 || len(in) < smallest {
-				smallest = len(in)
-			}
-		}
-	}
-	if tabs > spaces {
-		f.ExpandTab = false
-		f.ShiftWidth = f.TabWidth
-	} else if spaces > tabs {
-		f.ExpandTab = true
-		if smallest <= 8 {
-			f.ShiftWidth = smallest
 		}
 	}
 }
