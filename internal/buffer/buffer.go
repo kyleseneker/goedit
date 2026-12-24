@@ -1,0 +1,306 @@
+// Package buffer holds the text of one file: its lines, the history needed to
+// undo changes, and what is needed to write it back exactly as it was found.
+//
+// Every change goes through Replace. That is what makes undo complete: there
+// is no other way to modify the text.
+package buffer
+
+import (
+	"bytes"
+	"slices"
+	"strings"
+
+	"github.com/kyleseneker/goedit/internal/text"
+)
+
+// Pos is a place in the text: a line, and a byte offset within it. An offset
+// equal to the line's length is the position of its line break.
+type Pos struct{ Line, Col int }
+
+// Before reports whether p comes earlier in the text than q.
+func (p Pos) Before(q Pos) bool {
+	return p.Line < q.Line || p.Line == q.Line && p.Col < q.Col
+}
+
+// Order returns two positions in text order.
+func Order(a, b Pos) (Pos, Pos) {
+	if b.Before(a) {
+		return b, a
+	}
+	return a, b
+}
+
+type edit struct {
+	start    Pos
+	old, new string
+}
+
+// change is a set of edits undone and redone as one.
+type change struct {
+	edits  []edit
+	before Pos // cursor position when the change began
+}
+
+const neverSaved = -1
+
+// Buffer is the text of one file. It always has at least one line.
+type Buffer struct {
+	Path string
+
+	lines []string
+
+	// How the file was written, so that saving preserves it.
+	crlf      bool
+	bom       bool
+	noEOL     bool // the last line has no line break after it
+	blankLine bool // the file was a lone line break, as opposed to empty
+	disk      stamp
+
+	undo, redo []change
+	open       change
+	depth      int // nesting of Begin calls
+	savedAt    int // length of undo when last saved, or neverSaved
+	version    int
+}
+
+// New returns an empty buffer that will save to path, which may be "".
+func New(path string) *Buffer {
+	return &Buffer{Path: path, lines: []string{""}}
+}
+
+// FromString returns an unnamed buffer holding s.
+func FromString(s string) *Buffer {
+	b := New("")
+	b.decode([]byte(s))
+	return b
+}
+
+// Len returns the number of lines.
+func (b *Buffer) Len() int { return len(b.lines) }
+
+// Line returns line n without its line break.
+func (b *Buffer) Line(n int) string { return b.lines[n] }
+
+// End returns the position after the last character.
+func (b *Buffer) End() Pos {
+	n := len(b.lines) - 1
+	return Pos{n, len(b.lines[n])}
+}
+
+// Version changes whenever the text does.
+func (b *Buffer) Version() int { return b.version }
+
+// Modified reports whether the text differs from the saved file. Undoing back
+// to the saved state counts as unmodified.
+func (b *Buffer) Modified() bool {
+	return len(b.open.edits) > 0 || len(b.undo) != b.savedAt
+}
+
+// Format describes anything unusual about how the file is stored.
+func (b *Buffer) Format() string {
+	var parts []string
+	if b.crlf {
+		parts = append(parts, "crlf")
+	}
+	if b.bom {
+		parts = append(parts, "bom")
+	}
+	if b.noEOL {
+		parts = append(parts, "noeol")
+	}
+	return strings.Join(parts, " ")
+}
+
+// Clamp returns the nearest valid position to p, on a character boundary.
+func (b *Buffer) Clamp(p Pos) Pos {
+	if p.Line < 0 {
+		return Pos{}
+	}
+	if p.Line >= len(b.lines) {
+		return b.End()
+	}
+	return Pos{p.Line, text.Snap(b.lines[p.Line], p.Col)}
+}
+
+// Slice returns the text between two positions, with "\n" for line breaks.
+func (b *Buffer) Slice(from, to Pos) string {
+	from, to = Order(b.Clamp(from), b.Clamp(to))
+	if from.Line == to.Line {
+		return b.lines[from.Line][from.Col:to.Col]
+	}
+	var sb strings.Builder
+	sb.WriteString(b.lines[from.Line][from.Col:])
+	for _, l := range b.lines[from.Line+1 : to.Line] {
+		sb.WriteByte('\n')
+		sb.WriteString(l)
+	}
+	sb.WriteByte('\n')
+	sb.WriteString(b.lines[to.Line][:to.Col])
+	return sb.String()
+}
+
+// Replace swaps the text between two positions for s and returns the position
+// just after the new text. It can be undone.
+func (b *Buffer) Replace(from, to Pos, s string) Pos {
+	from, to = Order(b.Clamp(from), b.Clamp(to))
+	old := b.Slice(from, to)
+	if old == s {
+		return to
+	}
+	b.Begin(from)
+	defer b.Commit()
+	end := b.splice(from, to, s)
+
+	// Fold typing into one edit rather than keeping one per keystroke.
+	if n := len(b.open.edits); n > 0 && old == "" {
+		last := &b.open.edits[n-1]
+		if last.old == "" && after(last.start, last.new) == from {
+			last.new += s
+			return end
+		}
+	}
+	b.open.edits = append(b.open.edits, edit{from, old, s})
+	return end
+}
+
+// Insert adds s at p and returns the position just after it.
+func (b *Buffer) Insert(p Pos, s string) Pos { return b.Replace(p, p, s) }
+
+// InsertLines adds whole lines so that the first becomes line number at.
+func (b *Buffer) InsertLines(at int, s string) {
+	if at >= len(b.lines) {
+		b.Insert(b.End(), "\n"+s)
+		return
+	}
+	b.Insert(Pos{at, 0}, s+"\n")
+}
+
+// DeleteLines removes lines first through last. Removing every line leaves a
+// single empty one.
+func (b *Buffer) DeleteLines(first, last int) {
+	switch {
+	case last+1 < len(b.lines):
+		b.Replace(Pos{first, 0}, Pos{last + 1, 0}, "")
+	case first > 0:
+		b.Replace(Pos{first - 1, len(b.lines[first-1])}, b.End(), "")
+	default:
+		b.Replace(Pos{}, b.End(), "")
+	}
+}
+
+func (b *Buffer) splice(from, to Pos, s string) Pos {
+	repl := strings.Split(s, "\n")
+	n := len(repl) - 1
+	end := Pos{from.Line + n, len(repl[n])}
+	if n == 0 {
+		end.Col += from.Col
+	}
+	tail := b.lines[to.Line][to.Col:]
+	repl[0] = b.lines[from.Line][:from.Col] + repl[0]
+	repl[n] += tail
+	b.lines = slices.Replace(b.lines, from.Line, to.Line+1, repl...)
+	b.version++
+	return end
+}
+
+// after returns where s ends if it is placed at p.
+func after(p Pos, s string) Pos {
+	if n := strings.Count(s, "\n"); n > 0 {
+		return Pos{p.Line + n, len(s) - strings.LastIndexByte(s, '\n') - 1}
+	}
+	return Pos{p.Line, p.Col + len(s)}
+}
+
+// Begin starts a change: edits up to the matching Commit are undone together.
+// Calls nest, and the outermost pair wins. cursor is where undo will return to.
+func (b *Buffer) Begin(cursor Pos) {
+	if b.depth == 0 {
+		b.open = change{before: cursor}
+	}
+	b.depth++
+}
+
+// Commit ends a change started with Begin.
+func (b *Buffer) Commit() {
+	if b.depth--; b.depth > 0 || len(b.open.edits) == 0 {
+		return
+	}
+	if len(b.undo) < b.savedAt {
+		b.savedAt = neverSaved // the saved state was undone and is now replaced
+	}
+	b.undo = append(b.undo, b.open)
+	b.redo = nil
+	b.open = change{}
+}
+
+// Undo reverts the latest change and returns where the cursor should go.
+func (b *Buffer) Undo() (Pos, bool) {
+	if len(b.undo) == 0 || b.depth > 0 {
+		return Pos{}, false
+	}
+	c := b.undo[len(b.undo)-1]
+	b.undo = b.undo[:len(b.undo)-1]
+	for _, e := range slices.Backward(c.edits) {
+		b.splice(e.start, after(e.start, e.new), e.old)
+	}
+	b.redo = append(b.redo, c)
+	return b.Clamp(c.before), true
+}
+
+// Redo reapplies the latest undone change.
+func (b *Buffer) Redo() (Pos, bool) {
+	if len(b.redo) == 0 || b.depth > 0 {
+		return Pos{}, false
+	}
+	c := b.redo[len(b.redo)-1]
+	b.redo = b.redo[:len(b.redo)-1]
+	for _, e := range c.edits {
+		b.splice(e.start, after(e.start, e.old), e.new)
+	}
+	b.undo = append(b.undo, c)
+	return b.Clamp(c.edits[0].start), true
+}
+
+const bom = "\ufeff"
+
+func (b *Buffer) decode(data []byte) {
+	if rest, ok := bytes.CutPrefix(data, []byte(bom)); ok {
+		b.bom, data = true, rest
+	}
+	// Only call it a CRLF file if every line agrees. Otherwise the stray
+	// carriage returns are left in the text, where they are visible.
+	if n := bytes.Count(data, []byte("\n")); n > 0 && n == bytes.Count(data, []byte("\r\n")) {
+		b.crlf = true
+		data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	}
+	s, hasEOL := strings.CutSuffix(string(data), "\n")
+	b.noEOL = !hasEOL && s != ""
+	b.blankLine = hasEOL && s == ""
+	b.lines = strings.Split(s, "\n")
+}
+
+// Bytes returns the file contents. An unmodified buffer gives back exactly the
+// bytes it was loaded from.
+func (b *Buffer) Bytes() []byte {
+	eol := "\n"
+	if b.crlf {
+		eol = "\r\n"
+	}
+	var out bytes.Buffer
+	if b.bom {
+		out.WriteString(bom)
+	}
+	if len(b.lines) == 1 && b.lines[0] == "" && !b.blankLine {
+		return out.Bytes()
+	}
+	for i, l := range b.lines {
+		if i > 0 {
+			out.WriteString(eol)
+		}
+		out.WriteString(l)
+	}
+	if !b.noEOL {
+		out.WriteString(eol)
+	}
+	return out.Bytes()
+}

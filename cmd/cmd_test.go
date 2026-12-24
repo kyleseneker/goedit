@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"goedit/editor"
+	"github.com/kyleseneker/goedit/editor"
 )
 
 // Helper to create a test editor instance

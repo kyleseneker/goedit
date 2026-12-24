@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"goedit/editor"
-	"goedit/terminal"
+	"github.com/kyleseneker/goedit/editor"
+	"github.com/kyleseneker/goedit/terminal"
 )
 
 // commandFuncMap defines the mapping from command strings to functions.

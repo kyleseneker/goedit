@@ -3,9 +3,9 @@ package input
 import (
 	"time"
 
-	"goedit/cmd"
-	"goedit/editor"
-	"goedit/terminal"
+	"github.com/kyleseneker/goedit/cmd"
+	"github.com/kyleseneker/goedit/editor"
+	"github.com/kyleseneker/goedit/terminal"
 )
 
 // ProcessInput routes the key press to the appropriate mode handler.

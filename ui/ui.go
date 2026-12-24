@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"goedit/editor"
-	"goedit/terminal"
+	"github.com/kyleseneker/goedit/editor"
+	"github.com/kyleseneker/goedit/terminal"
 )
 
 // RefreshScreen clears the screen, draws the editor content, status bar, and cursor.

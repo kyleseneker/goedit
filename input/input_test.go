@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"goedit/editor"
-	"goedit/terminal"
+	"github.com/kyleseneker/goedit/editor"
+	"github.com/kyleseneker/goedit/terminal"
 )
 
 // Helper to create a test editor instance

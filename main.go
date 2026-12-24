@@ -4,10 +4,10 @@ import (
 	"log"
 	"os"
 
-	"goedit/editor"
-	"goedit/input"
-	"goedit/terminal"
-	"goedit/ui"
+	"github.com/kyleseneker/goedit/editor"
+	"github.com/kyleseneker/goedit/input"
+	"github.com/kyleseneker/goedit/terminal"
+	"github.com/kyleseneker/goedit/ui"
 )
 
 func main() {
