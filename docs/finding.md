@@ -11,7 +11,9 @@ a menu shows what can follow:
 | `Space` `*` | Search the project for the word under the cursor |
 | `Space` `'` | Go back to the last list, where you left it |
 
-Each opens a list that narrows as you type. In a terminal at least 100 columns wide, a preview shows beside it.
+The menu also has keys for [working with code](code.md).
+
+Each of these opens a list that narrows as you type. In a terminal at least 100 columns wide, a preview shows beside it.
 
 ## Finding a File
 

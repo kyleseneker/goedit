@@ -71,9 +71,7 @@ func (e *Editor) arrange() {
 	e.root.place(0, 0, e.width, e.height)
 	for _, p := range e.windows() {
 		v := p.view
-		if p != e.focus {
-			v.clampCursor(false)
-		}
+		v.clampCursor(p == e.focus && e.mode != Normal)
 		v.Gutter = e.gutterFor(v, p.w)
 		v.width, v.height, v.wrap = max(1, p.w-v.Gutter), max(1, p.h-1), e.Wrap
 		v.scroll(3)

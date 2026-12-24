@@ -34,6 +34,8 @@
   motions, text objects, counts, registers, macros, block selections, and split windows are all there.
 - **Finding things is built in.** `Space` opens a menu for [finding files](docs/finding.md) by a few letters and searching
   the whole project as you type.
+- **It knows your code.** With a [language server](docs/code.md) such as `gopls` installed, it shows mistakes as you
+  type, goes to definitions, finishes names, and renames them across the project.
 - **Nothing to set up.** It picks up each file's indentation, and colors [20 kinds of file](docs/configuration.md#colors)
   with your terminal's own theme. The [config file](docs/configuration.md#config-file) is optional.
 - **Careful with files.** It won't overwrite a change it hasn't seen, and most saves swap a finished file into place, so
@@ -67,6 +69,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 | `p` `u` `.` | Put back, undo, repeat |
 | `/` `n` | Search, go to the next match |
 | `Space` `f`, `Space` `/` | Find a file, search the whole project |
+| `gd` `K` `]d` | Go to a definition, explain a name, go to the next mistake |
 | `Ctrl-W` `s` or `v` | Split the window |
 | `:e name` `:ls` `:b name` | Open a file, list the open ones, switch to one |
 | `:%s/old/new/g` | Replace |
@@ -82,6 +85,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 | [Moving and Editing](docs/editing.md) | Operators, motions, text objects, selections, registers, and macros |
 | [Search and Replace](docs/searching.md) | Searching, patterns, and `:s` |
 | [Finding Files and Text](docs/finding.md) | Finding a file by name, and searching a whole project |
+| [Working With Code](docs/code.md) | Mistakes, definitions, suggestions, and renaming, with a language server |
 | [Files and Windows](docs/files-and-windows.md) | Several files, split windows, saving, and quitting |
 | [Configuration](docs/configuration.md) | Settings, the config file, indentation, and colors |
 | [Keys](docs/keys.md) | Every key in every mode |

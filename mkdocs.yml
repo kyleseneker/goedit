@@ -74,6 +74,7 @@ nav:
       - Moving and Editing: editing.md
       - Search and Replace: searching.md
       - Finding Files and Text: finding.md
+      - Working With Code: code.md
       - Files and Windows: files-and-windows.md
       - Configuration: configuration.md
   - Reference:

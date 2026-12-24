@@ -38,6 +38,7 @@ goedit starts in Normal mode. Commands there combine: `d` deletes, `w` moves by 
 | [Moving and Editing](editing.md) | Operators, motions, text objects, selections, registers, and macros |
 | [Search and Replace](searching.md) | Searching, patterns, and `:s` |
 | [Finding Files and Text](finding.md) | Finding a file by name, and searching a whole project |
+| [Working With Code](code.md) | Mistakes, definitions, suggestions, and renaming, with a language server |
 | [Files and Windows](files-and-windows.md) | Several files, split windows, saving, and quitting |
 | [Configuration](configuration.md) | Settings, the config file, indentation, and colors |
 | [Keys](keys.md) | Every key in every mode |

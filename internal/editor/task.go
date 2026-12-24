@@ -16,6 +16,7 @@ func (e *Editor) Tasks() <-chan func() { return e.tasks }
 func (e *Editor) Do(task func()) {
 	task()
 	e.arrange()
+	e.syncServers()
 }
 
 // background runs work on another goroutine, where it mustn't touch the

@@ -1,0 +1,443 @@
+package editor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/project"
+)
+
+// serverCommands are the language servers to try for each language, best first.
+var serverCommands = map[string][][]string{
+	"go":         {{"gopls"}},
+	"rust":       {{"rust-analyzer"}},
+	"c":          {{"clangd"}},
+	"python":     {{"pyright-langserver", "--stdio"}, {"basedpyright-langserver", "--stdio"}, {"pylsp"}},
+	"javascript": {{"typescript-language-server", "--stdio"}},
+	"java":       {{"jdtls"}},
+	"ruby":       {{"ruby-lsp"}, {"solargraph", "stdio"}},
+	"lua":        {{"lua-language-server"}},
+	"shell":      {{"bash-language-server", "start"}},
+	"html":       {{"vscode-html-language-server", "--stdio"}},
+	"css":        {{"vscode-css-language-server", "--stdio"}},
+	"json":       {{"vscode-json-language-server", "--stdio"}},
+	"yaml":       {{"yaml-language-server", "--stdio"}},
+	"toml":       {{"taplo", "lsp", "stdio"}},
+	"dockerfile": {{"docker-langserver", "--stdio"}},
+	"markdown":   {{"marksman", "server"}},
+}
+
+// server is a language server, which may still be starting.
+type server struct {
+	*lsp.Server // nil until it is ready
+	name        string
+	language    string
+	root        string
+	doing       map[string]string // what it is busy with, by token
+}
+
+// document is what a server knows about a file.
+type document struct {
+	server  *server
+	tried   bool // there is no need to look for a server again
+	open    bool // the server has been given the text
+	version int
+	edits   []textChange // not sent yet
+	resend  bool         // send all the text instead
+}
+
+type textChange struct {
+	Range *lsp.Range `json:"range,omitempty"` // nil means everything
+	Text  string     `json:"text"`
+}
+
+func (s *server) ready() bool { return s != nil && s.Server != nil }
+
+// syncServers makes sure that servers know about the files on screen, and
+// about every change that isn't on disk yet.
+func (e *Editor) syncServers() {
+	if !e.Servers {
+		e.Close()
+	}
+	if e.StartServer == nil || !e.Servers {
+		return
+	}
+	for _, f := range e.files {
+		if f.doc.server == nil && !f.doc.tried && f.language != nil && f.Path != "" && (e.visible(f) || f.Modified()) {
+			f.doc.tried = true
+			f.doc.server = e.serverFor(f)
+		}
+		e.sync(f)
+	}
+}
+
+// serverFor finds the server for a file, starting one if necessary.
+func (e *Editor) serverFor(f *File) *server {
+	language := f.language.Name
+	if serverCommands[language] == nil {
+		return nil
+	}
+	path, _ := filepath.Abs(f.Path)
+	root := project.Root(filepath.Dir(path))
+	for _, s := range e.servers {
+		// Files from outside any project, such as those of a library, are
+		// left to a server that is already there.
+		if s.language == language && (s.root == root || !project.IsRoot(root)) {
+			return s
+		}
+	}
+	s := &server{name: serverCommands[language][0][0], language: language, root: root, doing: map[string]string{}}
+	e.servers = append(e.servers, s)
+	start := e.StartServer
+	e.background(func() func() {
+		name, ready, err := launch(start, serverCommands[language], root, func(method string, params json.RawMessage) any {
+			return e.hear(s, method, params)
+		})
+		return func() { e.started(s, name, ready, err) }
+	})
+	return s
+}
+
+// launch starts the first of several servers that is installed.
+func launch(start func([]string, string) (io.ReadWriteCloser, error), commands [][]string, root string, handle lsp.Handler) (string, *lsp.Server, error) {
+	for _, command := range commands {
+		stream, err := start(command, root)
+		if errors.Is(err, exec.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return command[0], nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		ready, err := lsp.Connect(ctx, stream, root, handle)
+		return command[0], ready, err
+	}
+	return "", nil, exec.ErrNotFound
+}
+
+func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
+	if err != nil {
+		e.dropServer(s)
+		if !errors.Is(err, exec.ErrNotFound) { // not having one is fine
+			e.Warn(name + " didn't start: " + err.Error())
+		}
+		return
+	}
+	if !slices.Contains(e.servers, s) { // it was stopped in the meantime
+		ready.Stop()
+		return
+	}
+	s.name, s.Server = name, ready
+	go func() {
+		<-ready.Done()
+		e.tasks <- func() {
+			if slices.Contains(e.servers, s) {
+				e.dropServer(s)
+				e.Warn(name + " stopped: " + ready.Err().Error() + " (:lsp restart)")
+			}
+		}
+	}()
+}
+
+// dropServer forgets a server and what it said.
+func (e *Editor) dropServer(s *server) {
+	e.servers = slices.DeleteFunc(e.servers, func(o *server) bool { return o == s })
+	for _, f := range e.files {
+		if f.doc.server == s {
+			f.doc, f.problems = document{tried: true}, nil
+		}
+	}
+}
+
+// Close stops the language servers. Pressing another key would start them
+// again.
+func (e *Editor) Close() {
+	for _, s := range slices.Clone(e.servers) {
+		e.dropServer(s)
+		if s.ready() {
+			s.Stop()
+		}
+	}
+	for _, f := range e.files {
+		f.doc.tried = false
+	}
+}
+
+// serverCommand is ":lsp", which says what is running, and ":lsp restart".
+func serverCommand(e *Editor, v *View, x exCommand) {
+	switch s := v.doc.server; {
+	case x.arg == "restart":
+		e.Close()
+		e.info("Restarting")
+	case x.arg != "":
+		e.fail("Usage: :lsp, :lsp restart")
+	case s == nil:
+		e.info(noServer)
+	case !s.ready():
+		e.info(s.name + " is starting in " + s.root)
+	default:
+		e.info(s.name + " is running in " + s.root)
+	}
+}
+
+const noServer = "No language server for this file"
+
+// hear deals with what a server says of its own accord. It runs on another
+// goroutine, so anything that touches the editor becomes a task.
+func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
+	switch method {
+	case "textDocument/publishDiagnostics":
+		var p lsp.PublishDiagnostics
+		if json.Unmarshal(params, &p) == nil {
+			e.tasks <- func() { e.publish(s, p) }
+		}
+	case "$/progress":
+		var p struct {
+			Token json.RawMessage
+			Value struct{ Kind, Title, Message string }
+		}
+		if json.Unmarshal(params, &p) == nil {
+			e.tasks <- func() {
+				if v := p.Value; v.Kind == "end" {
+					delete(s.doing, string(p.Token))
+				} else if v.Title != "" {
+					s.doing[string(p.Token)] = v.Title
+				}
+			}
+		}
+	case "window/showMessage":
+		var p struct {
+			Type    int
+			Message string
+		}
+		if json.Unmarshal(params, &p) == nil && p.Type == 1 {
+			e.tasks <- func() { e.Warn(s.name + ": " + oneLine(p.Message)) }
+		}
+	case "workspace/applyEdit":
+		var p struct{ Edit lsp.WorkspaceEdit }
+		if json.Unmarshal(params, &p) == nil {
+			e.tasks <- func() { e.applyEverywhere(s, p.Edit) }
+		}
+		return map[string]bool{"applied": true}
+	case "workspace/configuration":
+		var p struct{ Items []json.RawMessage }
+		_ = json.Unmarshal(params, &p)
+		return make([]any, len(p.Items)) // nothing is configured
+	case "window/workDoneProgress/create", "window/showMessageRequest", "client/registerCapability", "client/unregisterCapability":
+	default:
+		return &lsp.Error{Code: lsp.UnknownMethod, Message: "goedit doesn't support " + method}
+	}
+	return nil
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// Busy says what the language server for a file is doing, if anything.
+func (e *Editor) Busy(f *File) string {
+	s := f.doc.server
+	if s == nil {
+		return ""
+	}
+	if !s.ready() {
+		return s.name + " starting"
+	}
+	least := ""
+	for _, title := range s.doing {
+		if least == "" || title < least { // any will do, but always the same
+			least = title
+		}
+	}
+	return least
+}
+
+type documentID struct {
+	URI     string `json:"uri"`
+	Version int    `json:"version,omitempty"`
+}
+
+func (f *File) id() documentID {
+	path, _ := filepath.Abs(f.Path)
+	return documentID{URI: lsp.URI(path)}
+}
+
+// text returns a file's text as servers see it, in which every line has a line
+// break at the end.
+func (f *File) text(first, last int) string {
+	return f.Slice(buffer.Pos{Line: first}, f.lineEnd(last)) + "\n"
+}
+
+func (f *File) lineEnd(n int) buffer.Pos { return buffer.Pos{Line: n, Col: len(f.Line(n))} }
+
+// maxEdits is how many changes to describe before it is better to send the
+// whole text again.
+const maxEdits = 200
+
+// edited notes a change to pass on.
+func (d *document) edited(f *File, c buffer.Change) {
+	if !d.open || d.resend {
+		return
+	}
+	if len(d.edits) == maxEdits || !d.server.Incremental {
+		d.edits, d.resend = nil, true
+		return
+	}
+	// Whole lines, so that it doesn't matter how the server counts characters.
+	d.edits = append(d.edits, textChange{
+		Range: &lsp.Range{Start: lsp.Position{Line: c.From.Line}, End: lsp.Position{Line: c.To.Line + 1}},
+		Text:  f.text(c.From.Line, c.End.Line),
+	})
+}
+
+// sync passes on what has changed in a file.
+func (e *Editor) sync(f *File) {
+	d := &f.doc
+	switch {
+	case !d.server.ready():
+	case !d.open:
+		d.open, d.version, d.edits, d.resend = true, 1, nil, false
+		d.server.Notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+			"uri": f.id().URI, "languageId": f.languageID(), "version": 1, "text": f.text(0, f.Len()-1),
+		}})
+	case d.resend || len(d.edits) > 0:
+		changes := d.edits
+		if d.resend {
+			changes = []textChange{{Text: f.text(0, f.Len()-1)}}
+		}
+		d.version++
+		d.edits, d.resend = nil, false
+		d.server.Notify("textDocument/didChange", map[string]any{
+			"textDocument": documentID{f.id().URI, d.version}, "contentChanges": changes,
+		})
+	}
+}
+
+// saved tells the server that a file was written.
+func (e *Editor) saved(f *File) {
+	if e.sync(f); f.doc.open {
+		f.doc.server.Notify("textDocument/didSave", map[string]any{"textDocument": f.id()})
+	}
+}
+
+// closed tells the server that a file is no longer being edited.
+func (d *document) closed(f *File) {
+	if d.open {
+		d.server.Notify("textDocument/didClose", map[string]any{"textDocument": f.id()})
+	}
+	*d = document{}
+}
+
+// languageID returns the name that servers know a file's language by.
+func (f *File) languageID() string {
+	base := filepath.Base(f.Path)
+	if base == "go.mod" || base == "go.work" {
+		return base
+	}
+	switch name, ext := f.language.Name, strings.ToLower(filepath.Ext(base)); {
+	case name == "shell":
+		return "shellscript"
+	case name == "make":
+		return "makefile"
+	case name == "c" && ext == ".m":
+		return "objective-c"
+	case name == "c" && ext != ".c" && ext != ".h":
+		return "cpp"
+	case ext == ".ts":
+		return "typescript"
+	case ext == ".tsx":
+		return "typescriptreact"
+	case ext == ".jsx":
+		return "javascriptreact"
+	default:
+		return name
+	}
+}
+
+// offers reports whether a file has a server that can do something, and
+// says so if it doesn't.
+func (e *Editor) offers(f *File, capability string) bool {
+	switch s := f.doc.server; {
+	case s == nil:
+		e.fail(noServer)
+	case !s.ready():
+		e.fail(s.name + " is still starting")
+	case !s.Can(capability):
+		e.fail(s.name + " doesn't offer that")
+	default:
+		return true
+	}
+	return false
+}
+
+// ask sends a request about a file and passes on the answer. If that isn't
+// possible or goes wrong, it says so. An answer about text that has changed
+// since is no use, and is dropped.
+func (e *Editor) ask(f *File, capability, method string, params map[string]any, then func(json.RawMessage)) {
+	if !e.offers(f, capability) {
+		return
+	}
+	s, version := f.doc.server, f.Version()
+	e.sync(f)
+	params["textDocument"] = f.id()
+	e.call(s, patience, method, params, func(answer json.RawMessage, err error) {
+		switch {
+		case err != nil:
+			e.fail(s.name + ": " + oneLine(err.Error()))
+		case f.Version() != version:
+			e.fail("The text changed before " + s.name + " answered")
+		default:
+			then(answer)
+		}
+	})
+}
+
+// staying returns a function that reports whether the user is still at the
+// same place, with nothing else begun. Going somewhere else otherwise would be
+// a nasty surprise, and mixes up two files if it happens in Insert mode.
+func (e *Editor) staying() func() bool {
+	v, at, mode := e.View(), e.View().Cursor, e.mode
+	return func() bool {
+		return e.View() == v && v.Cursor == at && e.mode == mode &&
+			e.prompt == nil && e.picker == nil && len(e.pending) == 0
+	}
+}
+
+// patience is how long to wait for an answer. While saving it is less, as
+// that matters more than what the answer is for.
+const (
+	patience       = 15 * time.Second
+	savingPatience = 3 * time.Second
+)
+
+// call sends any request to a server.
+func (e *Editor) call(s *server, limit time.Duration, method string, params any, then func(json.RawMessage, error)) {
+	e.background(func() func() {
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		var answer json.RawMessage
+		err := s.Call(ctx, method, params, &answer)
+		return func() { then(answer, err) }
+	})
+}
+
+// toServer and fromServer convert between our positions and a server's.
+func (s *server) toServer(f *File, p buffer.Pos) lsp.Position {
+	return lsp.Position{Line: p.Line, Character: s.Encoding.Character(f.Line(p.Line), p.Col)}
+}
+
+func (s *server) fromServer(f *File, p lsp.Position) buffer.Pos {
+	if p.Line >= f.Len() {
+		return f.End()
+	}
+	line := max(0, p.Line)
+	return buffer.Pos{Line: line, Col: s.Encoding.Offset(f.Line(line), p.Character)}
+}

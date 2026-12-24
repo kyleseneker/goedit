@@ -42,7 +42,7 @@ func TestParse(t *testing.T) {
 		{keys: "di", state: incomplete},
 		{keys: "f", state: incomplete},
 
-		{keys: "K", state: invalid},
+		{keys: "Q", state: invalid},
 		{keys: "gK", state: invalid},
 		{keys: "dx", state: invalid},
 		{keys: "d<Up>x", want: command{op: "d", name: "<Up>"}},

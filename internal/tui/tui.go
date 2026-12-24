@@ -33,6 +33,7 @@ func Run(s tcell.Screen, e *editor.Editor, signals <-chan os.Signal) error {
 
 func (u *ui) run(signals <-chan os.Signal) error {
 	events := u.screen.EventQ()
+	u.ed.Do(func() {}) // gets language servers going without waiting for a key
 	for !u.ed.Quitting() {
 		draw(u.screen, u.ed)
 		u.screen.Show()

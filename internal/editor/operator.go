@@ -135,8 +135,6 @@ func (v *View) contents(s span) Register {
 	return Register{Text: v.Slice(s.from, s.to)}
 }
 
-func (v *View) lineEnd(n int) buffer.Pos { return buffer.Pos{Line: n, Col: len(v.Line(n))} }
-
 func deleteSpan(e *Editor, v *View, s span, c command) {
 	if s.empty() || !e.store(c.reg, v.contents(s), false) {
 		return

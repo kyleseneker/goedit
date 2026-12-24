@@ -50,19 +50,21 @@ func TestMatch(t *testing.T) {
 func TestFilter(t *testing.T) {
 	files := []string{"internal/editor/editor.go", "editor_test.go", "docs/edit.md", "cmd/main.go", "e/d/i/t.go"}
 	tests := []struct {
-		query string
-		want  []string
+		query    string
+		shortest bool
+		want     []string
 	}{
-		{"", files},
-		{"edit", []string{"docs/edit.md", "editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
-		{"main", []string{"cmd/main.go"}},
-		{"go ed", []string{"editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
-		{"zzz", nil},
+		{"", true, files},
+		{"edit", true, []string{"docs/edit.md", "editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
+		{"edit", false, []string{"internal/editor/editor.go", "editor_test.go", "docs/edit.md", "e/d/i/t.go"}},
+		{"main", true, []string{"cmd/main.go"}},
+		{"go ed", true, []string{"editor_test.go", "internal/editor/editor.go", "e/d/i/t.go"}},
+		{"zzz", true, nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.query, func(t *testing.T) {
+		t.Run(fmt.Sprint(tt.query, tt.shortest), func(t *testing.T) {
 			var got []string
-			for _, i := range Filter(tt.query, len(files), func(i int) string { return files[i] }) {
+			for _, i := range Filter(tt.query, len(files), tt.shortest, func(i int) string { return files[i] }) {
 				got = append(got, files[i])
 			}
 			if !slices.Equal(got, tt.want) {
@@ -75,7 +77,7 @@ func TestFilter(t *testing.T) {
 // With enough texts the work is shared out, which mustn't change the order.
 func TestFilterManyTexts(t *testing.T) {
 	text := func(i int) string { return fmt.Sprintf("dir%05d/file.go", i) }
-	got := Filter("file", 20_000, text)
+	got := Filter("file", 20_000, true, text)
 	if len(got) != 20_000 || !slices.IsSorted(got) {
 		t.Errorf("%d results, sorted: %v", len(got), slices.IsSorted(got))
 	}
@@ -88,7 +90,7 @@ func FuzzMatch(f *testing.F) {
 			return
 		}
 		_, at, ok := Match(query, s)
-		if ok != (len(Filter(query, 1, func(int) string { return s })) == 1) {
+		if ok != (len(Filter(query, 1, true, func(int) string { return s })) == 1) {
 			t.Fatal("Match and Filter disagree")
 		}
 		if !slices.IsSorted(at) || len(at) > 0 && (at[0] < 0 || at[len(at)-1] >= len(s)) {
@@ -99,6 +101,6 @@ func FuzzMatch(f *testing.F) {
 
 func BenchmarkFilter(b *testing.B) {
 	for b.Loop() {
-		Filter("edgo", 100_000, func(i int) string { return "internal/some/deep/path/editor/file_name.go" })
+		Filter("edgo", 100_000, true, func(i int) string { return "internal/some/deep/path/editor/file_name.go" })
 	}
 }

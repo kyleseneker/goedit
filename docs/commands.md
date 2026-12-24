@@ -80,6 +80,7 @@ These work on the current line unless you give a [range](#ranges). `:u` and `:re
 |---------|-----------|------|
 | `:se` | `:set` | Change or show a [setting](configuration.md#settings) |
 | `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
+| `:lsp` | | Say which [language server](code.md) this file has; `:lsp restart` starts it again |
 
 ## Ranges
 

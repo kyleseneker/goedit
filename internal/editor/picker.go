@@ -57,7 +57,7 @@ func (e *Editor) pick(title string, all []choice) *Picker {
 }
 
 func (p *Picker) filter() {
-	p.found = fuzzy.Filter(p.query(), len(p.all), func(i int) string { return p.all[i].text })
+	p.found = fuzzy.Filter(p.query(), len(p.all), true, func(i int) string { return p.all[i].text })
 	p.chosen, p.top = 0, 0
 }
 

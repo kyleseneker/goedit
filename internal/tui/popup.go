@@ -64,6 +64,94 @@ func drawHints(s tcell.Screen, hints []editor.Hint, w, h int) {
 	}
 }
 
+// beside returns where to put a box of some size so that it is next to the
+// cursor without covering its row: below if there is room, or else on
+// whichever side has more. Column x is where it would like to start.
+func beside(cursorY, x, width, height, w, h int) area {
+	a := area{x: max(0, min(x, w-width)), y: cursorY + 1, w: min(width, w), h: height}
+	if below := h - 1 - a.y; height > below { // the last row is the status bar
+		if cursorY > below {
+			a.h = min(height, cursorY)
+			a.y = cursorY - a.h
+		} else {
+			a.h = below
+		}
+	}
+	return a
+}
+
+func focused(e *editor.Editor) editor.Window {
+	all := e.Windows()
+	return all[slices.IndexFunc(all, func(w editor.Window) bool { return w.Focused })]
+}
+
+// maxPopup is how wide a note may be, to stay comfortable to read.
+const maxPopup = 90
+
+// drawPopup draws a note beside the cursor.
+func drawPopup(s tcell.Screen, e *editor.Editor, w, h int) {
+	note := e.Popup()
+	if len(note) == 0 {
+		return
+	}
+	type row struct {
+		line
+		text.Row
+	}
+	var rows []row
+	widest := 0
+	for _, l := range note {
+		for _, r := range text.Rows(l.Text, max(1, min(maxPopup, w)-4), 4) {
+			rows = append(rows, row{line{tab: 4, text: l.Text, spans: l.Spans}, r})
+			widest = max(widest, text.Column(l.Text, r.End, 4)-r.Col)
+		}
+	}
+	x, y := cursorAt(focused(e))
+	a := beside(y, x-2, widest+4, len(rows)+2, w, h)
+	if a.h < 3 || a.w < 5 {
+		return
+	}
+	in := drawBox(s, a, "")
+	for i := range min(in.h, len(rows)) {
+		rows[i].draw(s, rows[i].Row, in.x+1, in.y+i, in.x+in.w)
+	}
+	if in.h < len(rows) {
+		put(s, a.x+a.w-2, a.y+a.h-1, a.x+a.w, "…", faint)
+	}
+}
+
+const maxSuggestions = 10 // at a time
+
+// drawSuggestions lists ways to finish the word being typed, lined up with it.
+func drawSuggestions(s tcell.Screen, e *editor.Editor, w, h int) {
+	x, y := cursorAt(focused(e))
+	n := min(maxSuggestions, max(h-2-y, y)-2)
+	all, back := e.Suggestions(max(1, n))
+	if n < 1 || len(all) == 0 {
+		return
+	}
+	widest := 0
+	for _, g := range all {
+		widest = max(widest, width(g.Text+"  "+g.Detail))
+	}
+	a := beside(y, x-back-1, min(widest+2, 70), len(all)+2, w, h)
+	if a.w < 5 {
+		return
+	}
+	in := drawBox(s, a, "")
+	for i, g := range all {
+		style, detail := plain, faint
+		if g.Chosen {
+			style, detail = selected, selected
+			for x := range in.w {
+				s.Put(in.x+x, in.y+i, " ", style)
+			}
+		}
+		x := put(s, in.x, in.y+i, in.x+in.w, g.Text, style)
+		put(s, x+2, in.y+i, in.x+in.w, g.Detail, detail)
+	}
+}
+
 // Below this width the preview would leave too little room for the list.
 const minPreviewed = 90
 

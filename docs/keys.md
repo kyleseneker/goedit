@@ -153,6 +153,23 @@ These open a [list to choose from](finding.md#using-the-list).
 | `Space` `*` | Search the project for the word under the cursor |
 | `Space` `'` | Go back to the last list |
 
+### Code
+
+These need a [language server](code.md).
+
+| Keys | Does |
+|------|------|
+| `gd` `gD` | Go to the definition or declaration |
+| `gy` `gI` | Go to the type or the implementations |
+| `gr` | Go to where it's used |
+| `K` | Explain what's under the cursor |
+| `]d` `[d` | Go to the next or previous problem |
+| `Space` `s` `S` | Go to a name in this file or the project |
+| `Space` `d` | List problems |
+| `Space` `a` | List ways to fix or improve this |
+| `Space` `r` | Rename this everywhere |
+| `Space` `=` | Format the file |
+
 ### Everything Else
 
 | Keys | Does |
@@ -197,6 +214,16 @@ Motions stretch the selection, and operators act on it.
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start of the text on this line |
 | Arrows, `Home` `End`, `PageUp` `PageDown` | Move without leaving Insert mode |
+| `Ctrl-N` `Ctrl-P` | [Suggest](code.md#suggestions) ways to finish the word |
+
+While there are suggestions:
+
+| Keys | Does |
+|------|------|
+| `Tab`, `Ctrl-Y` | Take the highlighted one, or the first if none is |
+| `Ctrl-N` `Ctrl-P`, `Down` `Up` | Highlight the next or previous one |
+| `Enter` | Take the highlighted one, if there is one |
+| `Ctrl-E` | Close the list |
 
 A count repeats what you type: `20i-` and `Esc` types 20 dashes.
 

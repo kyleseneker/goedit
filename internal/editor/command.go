@@ -38,6 +38,9 @@ type exCommand struct {
 	ranged   bool // the lines were given explicitly
 	bang     bool
 	arg      string
+
+	formatted bool   // for saving: there is no need to do so again
+	note      string // to add to the message
 }
 
 // exCommands maps every name a command answers to.
@@ -90,6 +93,7 @@ func init() {
 	add(func(e *Editor, v *View, _ exCommand) { redo(e, v, command{}) }, "red", "redo")
 	add(substitute, "s", "substitute")
 	add(set, "se", "set")
+	add(serverCommand, "lsp")
 	add(func(e *Editor, _ *View, _ exCommand) { e.search.hidden = true }, "noh", "nohlsearch")
 }
 
@@ -234,6 +238,19 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 		}
 		return
 	}
+	if s := v.doc.server; e.FormatOnSave && !x.formatted && s.ready() && s.Can(formatting) {
+		x.formatted = true
+		e.format(v, savingPatience, func(err error) {
+			if err != nil { // which is no reason not to save
+				x.note = ", not formatted: " + oneLine(err.Error())
+			}
+			if e.View() != v || !e.idle() { // no longer the time to close anything
+				then = nil
+			}
+			e.save(v, x, then)
+		})
+		return
+	}
 	path, err := v.Path, error(nil)
 	if x.arg != "" {
 		path = expandHome(x.arg)
@@ -246,7 +263,8 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 		return
 	}
 	v.detectLanguage() // it may have a name now, or a first line
-	e.info(fmt.Sprintf("%q saved, %s", path, plural(v.Len(), "line")))
+	e.saved(v.File)
+	e.info(fmt.Sprintf("%q saved, %s", path, plural(v.Len(), "line")) + x.note)
 	if then != nil {
 		then()
 	}
@@ -272,6 +290,7 @@ func (e *Editor) saveAll(force bool) bool {
 			e.saveFailed(f.Name(), err)
 			return false
 		}
+		e.saved(f)
 		n++
 	}
 	e.info(plural(n, "file") + " saved")

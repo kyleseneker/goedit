@@ -40,8 +40,9 @@ func Match(query, s string) (score int, at []int, ok bool) {
 }
 
 // Filter returns which of n texts match the query, best first. Those that
-// match equally well are in order of length, then in their original order.
-func Filter(query string, n int, text func(int) string) []int {
+// match equally well keep their order, after sorting by length if shortest is
+// set.
+func Filter(query string, n int, shortest bool, text func(int) string) []int {
 	type hit struct{ i, score, size int }
 	words := strings.Fields(query)
 	parts := min(runtime.GOMAXPROCS(0), n/2000+1)
@@ -69,7 +70,10 @@ func Filter(query string, n int, text func(int) string) []int {
 	hits := slices.Concat(found...)
 	if len(words) > 0 {
 		slices.SortStableFunc(hits, func(a, b hit) int {
-			return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.size, b.size))
+			if a.score != b.score || !shortest {
+				return cmp.Compare(b.score, a.score)
+			}
+			return cmp.Compare(a.size, b.size)
 		})
 	}
 	out := make([]int, len(hits))

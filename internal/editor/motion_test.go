@@ -50,6 +50,7 @@ func TestMotions(t *testing.T) {
 		{"e over lines", "on|e\n\n two.", "e", "one\n\n tw|o."},
 		{"", "|a.b c", "E", "a.|b c"},
 		{"e at end", "one|", "e", "on|e"},
+		{"e with the line break selected", "|one", "v$ed", "|"},
 		{"e past trailing space", "|a  ", "e", "a | "},
 		{"", "one tw|o", "b", "one |two"},
 		{"", "one |two", "b", "|one two"},

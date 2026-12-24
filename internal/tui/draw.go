@@ -18,6 +18,7 @@ var (
 	faint     = plain.Dim(true)
 	escaped   = colored(1)
 	failure   = colored(1)
+	warning   = colored(3)
 	selected  = plain.Reverse(true)
 	found     = plain.Foreground(color.PaletteColor(0)).Background(color.PaletteColor(3))
 	statusBar = plain.Reverse(true).Bold(true)
@@ -67,18 +68,38 @@ func draw(s tcell.Screen, e *editor.Editor) {
 		drawInput(s, 0, h-1, w, label+input, len(label)+cursor)
 		return
 	}
-	msg, isError := e.Message()
-	style := plain
-	if isError {
-		style = failure
-	}
-	put(s, 0, h-1, w, msg, style)
+	drawMessage(s, e, w, h-1)
+	drawPopup(s, e, w, h-1)
+	drawSuggestions(s, e, w, h-1)
 
 	shape := tcell.CursorStyleSteadyBlock
 	if e.Mode() == editor.Insert {
 		shape = tcell.CursorStyleSteadyBar
 	}
 	s.SetCursorStyle(shape)
+}
+
+// drawMessage fills the bottom row with what the last command had to say or,
+// if that is nothing, with what is wrong where the cursor is.
+func drawMessage(s tcell.Screen, e *editor.Editor, w, y int) {
+	msg, isError := e.Message()
+	style := plain
+	if isError {
+		style = failure
+	}
+	if msg == "" {
+		if p, ok := e.View().Problem(); ok {
+			msg, style = p.Message, severity(p)
+		}
+	}
+	put(s, 0, y, w, msg, style)
+}
+
+func severity(p editor.Problem) tcell.Style {
+	if p.Error {
+		return failure
+	}
+	return warning
 }
 
 func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
@@ -94,25 +115,38 @@ func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
 			l = lookUp(e, v, rows[i].Line)
 		}
 		if rows[i].Start == 0 {
-			drawNumber(s, e, v, win.X, y, l.n)
+			l.drawNumber(s, e, v, win.X, y)
 		}
-		l.draw(s, rows[i].Row, win.X+v.Gutter, y, right)
+		left := win.X + v.Gutter
+		end := l.draw(s, rows[i].Row, left, y, right)
+		// While typing in a line, what it looks like halfway is of no interest.
+		if typing := e.Mode() == editor.Insert && win.Focused && l.n == v.Cursor.Line; rows[i].End == len(l.text) && !typing {
+			l.drawProblem(s, max(left, end+2), y, right)
+		}
 	}
 	drawStatus(s, e, win)
 	if win.Focused {
-		x, y := v.CursorAt()
-		s.ShowCursor(win.X+v.Gutter+x, win.Y+y)
+		s.ShowCursor(cursorAt(win))
 	}
 }
 
-func drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y, n int) {
+// cursorAt returns where on the screen a window's cursor is.
+func cursorAt(win editor.Window) (x, y int) {
+	x, y = win.View.CursorAt()
+	return win.X + win.View.Gutter + x, win.Y + y
+}
+
+func (l line) drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y int) {
 	if v.Gutter == 0 {
 		return
 	}
-	at := v.Cursor.Line
+	n, at := l.n, v.Cursor.Line
 	num, style := n+1, faint
 	if n == at {
 		style = plain
+	}
+	if len(l.problems) > 0 {
+		style = severity(l.problems[0])
 	}
 	if e.RelativeNumber && (n != at || !e.Number) {
 		num = max(n-at, at-n)
@@ -129,23 +163,50 @@ type line struct {
 	from, to int // what is selected
 	matches  [][]int
 	spans    []syntax.Span
+	problems []editor.Problem
 }
 
 func lookUp(e *editor.Editor, v *editor.View, n int) line {
 	l := line{n: n, tab: v.TabWidth, text: v.Line(n), skip: v.Left, spans: e.Colors(v.File, n)}
 	l.from, l.to, l.selected = e.SelectedIn(v, n)
 	l.matches = e.MatchesIn(l.text)
+	l.problems = v.ProblemsAt(n)
 	return l
 }
 
-// draw draws one row of the line in the columns from left up to right.
-func (l line) draw(s tcell.Screen, row text.Row, left, y, right int) {
+// wrong reports whether there is a problem with the character at an offset.
+func (l line) wrong(offset int) bool {
+	for _, p := range l.problems {
+		from, to := 0, len(l.text)
+		if p.From.Line == l.n {
+			from = p.From.Col
+		}
+		if p.To.Line == l.n {
+			to = p.To.Col
+		}
+		if from <= offset && offset < max(to, from+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// drawProblem says what is wrong with the line, from column x up to right.
+func (l line) drawProblem(s tcell.Screen, x, y, right int) {
+	if len(l.problems) > 0 && l.problems[0].From.Line == l.n {
+		put(s, x, y, right, l.problems[0].Message, severity(l.problems[0]).Dim(true))
+	}
+}
+
+// draw draws one row of the line in the columns from left up to right. It
+// returns the column where the row ends.
+func (l line) draw(s tcell.Screen, row text.Row, left, y, right int) int {
 	matches, spans := l.matches, l.spans
 	x := left - l.skip
 	for c := range row.Cells(l.text, l.tab) {
 		x = left + c.Col - row.Col - l.skip
 		if x >= right {
-			return
+			return x
 		}
 		style := plain
 		for len(spans) > 0 && c.Start >= spans[0].End {
@@ -166,6 +227,9 @@ func (l line) draw(s tcell.Screen, row text.Row, left, y, right int) {
 		if l.selected && c.Start >= l.from && c.Start < l.to {
 			style = selected
 		}
+		if l.wrong(c.Start) {
+			style = style.Underline(true)
+		}
 		drawCell(s, c, x, y, left, right, style)
 		x += c.Width
 	}
@@ -173,6 +237,7 @@ func (l line) draw(s tcell.Screen, row text.Row, left, y, right int) {
 	if l.selected && l.to > len(l.text) && row.End == len(l.text) && x >= left && x < right {
 		s.Put(x, y, " ", selected)
 	}
+	return x
 }
 
 // drawCell draws a character that may be partly outside the columns from left
@@ -219,6 +284,14 @@ func drawStatus(s tcell.Screen, e *editor.Editor, win editor.Window) {
 	if f := v.Format(); f != "" {
 		right = " " + f + " " + right
 	}
+	switch errors, others := v.Problems(); {
+	case errors > 0 && others > 0:
+		right = fmt.Sprintf(" E%d W%d ", errors, others) + right
+	case errors > 0:
+		right = fmt.Sprintf(" E%d ", errors) + right
+	case others > 0:
+		right = fmt.Sprintf(" W%d ", others) + right
+	}
 	after := ""
 	if v.Modified() {
 		after = " +"
@@ -239,8 +312,12 @@ func drawStatus(s tcell.Screen, e *editor.Editor, win editor.Window) {
 		s.Put(x, y, " ", style)
 	}
 
-	// If there isn't room for everything, the start of the path goes first.
+	// If there isn't room for everything, what the language server is doing
+	// goes first, and then the start of the path.
 	room := win.W - width(left) - width(after) - width(right)
+	if busy := e.Busy(v.File); win.Focused && busy != "" && width(v.Name())+width(busy)+2 <= room {
+		right = " " + busy + " " + right
+	}
 	x := put(s, win.X, y, end, left+shorten(v.Name(), room)+after, style)
 	if at := end - width(right); at >= x {
 		put(s, at, y, end, right, style)

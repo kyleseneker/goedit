@@ -10,6 +10,8 @@ flowchart LR
     editor -->|Replace| buffer
     editor -->|line| syntax
     editor --> project
+    editor --> lsp
+    lsp <-->|requests, answers| Servers[Language servers]
     editor --> clipboard
     buffer <-->|Load, Save| Disk
     project -->|read| Disk
@@ -23,6 +25,7 @@ flowchart LR
 | `internal/tui` | Drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
 | `internal/editor` | Modes, commands, windows, and everything the keys do |
 | `internal/buffer` | A file's text, undo history, loading, and saving |
+| `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
 | `internal/project` | Listing the files in a project, and searching them |
 | `internal/fuzzy` | Matching a few typed letters against a path |
 | `internal/syntax` | Working out which parts of a line to color |
@@ -51,8 +54,8 @@ works with every operator, because operators only see the span it covers.
 **`.` and macros replay keys.** goedit remembers what you typed, not what it did. A repeated change goes through the same
 code as the original.
 
-**Slow work happens in the background.** Listing and searching a project run on other goroutines, which never touch the
-editor. They hand back a function for the main one to run, so the editor's state needs no locks and typing never waits.
+**Slow work happens in the background.** Searching a project and waiting for a language server happen on other goroutines,
+which never touch the editor. They hand back a function for the main one to run, so the editor's state needs no locks and typing never waits.
 
 **Tests type keys.** Most editor tests are a line of text, some keys, and the text that should result, with `|` marking
 the cursor. They also check that undo restores the original.
@@ -67,6 +70,8 @@ the cursor. They also check that undo restores the original.
 | Any other key | `internal/editor/action.go`, or `insert.go` for Insert mode |
 | The `Space` menu, or a list | `internal/editor/menu.go`, `picker.go` |
 | A `:` command | `internal/editor/command.go` |
+| Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
+| Which language servers there are | `internal/editor/server.go` |
 | A setting | `internal/editor/settings.go` |
 | A language's colors | `internal/syntax/languages.go` |
 | How something looks | `internal/tui/draw.go` |

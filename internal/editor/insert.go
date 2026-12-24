@@ -70,11 +70,16 @@ func plainText(keys []Key) (string, bool) {
 
 func (e *Editor) insertKey(k Key) {
 	if k.Code == Esc {
+		e.suggest = nil
 		e.stopInsert()
+		return
+	}
+	if e.suggestKey(k) {
 		return
 	}
 	e.insert.keys = append(e.insert.keys, k)
 	e.typeKey(k)
+	e.suggestAfter(k)
 }
 
 // typeKey carries out one key press in Insert mode.

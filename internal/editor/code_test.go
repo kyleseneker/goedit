@@ -1,0 +1,473 @@
+package editor
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
+)
+
+// location returns a place as a server would give it.
+func location(name string, line, from, to int) string {
+	return fmt.Sprintf(`{"uri":"$DIR/%s","range":%s}`, name, between(line, from, line, to))
+}
+
+func between(line, from, toLine, to int) string {
+	return fmt.Sprintf(`{"start":{"line":%d,"character":%d},"end":{"line":%d,"character":%d}}`, line, from, toLine, to)
+}
+
+// textEdit returns a change as a server would give it.
+func textEdit(line, from, toLine, to int, text string) string {
+	return fmt.Sprintf(`{"range":%s,"newText":%q}`, between(line, from, toLine, to), text)
+}
+
+func TestGoToCode(t *testing.T) {
+	const text = "o|ne two\nthree\n"
+	two := location("main.go", 1, 0, 5) + "," + location("sub/deep.txt", 1, 0, 6)
+	tests := []struct {
+		name, keys, method, answer string
+		file, at                   string // where that leads
+		message                    string
+	}{
+		{"definition", "gd", "definition", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
+		{"declaration", "gD", "declaration", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
+		{"type", "gy", "typeDefinition", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
+		{"implementation", "gI", "implementation", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
+		{"only reference", "gr", "references", "[" + location("main.go", 1, 2, 5) + "]", "main.go", "one two\nth|ree", ""},
+		{"in another file", "gd", "definition", location("sub/deep.txt", 1, 7, 9), "sub/deep.txt", "x\nneedle |one", `"sub/deep.txt" 2 lines`},
+		{"and back", "gd<C-o>", "definition", location("sub/deep.txt", 1, 7, 9), "main.go", "o|ne two\nthree", ""},
+		{"past the end", "gd", "definition", location("main.go", 9, 9, 9), "main.go", "one two\nthre|e", ""},
+		{"several", "gr<Down><Enter>", "references", "[" + two + "]", "sub/deep.txt", "x\n|needle one", `"sub/deep.txt" 2 lines`},
+		{"none", "gd", "definition", "[]", "main.go", "o|ne two\nthree", "No definitions found"},
+		{"nonsense", "gd", "definition", "3", "main.go", "o|ne two\nthree", "json: cannot unmarshal number"},
+		{"not a file", "gd", "definition", `{"uri":"http://x/y"}`, "main.go", "o|ne two\nthree", "http://x/y isn't a file"},
+		{"unreadable", "gd", "definition", location("sub", 0, 0, 0), "main.go", "o|ne two\nthree", "Can't open sub: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, text, answers{"textDocument/" + tt.method: tt.answer})
+			typeSlowly(e, tt.keys)
+			if got := e.View().Path; got != tt.file {
+				t.Errorf("in %s, want %s", got, tt.file)
+			}
+			if got := marked(e); got != tt.at {
+				t.Errorf("at %q, want %q", got, tt.at)
+			}
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) || tt.message == "" && msg != "" {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			if got := s.last("textDocument/" + tt.method); !strings.Contains(got, `"position":{"line":0,"character":1}`) {
+				t.Errorf("it was asked %s", got)
+			}
+		})
+	}
+}
+
+func TestReferences(t *testing.T) {
+	all := []string{
+		location("main.go", 1, 0, 5), location("sub/deep.txt", 1, 0, 6), location("sub/deep.txt", 0, 0, 1),
+		location("sub", 0, 0, 0), `{"uri":"http://x"}`,
+	}
+	e, s := coding(t, "one\n  three\n", answers{"textDocument/references": "[" + strings.Join(all, ",") + "]"})
+	typeSlowly(e, "gr")
+	const want = "> main.go:2: three\n  sub/deep.txt:2: needle one\n  sub/deep.txt:1: x"
+	if p := e.Picker(); p == nil || p.Title != "References" || list(p) != want {
+		t.Errorf("the list is %+v", p)
+	}
+	if got := s.last("textDocument/references"); !strings.Contains(got, `"includeDeclaration":true`) {
+		t.Errorf("it was asked %s", got)
+	}
+}
+
+func TestExplain(t *testing.T) {
+	problems := diagnostic(1, 0, 0, 0, 3, "bad_name") + "," + diagnostic(2, 0, 4, 0, 5, "elsewhere")
+	tests := []struct{ name, problems, answer, want, message string }{
+		{"text", "", `{"contents":"hello"}`, "hello", ""},
+		{"after what is wrong", problems, `{"contents":"hello"}`, "bad_name||hello", ""},
+		{"only what is wrong", problems, `null`, "bad_name|", ""},
+		{"nothing", "", `null`, "", "Nothing is known about this"},
+		{"nonsense", "", `3`, "", "json: cannot unmarshal number"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "one two\n", answers{"textDocument/hover": tt.answer})
+			if tt.problems != "" {
+				publish(t, e, s, tt.problems)
+			}
+			typeSlowly(e, "K")
+			var got []string
+			for _, l := range e.Popup() {
+				got = append(got, l.Text)
+			}
+			if strings.Join(got, "|") != tt.want {
+				t.Errorf("it says %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			if typeKeys(e, "l"); e.Popup() != nil {
+				t.Error("it is still there after another key")
+			}
+		})
+	}
+	e, _ := coding(t, "one two\n", answers{"textDocument/hover": `{"contents":"hello"}`})
+	typeKeys(e, "Kl")
+	if settle(e); e.Popup() != nil {
+		t.Error("it came up after the cursor had moved on")
+	}
+}
+
+func TestNote(t *testing.T) {
+	tests := []struct {
+		markdown, want string
+		colored        string // the text of the first span
+	}{
+		{"", "", ""},
+		{"a\n\n\n\nb\n", "a||b|", ""},
+		{"\n\na", "a", ""},
+		{"```go\nfunc f()\n```\n---\ntext", "func f()||text", "func"},
+		{"```\nplain_text\\_\n```", `plain_text\_`, ""},
+		{"see [Println](https://x.y/z) \\(or not\\)", "see Println (or not)", ""},
+		{"# Title", "# Title", "# Title"},
+	}
+	for _, tt := range tests {
+		var lines []string
+		colored := ""
+		for _, l := range note(tt.markdown) {
+			lines = append(lines, l.Text)
+			if len(l.Spans) > 0 && colored == "" {
+				colored = l.Text[l.Spans[0].Start:l.Spans[0].End]
+			}
+		}
+		if got := strings.Join(lines, "|"); got != tt.want || colored != tt.colored {
+			t.Errorf("%q became %q with %q colored, want %q with %q", tt.markdown, got, colored, tt.want, tt.colored)
+		}
+	}
+}
+
+func TestSymbols(t *testing.T) {
+	const nested = `[{"name":"Editor","kind":23,"selectionRange":{"start":{"line":1,"character":0},"end":{"line":1,"character":5}},
+		"children":[{"name":"run","kind":6,"selectionRange":{"start":{"line":1,"character":2},"end":{"line":1,"character":3}}}]}]`
+	tests := []struct{ name, answer, list, at, message string }{
+		{"nested", nested, "> Editor  struct\n    run  method", "one\nth|ree", ""},
+		{"none", "null", "", "|one\nthree", ""},
+		{"nonsense", "3", "", "|one\nthree", "json: cannot unmarshal number"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "one\nthree\n", answers{"textDocument/documentSymbol": tt.answer})
+			typeSlowly(e, " s")
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			if p := e.Picker(); p != nil {
+				if got := list(p); got != tt.list {
+					t.Errorf("the list shows\n%s\nwant\n%s", got, tt.list)
+				}
+				typeKeys(e, "<Down><Enter><Esc>")
+			}
+			if got := marked(e); got != tt.at {
+				t.Errorf("went to %q, want %q", got, tt.at)
+			}
+		})
+	}
+	e, _ := coding(t, "one\nthree\n", answers{"textDocument/documentSymbol": nested})
+	typeKeys(e, " sj")
+	if settle(e); e.Picker() != nil {
+		t.Error("the list came up after the user had moved on")
+	}
+}
+
+func TestProjectSymbols(t *testing.T) {
+	deep := `[{"name":"needle","kind":12,"location":` + location("sub/deep.txt", 1, 0, 6) + `},{"name":"x","kind":13,"location":{"uri":"http://x"}}]`
+	tests := []struct{ name, answer, keys, list, at string }{
+		{"found", "null||" + deep, " Sn", "> needle  function  sub/deep.txt", "x\n|needle one"},
+		{"at once", deep, " S", "> needle  function  sub/deep.txt", "x\n|needle one"},
+		{"nothing", "[]", " Sz", "", "|one"},
+		{"refused", "!no", " Sz", "", "|one"},
+		{"nonsense", "3", " Sz", "", "|one"},
+		{"again", deep, " S<Esc> '", "> needle  function  sub/deep.txt", "x\n|needle one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "one\n", answers{"workspace/symbol": tt.answer})
+			typeSlowly(e, tt.keys)
+			if got := list(e.Picker()); got != tt.list {
+				t.Errorf("the list shows\n%s\nwant\n%s", got, tt.list)
+			}
+			typeKeys(e, "<Enter><Esc>")
+			if got := marked(e); got != tt.at {
+				t.Errorf("went to %q, want %q", got, tt.at)
+			}
+		})
+	}
+	e, _ := coding(t, "one\n", answers{"workspace/symbol": deep})
+	typeKeys(e, " Sne") // all three answers come after the last key
+	settle(e)
+	if got := list(e.Picker()); got != "> needle  function  sub/deep.txt" {
+		t.Errorf("the list shows\n%s", got)
+	}
+	e, _ = coding(t, "one\n", answers{"workspace/symbol": deep})
+	typeKeys(e, " S<Esc> '") // back before there was an answer
+	settle(e)
+	if got := list(e.Picker()); got != "> needle  function  sub/deep.txt" {
+		t.Errorf("the list shows\n%s", got)
+	}
+	e, _ = coding(t, "one\n", answers{"initialize": `{"capabilities":{}}`})
+	typeKeys(e, " S")
+	if msg, _ := e.Message(); msg != "gopls doesn't offer that" || e.Picker() != nil {
+		t.Errorf("got message %q", msg)
+	}
+}
+
+func TestRename(t *testing.T) {
+	both := `{"changes":{"$DIR/main.go":[` + textEdit(0, 0, 0, 3, "uno") + `,` + textEdit(1, 4, 1, 7, "uno") + `],` +
+		`"$DIR/sub/deep.txt":[` + textEdit(1, 7, 1, 10, "uno") + `]}}`
+	const text = "|one two\ntwo one\n"
+	tests := []struct{ name, answer, keys, want, message string }{
+		{"one file", `{"changes":{"$DIR/main.go":[` + textEdit(0, 0, 0, 3, "uno") + `]}}`, " r<C-u>uno<Enter>", "|uno two\ntwo one", "Changed 1 place"},
+		{"two files", both, " r<C-u>uno<Enter>", "|uno two\ntwo uno", "Changed 3 places in 2 files (:wa saves them)"},
+		{"undone", both, " r<C-u>uno<Enter>u", "|one two\ntwo one", ""},
+		{"nothing to do", `null`, " r<C-u>uno<Enter>", "|one two\ntwo one", "Nothing to change"},
+		{"same name", both, " r<Enter>", "|one two\ntwo one", ""},
+		{"no name", both, " r<C-u><Enter>", "|one two\ntwo one", ""},
+		{"cancelled", both, " rx<Esc>", "|one two\ntwo one", ""},
+		{"nonsense", `3`, " rx<Enter>", "|one two\ntwo one", "json: cannot unmarshal number"},
+		{"refused", `!it's taken`, " rx<Enter>", "|one two\ntwo one", "gopls: it's taken"},
+		{"wants to move files", `{"documentChanges":[{"kind":"rename"}]}`, " rx<Enter>", "|one two\ntwo one", "this would rename files, which isn't supported"},
+		{"a file that is gone", `{"changes":{"$DIR/gone":[]}}`, " rx<Enter>", "|one two\ntwo one", "stat "},
+		{"a directory", `{"changes":{"$DIR/sub":[]}}`, " rx<Enter>", "|one two\ntwo one", "sub"},
+		{"not a file", `{"changes":{"http://x":[]}}`, " rx<Enter>", "|one two\ntwo one", "http://x isn't a file"},
+		{"no word there", both, ":%d<Enter> r", "|", noWord},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, text, answers{"textDocument/rename": tt.answer})
+			typeSlowly(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) || tt.message == "" && msg != "" {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+		})
+	}
+
+	e, s := coding(t, text, answers{"textDocument/rename": both})
+	typeSlowly(e, " r<C-u>uno<Enter>")
+	if got := s.last("textDocument/rename"); !strings.Contains(got, `"newName":"uno"`) {
+		t.Errorf("it was asked %s", got)
+	}
+	if got := contents(t, "sub/deep.txt"); got != "x\nneedle one\n" {
+		t.Errorf("the other file was already saved: %q", got)
+	}
+	typeKeys(e, ":wa<Enter>")
+	if got := contents(t, "sub/deep.txt"); got != "x\nneedle uno\n" {
+		t.Errorf("the other file was saved as %q", got)
+	}
+
+	e, _ = coding(t, text, answers{"initialize": `{"capabilities":{}}`})
+	typeKeys(e, " r")
+	if msg, _ := e.Message(); msg != "gopls doesn't offer that" || e.prompt != nil {
+		t.Errorf("got message %q", msg)
+	}
+}
+
+func TestApplyEdits(t *testing.T) {
+	tests := []struct{ name, text, edits, want string }{
+		{"one", "a|bc\n", textEdit(0, 1, 0, 2, "X"), "a|Xc"},
+		{"before the cursor", "abc|d\n", textEdit(0, 0, 0, 1, "XYZ"), "XYZbc|d"},
+		{"in the order given", "|a\n", textEdit(0, 1, 0, 1, "1") + "," + textEdit(0, 1, 0, 1, "2"), "|a12"},
+		{"in any order", "|abc\n", textEdit(0, 2, 0, 3, "3") + "," + textEdit(0, 0, 0, 1, "1"), "|1b3"},
+		{"a new line above", "one\nt|wo\n", textEdit(0, 0, 0, 0, "zero\n"), "zero\none\nt|wo"},
+		{"line breaks from elsewhere", "|a\n", textEdit(0, 1, 0, 1, "\r\nb"), "|a\nb"},
+		{"everything, much the same", "one\ntwo\nth|ree\nfour\n", textEdit(0, 0, 4, 0, "one\nTWO\nthree\nfour\n"), "one\nTWO\nth|ree\nfour"},
+		{"everything, no different", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\n"), "one\nt|wo"},
+		{"shorter", "one\nt|wo\nthree\n", textEdit(0, 0, 3, 0, "one\ntwo\n"), "one\nt|wo"},
+		{"longer", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\nthree\n"), "one\nt|wo\nthree"},
+		{"added after the last line", "|one\n", textEdit(1, 0, 1, 0, "two\n"), "|one\ntwo"},
+		{"the last line removed", "|one\ntwo\n", textEdit(1, 0, 2, 0, ""), "|one"},
+		{"everything removed", "o|ne\n", textEdit(0, 0, 1, 0, ""), "|"},
+		{"nothing at all", "o|ne\n", textEdit(1, 0, 1, 0, ""), "o|ne"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, tt.text, answers{"textDocument/formatting": "[" + tt.edits + "]"})
+			typeSlowly(e, " =")
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if typeKeys(e, "u"); string(e.View().Bytes()) != strings.Replace(tt.text, "|", "", 1) {
+				t.Errorf("undo gave %q", e.View().Bytes())
+			}
+		})
+	}
+}
+
+func TestTrim(t *testing.T) {
+	tests := []struct{ text, to, want string }{
+		{"a\nb\nc", "a\nb\nc", ""},
+		{"a\nb\nc", "a\nX\nc", "1:0-1:1 X"},
+		{"a\nb\nc", "X\nb\nc", "0:0-0:1 X"},
+		{"a\nb\nc", "a\nb\nX", "2:0-2:1 X"},
+		{"a\nb\nc", "X", "0:0-2:1 X"},
+		{"a\nb\nc", "a\nb\nb\nc", "2:0-2:1 b\nc"},
+		{"a", "b", "0:0-0:1 b"},
+		{"a", "a\nb", "0:1-0:1 \nb"},
+		{"a\nb", "a", "0:1-1:1 "},
+		{"a\nb", "ab", "0:0-1:1 ab"},
+	}
+	for _, tt := range tests {
+		f := open(t, tt.text).View().File
+		from, to, s := f.trim(buffer.Pos{}, f.End(), tt.to)
+		got := fmt.Sprintf("%d:%d-%d:%d %s", from.Line, from.Col, to.Line, to.Col, s)
+		if tt.want == "" {
+			tt.want = "2:1-2:1 "
+		}
+		if got != tt.want {
+			t.Errorf("%q to %q: got %q, want %q", tt.text, tt.to, got, tt.want)
+		}
+	}
+}
+
+func TestFormat(t *testing.T) {
+	better := "[" + textEdit(0, 0, 0, 1, "A") + "]"
+	tests := []struct{ name, answer, keys, want, saved, message string }{
+		{"asked", better, " =", "|Abc", "abc\n", ""},
+		{"refused", "!syntax error", " =", "|abc", "abc\n", "gopls: syntax error"},
+		{"nonsense", "3", " =", "|abc", "abc\n", "gopls: json: cannot unmarshal number"},
+		{"not when saving", better, "x:w<Enter>", "|bc", "bc\n", `"main.go" saved, 1 line`},
+		{"when saving", better, ":set fos<Enter>:w<Enter>", "|Abc", "Abc\n", `"main.go" saved, 1 line`},
+		{"saved regardless", "!syntax error", ":set fos<Enter>$x:w<Enter>", "a|b", "ab\n", `"main.go" saved, 1 line, not formatted: syntax error`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "abc\n", answers{"textDocument/formatting": tt.answer})
+			typeSlowly(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if got := contents(t, "main.go"); got != tt.saved {
+				t.Errorf("the file holds %q, want %q", got, tt.saved)
+			}
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			if got := s.last("textDocument/formatting"); tt.name == "asked" && !strings.Contains(got, `"options":{"insertSpaces":false,"tabSize":4}`) {
+				t.Errorf("it was asked %s", got)
+			}
+		})
+	}
+	runMessages(t, "one", []messageTest{{" =", noServer, true}})
+}
+
+// Saving goes on by itself, so what comes after it must fit what the user has
+// done in the meantime.
+func TestSaveAndGo(t *testing.T) {
+	better := "[" + textEdit(0, 0, 0, 1, "A") + "]"
+	tests := []struct {
+		name, keys string
+		quit       bool
+		saved      string
+	}{
+		{"quit", ":wq<Enter>", true, "Abc\n"},
+		{"typing again", ":wq<Enter>ix", false, "xabc\n"},
+		{"in another window", ":wq<Enter><C-w>s<C-w>w", false, "Abc\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "abc\n", answers{"textDocument/formatting": better})
+			e.FormatOnSave = true
+			typeKeys(e, tt.keys)
+			settle(e)
+			if e.Quitting() != tt.quit {
+				t.Errorf("quitting is %v", e.Quitting())
+			}
+			if got := contents(t, "main.go"); got != tt.saved {
+				t.Errorf("the file holds %q, want %q", got, tt.saved)
+			}
+		})
+	}
+}
+
+func TestFix(t *testing.T) {
+	edit := `{"changes":{"$DIR/main.go":[` + textEdit(0, 0, 0, 1, "A") + `]}}`
+	tests := []struct {
+		name          string
+		a             answers
+		list          string
+		want, message string
+	}{
+		{"an edit", answers{"textDocument/codeAction": `[{"title":"Do it","edit":` + edit + `},{"title":"No","disabled":{"reason":"x"}}]`},
+			"> Do it", "|Abc", "Changed 1 place"},
+		{"a command", answers{"textDocument/codeAction": `[{"title":"Run","command":{"title":"t","command":"go","arguments":[1]}}]`},
+			"> Run", "|abc", ""},
+		{"a bare command", answers{"textDocument/codeAction": `[{"title":"Run","command":"go"}]`, "workspace/executeCommand": "!no way"},
+			"> Run", "|abc", "gopls: no way"},
+		{"the rest to be asked for", answers{"textDocument/codeAction": `[{"title":"Do it"}]`, "codeAction/resolve": `{"title":"Do it","edit":` + edit + `}`},
+			"> Do it", "|Abc", "Changed 1 place"},
+		{"no rest", answers{"textDocument/codeAction": `[{"title":"Do it"}]`, "codeAction/resolve": `{}`},
+			"> Do it", "|abc", "gopls didn't say how"},
+		{"refused later", answers{"textDocument/codeAction": `[{"title":"Do it"}]`, "codeAction/resolve": `!too late`},
+			"> Do it", "|abc", "gopls: too late"},
+		{"none", answers{"textDocument/codeAction": `[]`}, "", "|abc", "Nothing to suggest here"},
+		{"nonsense", answers{"textDocument/codeAction": `3`}, "", "|abc", "json: cannot unmarshal number"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "abc\n", tt.a)
+			publish(t, e, s, diagnostic(1, 0, 0, 0, 1, "bad"))
+			typeSlowly(e, " a")
+			if got := s.last("textDocument/codeAction"); !strings.Contains(got, `"message":"bad"`) {
+				t.Errorf("it was asked %s", got)
+			}
+			if p := e.Picker(); p != nil {
+				if got := list(p); got != tt.list {
+					t.Errorf("the list shows\n%s\nwant\n%s", got, tt.list)
+				}
+				typeSlowly(e, "<Enter>")
+			}
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) || tt.message == "" && msg != "" {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+		})
+	}
+	e, _ := coding(t, "abc\n", answers{"textDocument/codeAction": `[{"title":"Do it"}]`})
+	typeKeys(e, " al")
+	if settle(e); e.Picker() != nil {
+		t.Error("the list came up after the user had moved on")
+	}
+	runMessages(t, "one", []messageTest{{" a", noServer, true}, {" s", noServer, true}, {"gd", noServer, true}, {"K", noServer, true}})
+}
+
+// Servers may count characters in their own way.
+func TestPositions(t *testing.T) {
+	const line = "é世𝄞x"
+	tests := []struct {
+		encoding        lsp.Encoding
+		offset, counted int
+	}{
+		{lsp.UTF8, 9, 9}, {lsp.UTF16, 9, 4}, {lsp.UTF16, 2, 1}, {lsp.UTF8, 0, 0},
+	}
+	f := open(t, "a\n"+line).View().File
+	for _, tt := range tests {
+		s := &server{Server: &lsp.Server{Encoding: tt.encoding}}
+		if got := s.toServer(f, buffer.Pos{Line: 1, Col: tt.offset}); got != (lsp.Position{Line: 1, Character: tt.counted}) {
+			t.Errorf("%s: %d became %+v", tt.encoding, tt.offset, got)
+		}
+		if got := s.fromServer(f, lsp.Position{Line: 1, Character: tt.counted}); got != (buffer.Pos{Line: 1, Col: tt.offset}) {
+			t.Errorf("%s: %d came back as %+v", tt.encoding, tt.counted, got)
+		}
+	}
+	s := &server{Server: &lsp.Server{Encoding: lsp.UTF8}}
+	outside := []buffer.Pos{s.fromServer(f, lsp.Position{Line: -1}), s.fromServer(f, lsp.Position{Line: 7})}
+	if !slices.Equal(outside, []buffer.Pos{{}, f.End()}) {
+		t.Errorf("places outside the file became %v", outside)
+	}
+}

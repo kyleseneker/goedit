@@ -12,6 +12,12 @@ var menu = []struct {
 	{Hint{"b", "switch to an open file"}, (*Editor).pickOpenFile},
 	{Hint{"/", "search the project"}, func(e *Editor) { e.pickText("") }},
 	{Hint{"*", "search the project for this word"}, (*Editor).pickWord},
+	{Hint{"s", "go to a name in this file"}, (*Editor).pickSymbol},
+	{Hint{"S", "go to a name in the project"}, (*Editor).pickProjectSymbol},
+	{Hint{"d", "list problems"}, (*Editor).pickProblem},
+	{Hint{"a", "fix or improve this"}, (*Editor).fix},
+	{Hint{"r", "rename this"}, (*Editor).rename},
+	{Hint{"=", "format the file"}, (*Editor).formatFile},
 	{Hint{"'", "back to the last list"}, (*Editor).pickAgain},
 }
 

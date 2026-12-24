@@ -16,6 +16,8 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
 | Marks | Capital letters are marks in the current file like any other, and don't jump between files |
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
+| Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
+| `K` | It asks the language server instead of opening a manual page |
 | Indentation | Taken from the file when you open it, ahead of your settings |
 | Swap files | There are none. [Recovery](saving.md#after-a-crash) works another way |
 
@@ -26,5 +28,4 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Replace mode (`R`), `Ctrl-A` and `Ctrl-X` for numbers, and `=` to reindent.
 - Sentence and tag objects (`is`, `it`), and the `(` and `)` motions.
 - `:g`, `:!`, `:r`, and `:w` with a range.
-- Completion in Insert mode.
 - Undo history after you close a file.

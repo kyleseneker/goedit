@@ -23,6 +23,9 @@ type File struct {
 	language *syntax.Language // nil if it isn't known
 	colors   *syntax.Highlighter
 
+	doc      document // what the language server knows
+	problems []Problem
+
 	marks  map[string]buffer.Pos
 	parked *View // from the last window to stop showing it, to come back to
 }
@@ -41,6 +44,8 @@ func (e *Editor) newFile(b *buffer.Buffer) *File {
 func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
 	f.Buffer = b
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
+	f.doc.resend = true
+	f.problems = nil
 	f.setLanguage(f.language)
 	f.detectLanguage()
 }
@@ -53,6 +58,10 @@ func (f *File) detectLanguage() {
 }
 
 func (f *File) setLanguage(l *syntax.Language) {
+	if l != f.language {
+		f.doc.closed(f) // it may be for a different server now
+		f.problems = nil
+	}
 	f.language, f.colors = l, nil
 	if l != nil {
 		f.colors = syntax.NewHighlighter(l, f.Line)
@@ -73,6 +82,13 @@ func (e *Editor) Colors(f *File, line int) []syntax.Span {
 func (e *Editor) changed(f *File, c buffer.Change) {
 	if f.colors != nil {
 		f.colors.Edited(c.From.Line, c.To.Line, c.End.Line)
+	}
+	f.doc.edited(f, c)
+	if g := e.suggest; g != nil && g.file == f && c.To.Before(g.start) {
+		g.start = c.Adjust(g.start)
+	}
+	for i, p := range f.problems {
+		f.problems[i].From, f.problems[i].To = c.Adjust(p.From), c.Adjust(p.To)
 	}
 	for name, p := range f.marks {
 		f.marks[name] = c.Adjust(p)
@@ -249,19 +265,21 @@ func samePath(a, b string) bool {
 }
 
 // goTo opens a file at a position, which Ctrl-O comes back from.
-func (e *Editor) goTo(path string, p buffer.Pos) {
+func (e *Editor) goTo(path string, p buffer.Pos) bool {
 	e.View().addJump()
 	if err := e.Open(path); err != nil {
 		e.fail("Can't open " + path + ": " + err.Error())
-		return
+		return false
 	}
 	v := e.View()
 	v.moveTo(p)
 	v.cursorAtRow(v.height / 3)
+	return true
 }
 
 // closeFile forgets a file. Windows showing it move on to the one before.
 func (e *Editor) closeFile(f *File) {
+	f.doc.closed(f)
 	i := slices.Index(e.files, f)
 	e.files = slices.Delete(e.files, i, i+1)
 	if len(e.files) == 0 {

@@ -1,0 +1,534 @@
+package editor
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/syntax"
+)
+
+// answers are what a fake server says to each method, as JSON in which $DIR
+// stands for the address of the current directory. Several answers separated
+// by "||" are given in turn, and one that begins with "!" is an error.
+type answers map[string]string
+
+// everything is the start of a conversation with a server that can do it all.
+const everything = `{"capabilities": {
+	"positionEncoding": "utf-8", "textDocumentSync": 2, "hoverProvider": true, "definitionProvider": true,
+	"declarationProvider": {}, "typeDefinitionProvider": true, "implementationProvider": true,
+	"referencesProvider": true, "documentSymbolProvider": true, "workspaceSymbolProvider": true,
+	"renameProvider": true, "documentFormattingProvider": true,
+	"codeActionProvider": {"resolveProvider": true},
+	"completionProvider": {"triggerCharacters": ["."], "resolveProvider": true}
+}}`
+
+// fakeServer is a language server that keeps its own copy of each file, from
+// nothing but what it is told.
+type fakeServer struct {
+	*lsp.Conn
+	t       *testing.T
+	command []string
+	answers answers
+
+	mu    sync.Mutex
+	texts map[string]string // by file name
+	heard []string          // everything but the start, in order
+}
+
+func (s *fakeServer) handle(method string, params json.RawMessage) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if method != "initialize" && method != "initialized" {
+		s.heard = append(s.heard, method+" "+string(params))
+	}
+	var p struct {
+		TextDocument struct {
+			URI, Text string
+		}
+		ContentChanges []struct {
+			Range *lsp.Range
+			Text  string
+		}
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		s.t.Errorf("%s came with %s: %v", method, params, err)
+	}
+	name := p.TextDocument.URI[strings.LastIndexByte(p.TextDocument.URI, '/')+1:]
+	switch method {
+	case "textDocument/didOpen":
+		s.texts[name] = p.TextDocument.Text
+	case "textDocument/didClose":
+		delete(s.texts, name)
+	case "textDocument/didChange":
+		for _, c := range p.ContentChanges {
+			if c.Range == nil {
+				s.texts[name] = c.Text
+				continue
+			}
+			from, to := s.offset(name, c.Range.Start), s.offset(name, c.Range.End)
+			s.texts[name] = s.texts[name][:from] + c.Text + s.texts[name][to:]
+		}
+	}
+	answer, rest, more := strings.Cut(s.answers[method], "||")
+	if more {
+		s.answers[method] = rest
+	}
+	if msg, ok := strings.CutPrefix(answer, "!"); ok {
+		return &lsp.Error{Message: msg}
+	}
+	if answer == "" {
+		return nil
+	}
+	return json.RawMessage(strings.ReplaceAll(answer, "$DIR", here(s.t)))
+}
+
+// offset only deals with whole lines, which is all that the editor sends.
+func (s *fakeServer) offset(name string, p lsp.Position) int {
+	lines := strings.SplitAfter(s.texts[name], "\n")
+	if p.Character != 0 || p.Line >= len(lines) {
+		s.t.Errorf("%s has no place %+v", name, p)
+		return 0
+	}
+	return len(strings.Join(lines[:p.Line], ""))
+}
+
+// told returns the methods heard so far.
+func (s *fakeServer) told() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var all []string
+	for _, h := range s.heard {
+		method, _, _ := strings.Cut(h, " ")
+		all = append(all, strings.TrimPrefix(method, "textDocument/"))
+	}
+	return strings.Join(all, " ")
+}
+
+func (s *fakeServer) text(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.texts[name]
+}
+
+// last returns what came with the latest use of a method.
+func (s *fakeServer) last(method string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, h := range slices.Backward(s.heard) {
+		if params, ok := strings.CutPrefix(h, method+" "); ok {
+			return params
+		}
+	}
+	return ""
+}
+
+func here(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lsp.URI(dir)
+}
+
+// serve makes a fake server the only one there is, whatever the language.
+func serve(t *testing.T, e *Editor, a answers) *fakeServer {
+	t.Helper()
+	s := &fakeServer{t: t, answers: a, texts: map[string]string{}}
+	if s.answers["initialize"] == "" {
+		if s.answers == nil {
+			s.answers = answers{}
+		}
+		s.answers["initialize"] = everything
+	}
+	e.StartServer = func(command []string, dir string) (io.ReadWriteCloser, error) {
+		client, server := net.Pipe()
+		s.command = command
+		s.Conn = lsp.NewConn(server, s.handle)
+		return client, nil
+	}
+	t.Cleanup(e.Close)
+	return s
+}
+
+// coding returns an editor showing main.go with a server that is ready.
+func coding(t *testing.T, marked string, a answers) (*Editor, *fakeServer) {
+	t.Helper()
+	e := library(t)
+	before, after, ok := strings.Cut(marked, "|")
+	if !ok {
+		before, after = "", marked
+	}
+	write(t, "main.go", before+after)
+	s := serve(t, e, a)
+	if err := e.Open("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(before, "\n")
+	e.View().moveTo(buffer.Pos{Line: len(lines) - 1, Col: len(lines[len(lines)-1])})
+	e.Do(func() {})
+	settle(e)
+	return e, s
+}
+
+// until carries out tasks until something is so.
+func until(t *testing.T, e *Editor, what string, ok func() bool) {
+	t.Helper()
+	deadline, tick := time.After(5*time.Second), time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for !ok() {
+		select {
+		case task := <-e.Tasks():
+			e.Do(task)
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("waited in vain for %s", what)
+		}
+	}
+}
+
+// Whatever is typed, the server's copy of the text has to stay the same as
+// the one on screen.
+func TestServerText(t *testing.T) {
+	const byLines, whole = `{"capabilities":{"textDocumentSync":{"change":2}}}`, `{"capabilities":{"textDocumentSync":1}}`
+	const text = "one (two) é\n\n\tthree \"four\"\n  five 世界\n\nlast"
+	tests := []struct{ name, hello, keys string }{
+		{"typing", byLines, "ihello<Enter>there<Esc>"},
+		{"deleting lines", byLines, "ddGddggdG"},
+		{"joining", byLines, "JJJ"},
+		{"the end", byLines, "Goafter<Esc>kdduu"},
+		{"undo and redo", byLines, "dwjddpuuu<C-r><C-r>"},
+		{"everywhere", byLines, ":%s/e/E<BS>EE/g<Enter>u"},
+		{"a macro", byLines, "qaA!<Esc>jq3@a"},
+		{"a block", byLines, "<C-v>jjIx<Esc>"},
+		{"wide characters", byLines, "3jxxxxP"},
+		{"all at once", whole, "ihello<Enter><Esc>ddu"},
+		{"reading it again", byLines, "x:e!<Enter>x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, text, answers{"initialize": tt.hello})
+			for i, k := range ParseKeys(tt.keys) {
+				e.HandleKey(k)
+				want := e.View().text(0, e.View().Len()-1)
+				until(t, e, fmt.Sprintf("the text after key %d, %v:\n%q\nThe server has\n%q", i+1, k, want, s.text("main.go")),
+					func() bool { return s.text("main.go") == want })
+			}
+		})
+	}
+}
+
+// More changes at once than it is worth listing go as the whole text.
+func TestManyChanges(t *testing.T) {
+	e, s := coding(t, strings.Repeat("a\n", maxEdits+1), nil)
+	typeKeys(e, ":%s/a/b<Enter>")
+	until(t, e, "the changes", func() bool { return s.text("main.go") == strings.Repeat("b\n", maxEdits+1) })
+	if got := s.last("textDocument/didChange"); strings.Contains(got, "range") {
+		t.Errorf("it was sent %.200s", got)
+	}
+}
+
+// What a server is told about files, in order.
+func TestServerFiles(t *testing.T) {
+	tests := []struct{ name, keys, want string }{
+		{"opened", "", "didOpen"},
+		{"moving changes nothing", "llhh", "didOpen"},
+		{"changed", "x", "didOpen didChange"},
+		{"saved", "x:w<Enter>", "didOpen didChange didSave"},
+		{"all saved", "x:wa<Enter>", "didOpen didChange didSave"},
+		{"another", ":e other.go<Enter>", "didOpen didOpen"},
+		{"not its language", ":e a<Enter>", "didOpen"},
+		{"closed", ":bd<Enter>", "didOpen didClose"},
+		{"in another language", ":set ft=rust<Enter>", "didOpen didClose didOpen"},
+		{"in the same language", ":set ft=go<Enter>", "didOpen"},
+		{"without colors", ":set ft=text<Enter>", "didOpen didClose"},
+		{"given a name", ":enew<Enter>ipackage x<Esc>:w new.go<Enter>", "didOpen didOpen"},
+		{"in two windows", "<C-w>sx", "didOpen didChange"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "package main\n", nil)
+			typeSlowly(e, tt.keys)
+			// Something that is certain to come after the rest.
+			f := e.files[0]
+			for _, other := range e.files {
+				if other.doc.server.ready() {
+					f = other
+				}
+			}
+			if !f.doc.server.ready() {
+				until(t, e, tt.want, func() bool { return s.told() == tt.want })
+				return
+			}
+			e.call(f.doc.server, patience, "last", map[string]any{}, func(json.RawMessage, error) {})
+			settle(e)
+			if got := strings.TrimSuffix(s.told(), " last"); got != tt.want {
+				t.Errorf("it was told %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLaunch(t *testing.T) {
+	missing := &exec.Error{Name: "x", Err: exec.ErrNotFound}
+	tests := []struct {
+		name, file string
+		installed  string // the only program there is
+		fails      error  // what starting that does
+		hello      string
+		want       string // what ":lsp" says, or the message if that isn't empty
+	}{
+		{"go", "x.go", "gopls", nil, "", "gopls is running in "},
+		{"second choice", "x.py", "pylsp", nil, "", "pylsp is running in "},
+		{"none installed", "x.py", "gopls", nil, "", noServer},
+		{"none known", "x.sql", "gopls", nil, "", noServer},
+		{"no language", "x", "gopls", nil, "", noServer},
+		{"can't run", "x.rs", "rust-analyzer", errors.New("permission denied"), "", "rust-analyzer didn't start: permission denied"},
+		{"refuses", "x.rs", "rust-analyzer", nil, "!wrong version", "rust-analyzer didn't start: wrong version"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			serve(t, e, answers{"initialize": tt.hello})
+			start := e.StartServer
+			e.StartServer = func(command []string, dir string) (io.ReadWriteCloser, error) {
+				switch {
+				case command[0] != tt.installed:
+					return nil, missing
+				case tt.fails != nil:
+					return nil, tt.fails
+				}
+				return start(command, dir)
+			}
+			if err := e.Open(tt.file); err != nil {
+				t.Fatal(err)
+			}
+			e.Do(func() {})
+			settle(e)
+			msg, isError := e.Message()
+			if !isError {
+				typeKeys(e, ":lsp<Enter>")
+				msg, _ = e.Message()
+			}
+			if !strings.HasPrefix(msg, tt.want) {
+				t.Errorf("got %q, want %q", msg, tt.want)
+			}
+		})
+	}
+}
+
+// Files in one project share a server. Those outside any project, such as a
+// library's, go to one that is there already.
+func TestSharedServers(t *testing.T) {
+	e := workspace(t)
+	for _, name := range []string{"one/.git", "two/.git", "loose/x"} {
+		write(t, name, "")
+	}
+	serve(t, e, nil)
+	tests := []struct {
+		path  string
+		total int
+	}{
+		{"one/a.go", 1}, {"one/b.go", 1}, {"two/a.go", 2}, {"loose/a.go", 2}, {"loose/a.py", 3},
+	}
+	for _, tt := range tests {
+		typeSlowly(e, ":e "+tt.path+"<Enter>")
+		if got := len(e.servers); got != tt.total || !e.View().doc.server.ready() {
+			t.Errorf("%s: %d servers, want %d", tt.path, got, tt.total)
+		}
+	}
+}
+
+func TestServerCommand(t *testing.T) {
+	e := library(t)
+	write(t, "main.go", "package main\n")
+	s := serve(t, e, nil)
+	if err := e.Open("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	e.Do(func() {})
+	says := func(want string) {
+		t.Helper()
+		if msg, _ := e.Message(); !strings.HasPrefix(msg, want) {
+			t.Errorf("got %q, want %q", msg, want)
+		}
+	}
+	typeKeys(e, ":lsp<Enter>")
+	says("gopls is starting in ")
+	if got := e.Busy(open(t, "").View().File); got != "" {
+		t.Errorf("without a server, busy with %q", got)
+	}
+	if got := e.Busy(e.View().File); got != "gopls starting" {
+		t.Errorf("busy with %q", got)
+	}
+	typeKeys(e, "gd")
+	says("gopls is still starting")
+	settle(e)
+	typeKeys(e, ":lsp zap<Enter>")
+	says("Usage: ")
+	typeKeys(e, ":lsp restart<Enter>")
+	says("Restarting")
+	settle(e)
+	until(t, e, "the new one", func() bool { return strings.HasSuffix(s.told(), "didOpen") && strings.Contains(s.told(), "exit") })
+	typeKeys(e, ":lsp<Enter>")
+	says("gopls is running in ")
+	typeKeys(e, ":set nolsp<Enter>:lsp<Enter>")
+	says(noServer)
+	typeKeys(e, ":set lsp<Enter>")
+	settle(e)
+	typeKeys(e, ":lsp<Enter>")
+	says("gopls is running in ")
+}
+
+// One that is stopped before it was ready has to go all the same.
+func TestStoppedWhileStarting(t *testing.T) {
+	e := library(t)
+	write(t, "main.go", "package main\n")
+	s := serve(t, e, nil)
+	if err := e.Open("main.go"); err != nil {
+		t.Fatal(err)
+	}
+	e.Do(func() {})
+	typeKeys(e, ":set nolsp<Enter>")
+	settle(e)
+	until(t, e, "the end", func() bool { return s.told() == "shutdown $/cancelRequest exit" })
+}
+
+func TestServerCrash(t *testing.T) {
+	e, s := coding(t, "package main\n", nil)
+	s.Notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"`+here(t)+`/main.go","diagnostics":[{"message":"bad"}]}`))
+	until(t, e, "a problem", func() bool { return len(e.View().problems) == 1 })
+	s.Close()
+	until(t, e, "the end", func() bool { return !e.View().doc.server.ready() })
+	const want = "gopls stopped: the language server has stopped (:lsp restart)"
+	if msg, _ := e.Message(); msg != want {
+		t.Errorf("got message %q, want %q", msg, want)
+	}
+	if len(e.View().problems) > 0 {
+		t.Error("its problems are still there")
+	}
+	typeKeys(e, "x")
+	if e.jobs > 0 {
+		t.Error("it was started again unasked")
+	}
+}
+
+// What a server says or asks of its own accord.
+func TestHear(t *testing.T) {
+	e, s := coding(t, "package main\n", nil)
+	busy := func(want string) func() bool { return func() bool { return e.Busy(e.View().File) == want } }
+	says := func(want string) func() bool { return func() bool { msg, _ := e.Message(); return msg == want } }
+	notes := []struct {
+		method, params string
+		then           func() bool
+	}{
+		{"$/progress", `{"token":1,"value":{"kind":"begin","title":"Loading"}}`, busy("Loading")},
+		{"$/progress", `{"token":"b","value":{"kind":"begin","title":"Checking"}}`, busy("Checking")},
+		{"$/progress", `{"token":"b","value":{"kind":"report","message":"1/2"}}`, busy("Checking")},
+		{"$/progress", `{"token":"b","value":{"kind":"end"}}`, busy("Loading")},
+		{"$/progress", `{"token":1,"value":{"kind":"end"}}`, busy("")},
+		{"window/showMessage", `{"type":3,"message":"hello"}`, busy("")},
+		{"window/showMessage", `{"type":1,"message":"no\nmodule"}`, says("gopls: no module")},
+		{"window/logMessage", `{"type":1,"message":"psst"}`, says("gopls: no module")},
+	}
+	for _, tt := range notes {
+		s.Notify(tt.method, json.RawMessage(tt.params))
+		until(t, e, tt.params, tt.then)
+	}
+
+	questions := []struct{ method, params, answer, err string }{
+		{"workspace/configuration", `{"items":[{},{}]}`, "[null,null]", ""},
+		{"window/workDoneProgress/create", `{"token":1}`, "null", ""},
+		{"window/showDocument", `{}`, "", "goedit doesn't support window/showDocument"},
+		{"workspace/applyEdit", `{"edit":{"changes":{"$DIR/main.go":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":7}},"newText":"PACKAGE"}]}}}`, `{"applied":true}`, ""},
+	}
+	for _, tt := range questions {
+		done := make(chan string)
+		go func() {
+			var answer json.RawMessage
+			err := s.Call(t.Context(), tt.method, json.RawMessage(strings.ReplaceAll(tt.params, "$DIR", here(t))), &answer)
+			if err != nil {
+				answer = json.RawMessage(err.Error())
+			}
+			done <- string(answer)
+		}()
+		var got string
+		until(t, e, tt.method, func() bool {
+			select {
+			case got = <-done:
+				return true
+			default:
+				return false
+			}
+		})
+		if got != tt.answer+tt.err {
+			t.Errorf("%s: answered %s, want %s", tt.method, got, tt.answer+tt.err)
+		}
+	}
+	if got := e.View().Line(0); got != "PACKAGE main" {
+		t.Errorf("the line became %q", got)
+	}
+}
+
+// An answer that comes too late, or not at all, must do no harm.
+func TestAsk(t *testing.T) {
+	const there = `{"uri":"$DIR/main.go","range":{"start":{"line":1,"character":0},"end":{"line":1,"character":1}}}`
+	tests := []struct {
+		name string
+		a    answers
+		keys string // typed before the answer comes
+		want string
+		text string
+	}{
+		{"found", answers{"textDocument/definition": there}, "gd", "", "one\n|two\n"},
+		{"refused", answers{"textDocument/definition": "!no such\nthing"}, "gd", "gopls: no such thing", "|one\ntwo\n"},
+		{"not offered", answers{"initialize": `{"capabilities":{}}`}, "gd", "gopls doesn't offer that", "|one\ntwo\n"},
+		{"changed", answers{"textDocument/definition": there}, "gdx", "The text changed before gopls answered", "|ne\ntwo\n"},
+		{"moved", answers{"textDocument/definition": there}, "gdl", "", "o|ne\ntwo\n"},
+		{"typing", answers{"textDocument/definition": there}, "gdi", "", "|one\ntwo\n"},
+		{"in the middle of a command", answers{"textDocument/definition": there}, "gd2", "", "|one\ntwo\n"},
+		{"in a prompt", answers{"textDocument/definition": there}, "gd:", "", "|one\ntwo\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "one\ntwo\n", tt.a)
+			typeKeys(e, tt.keys)
+			settle(e)
+			if msg, _ := e.Message(); msg != tt.want {
+				t.Errorf("got message %q, want %q", msg, tt.want)
+			}
+			if got := marked(e); got+"\n" != tt.text {
+				t.Errorf("got %q, want %q", got, tt.text)
+			}
+		})
+	}
+}
+
+func TestLanguageID(t *testing.T) {
+	tests := []struct{ path, language, want string }{
+		{"a.go", "go", "go"}, {"go.mod", "go", "go.mod"}, {"x/go.work", "go", "go.work"},
+		{"a.sh", "shell", "shellscript"}, {"Makefile", "make", "makefile"},
+		{"a.c", "c", "c"}, {"a.h", "c", "c"}, {"a.CC", "c", "cpp"}, {"a.m", "c", "objective-c"},
+		{"a.js", "javascript", "javascript"}, {"a.ts", "javascript", "typescript"},
+		{"a.tsx", "javascript", "typescriptreact"}, {"a.jsx", "javascript", "javascriptreact"},
+	}
+	for _, tt := range tests {
+		f := open(t, "").View().File
+		f.Path, f.language = tt.path, syntax.Named(tt.language)
+		if got := f.languageID(); got != tt.want {
+			t.Errorf("%s: got %s, want %s", tt.path, got, tt.want)
+		}
+	}
+}

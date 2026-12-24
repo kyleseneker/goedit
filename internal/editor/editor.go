@@ -4,6 +4,7 @@
 package editor
 
 import (
+	"io"
 	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -34,12 +35,15 @@ type Settings struct {
 	HighlightFound bool
 	Syntax         bool // color text according to its language
 	Wrap           bool // continue long lines on the next row
+	Servers        bool // use language servers
+	Suggest        bool // suggest words while typing
+	FormatOnSave   bool
 	Clipboard      bool // yank to and put from the system clipboard by default
 }
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true}
 }
 
 // Clipboard gives access to the system clipboard.
@@ -90,6 +94,14 @@ type Editor struct {
 	lastMacro  string
 	macroDepth int
 	failed     bool // a command failed, which stops a running macro
+
+	popup   []PopupLine
+	suggest *suggestions
+
+	// StartServer runs a language server in a directory and returns its input
+	// and output. If it is nil, there are no language servers.
+	StartServer func(command []string, dir string) (io.ReadWriteCloser, error)
+	servers     []*server
 
 	tasks chan func() // see background
 	jobs  int         // how many are still to come
@@ -152,6 +164,7 @@ func (e *Editor) Resize(width, height int) {
 // HandleKey processes one key press or paste.
 func (e *Editor) HandleKey(k Key) {
 	e.message, e.isError, e.failed = "", false, false
+	e.popup = nil
 	if k.Ctrl && k.Text == "c" {
 		if e.idle() {
 			e.info("Type :q and press Enter to quit, or :q! to discard changes")
@@ -163,6 +176,7 @@ func (e *Editor) HandleKey(k Key) {
 	}
 	e.press(k)
 	e.arrange()
+	e.syncServers()
 }
 
 // idle reports whether the next key starts a new command.

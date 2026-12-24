@@ -1,0 +1,162 @@
+package lsp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// When started by the tests below, this program is a language server.
+func TestMain(m *testing.M) {
+	switch os.Getenv("GOEDIT_TEST_SERVER") {
+	case "":
+		os.Exit(m.Run())
+	case "good":
+		r := bufio.NewReader(os.Stdin)
+		for {
+			data, err := readFrame(r)
+			if err != nil {
+				os.Exit(0)
+			}
+			var got message
+			if json.Unmarshal(data, &got) == nil && len(got.ID) > 0 {
+				dir, _ := os.Getwd()
+				s := fmt.Sprintf(`{"id":%s,"result":{"capabilities":{"dir":%q}}}`, got.ID, dir)
+				fmt.Printf("Content-Length: %d\r\n\r\n%s", len(s), s)
+			}
+		}
+	case "broken":
+		fmt.Fprint(os.Stderr, strings.Repeat("noise ", 1000), "\nno such toolchain\n\n")
+		os.Exit(1)
+	case "deaf":
+		time.Sleep(time.Minute)
+	}
+}
+
+func TestStream(t *testing.T) {
+	tests := []struct{ kind, err string }{
+		{"good", ""}, {"broken", "no such toolchain"}, {"deaf", "context deadline exceeded"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind, func(t *testing.T) {
+			t.Setenv("GOEDIT_TEST_SERVER", tt.kind)
+			dir := t.TempDir()
+			stream, err := Stream([]string{os.Args[0]}, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wait := 10 * time.Second
+			if tt.kind == "deaf" {
+				wait = 50 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), wait)
+			defer cancel()
+			s, err := Connect(ctx, stream, dir, nil)
+			if tt.err != "" {
+				if err == nil || err.Error() != tt.err {
+					t.Errorf("got error %v, want %s", err, tt.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if where := string(s.can["dir"]); !strings.Contains(where, filepath.Base(dir)) {
+				t.Errorf("it runs in %s, want %s", where, dir)
+			}
+			s.Stop()
+			<-s.Done()
+		})
+	}
+	if _, err := Stream([]string{"no-such-program"}, "."); err == nil {
+		t.Error("a program that doesn't exist was started")
+	}
+}
+
+func TestProcessThatWontStop(t *testing.T) {
+	t.Setenv("GOEDIT_TEST_SERVER", "deaf")
+	stream, err := Stream([]string{os.Args[0]}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(stream); err != nil { // ends when the program does
+		t.Error(err)
+	}
+}
+
+func TestCapabilities(t *testing.T) {
+	tests := []struct {
+		name, capabilities string
+		want               string
+	}{
+		{"none", `{}`, "utf-16 false [] hover false resolve false"},
+		{"short forms", `{"textDocumentSync":2,"hoverProvider":true}`, "utf-16 true [] hover true resolve false"},
+		{"long forms", `{"positionEncoding":"utf-8","textDocumentSync":{"change":2},"hoverProvider":{},"completionProvider":{"triggerCharacters":["."],"resolveProvider":true}}`,
+			"utf-8 true [.] hover true resolve true"},
+		{"refusals", `{"textDocumentSync":1,"hoverProvider":false,"completionProvider":null}`, "utf-16 false [] hover false resolve false"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			here, there := net.Pipe()
+			go func() {
+				p := &peer{t, there, bufio.NewReader(there)}
+				p.read()
+				p.write(`{"id":1,"result":{"capabilities":` + tt.capabilities + `}}`)
+				_, _ = io.Copy(io.Discard, there)
+			}()
+			s, err := Connect(t.Context(), here, "/x", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Stop()
+			got := fmt.Sprintf("%s %v %v hover %v resolve %v", s.Encoding, s.Incremental, s.Triggers, s.Can("hoverProvider"), s.CanResolve("completionProvider"))
+			if got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestErr(t *testing.T) {
+	here, there := net.Pipe()
+	go func() {
+		p := &peer{t, there, bufio.NewReader(there)}
+		p.read()
+		_ = there.Close()
+	}()
+	if _, err := Connect(t.Context(), here, "/x", nil); err != ErrClosed {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestURI(t *testing.T) {
+	tests := []struct{ path, uri string }{
+		{"/a/b.go", "file:///a/b.go"},
+		{"/a b/é#?.go", "file:///a%20b/%C3%A9%23%3F.go"},
+		{"C:/a", "file:///C:/a"},
+	}
+	for _, tt := range tests {
+		if got := URI(tt.path); got != tt.uri {
+			t.Errorf("URI(%q) = %s, want %s", tt.path, got, tt.uri)
+		}
+		if got, err := Path(tt.uri); got != tt.path || err != nil {
+			t.Errorf("Path(%s) = %q, %v; want %q", tt.uri, got, err, tt.path)
+		}
+	}
+	for _, uri := range []string{"untitled:x", "file://%zz", ":"} {
+		if got, err := Path(uri); err == nil {
+			t.Errorf("Path(%s) = %q", uri, got)
+		}
+	}
+}

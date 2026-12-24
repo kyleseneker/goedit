@@ -20,13 +20,19 @@ import (
 // a Git repository, or else dir itself.
 func Root(dir string) string {
 	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+		if IsRoot(d) {
 			return d
 		}
 		if d == filepath.Dir(d) {
 			return dir
 		}
 	}
+}
+
+// IsRoot reports whether a directory holds a Git repository.
+func IsRoot(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
 }
 
 // maxFiles keeps a stray start in "/" from going on forever.
