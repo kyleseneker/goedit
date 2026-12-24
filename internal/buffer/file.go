@@ -3,7 +3,6 @@ package buffer
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,29 +34,24 @@ func stampOf(fi fs.FileInfo) stamp { return stamp{true, fi.Size(), fi.ModTime().
 func Load(path string) (*Buffer, error) {
 	b := New(path)
 	// Check before opening, because opening a pipe can block forever.
-	if fi, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+	fi, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return b, nil
-	} else if err != nil {
+	case err != nil:
 		return nil, err
-	} else if fi.IsDir() {
+	case fi.IsDir():
 		return nil, fmt.Errorf("%s is a directory", path)
-	} else if !fi.Mode().IsRegular() {
+	case !fi.Mode().IsRegular():
 		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	data, err := io.ReadAll(f)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	b.decode(data)
+	// The stamp is from before the read, so a change made in between is noticed
+	// when saving rather than overwritten.
 	b.disk = stampOf(fi)
 	return b, nil
 }
@@ -85,11 +79,9 @@ func (b *Buffer) Save(force bool) error {
 	if err := writeFile(b.Path, b.Bytes(), force); err != nil {
 		return err
 	}
-	fi, err := os.Stat(b.Path)
-	if err != nil {
-		return err
+	if fi, err := os.Stat(b.Path); err == nil {
+		b.disk = stampOf(fi)
 	}
-	b.disk = stampOf(fi)
 	b.savedAt = len(b.undo)
 	return nil
 }
@@ -131,13 +123,12 @@ func (b *Buffer) WriteRecovery() (string, error) {
 			if errors.Is(err, fs.ErrExist) {
 				continue
 			}
-			if err != nil {
-				break
+			if err == nil {
+				if err = writeAndClose(f, b.Bytes()); err == nil {
+					return name, nil
+				}
 			}
-			if err = writeAndClose(f, b.Bytes()); err == nil {
-				return name, nil
-			}
-			break
+			break // this directory is no good
 		}
 	}
 	return "", err

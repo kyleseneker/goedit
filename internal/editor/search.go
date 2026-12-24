@@ -1,0 +1,176 @@
+package editor
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/text"
+)
+
+type search struct {
+	re       *regexp.Regexp // nil until something has been searched for
+	backward bool
+	hidden   bool // ":noh" was used since the last search
+}
+
+// compile builds a pattern. It ignores case unless the pattern has a capital
+// letter in it, not counting escapes such as \S.
+func compile(pattern string) (*regexp.Regexp, error) {
+	escaped, capital := false, false
+	for _, r := range pattern {
+		if !escaped && unicode.IsUpper(r) {
+			capital = true
+		}
+		escaped = !escaped && r == '\\'
+	}
+	if !capital {
+		pattern = "(?i)" + pattern
+	}
+	return regexp.Compile(pattern)
+}
+
+// matches returns the byte ranges of a pattern's matches in a line, starting
+// on character boundaries.
+func matches(re *regexp.Regexp, line string) [][]int {
+	found := re.FindAllStringIndex(line, -1)
+	for _, m := range found {
+		m[0] = text.Snap(line, m[0])
+	}
+	return found
+}
+
+// MatchesIn returns the byte ranges in a line to highlight as found text.
+func (e *Editor) MatchesIn(line string) [][]int {
+	re := e.search.re
+	if e.prompt != nil && e.prompt.preview != nil {
+		re = e.prompt.preview
+	} else if e.search.hidden || !e.HighlightFound {
+		return nil
+	}
+	if re == nil {
+		return nil
+	}
+	return matches(re, line)
+}
+
+// findFrom returns the nearest match after p, or before it if backward is
+// set, going round the end of the file if need be.
+func (v *View) findFrom(p buffer.Pos, re *regexp.Regexp, backward bool) (hit buffer.Pos, wrapped, ok bool) {
+	n := v.Len()
+	for i := range n + 1 { // the first line is looked at twice: each side of p
+		if !backward {
+			at := (p.Line + i) % n
+			for _, m := range matches(re, v.Line(at)) {
+				if i > 0 || m[0] > p.Col {
+					return buffer.Pos{Line: at, Col: m[0]}, p.Line+i >= n, true
+				}
+			}
+			continue
+		}
+		at := (p.Line - i + n) % n
+		found := matches(re, v.Line(at))
+		for j := len(found) - 1; j >= 0; j-- {
+			if i > 0 || found[j][0] < p.Col {
+				return buffer.Pos{Line: at, Col: found[j][0]}, p.Line-i < 0, true
+			}
+		}
+	}
+	return p, false, false
+}
+
+// searchAgain moves to the count-th match of the current pattern.
+func (e *Editor) searchAgain(v *View, count int, backward bool) (buffer.Pos, bool) {
+	if e.search.re == nil {
+		e.fail("Nothing to search for yet")
+		return v.Cursor, false
+	}
+	e.search.hidden = false
+	p := v.Cursor
+	var first buffer.Pos
+	for i := 0; i < count; i++ {
+		hit, wrapped, ok := v.findFrom(p, e.search.re, backward)
+		if !ok {
+			e.fail("Not found: " + strings.TrimPrefix(e.search.re.String(), "(?i)"))
+			return v.Cursor, false
+		}
+		if wrapped {
+			e.info("Search continued from the other end of the file")
+		}
+		p = hit
+		if i == 0 {
+			first = hit
+		} else if p == first {
+			// Been through every match, so skip the remaining full rounds.
+			count = i + 1 + (count-i-1)%i
+		}
+	}
+	return p, true
+}
+
+// searchWord looks for the word under the cursor, or the next one along.
+func (e *Editor) searchWord(v *View, count int, backward bool) (buffer.Pos, bool) {
+	line, p := v.line(), v.Cursor
+	for p.Col < len(line) && v.classAt(p, false) != text.Word {
+		p.Col = text.Next(line, p.Col)
+	}
+	if p.Col == len(line) {
+		e.fail("No word under the cursor")
+		return v.Cursor, false
+	}
+	from, to := v.runStart(p, false), v.runEnd(p, false)
+	word := line[from.Col:to.Col]
+	pattern := regexp.QuoteMeta(word)
+	// \b only knows ASCII letters, so leave it off next to any others.
+	if isASCIIWord(word[0]) {
+		pattern = `\b` + pattern
+	}
+	if isASCIIWord(word[len(word)-1]) {
+		pattern += `\b`
+	}
+	e.search = search{re: regexp.MustCompile(pattern), backward: backward}
+	v.Cursor = from // so that searching backward skips this occurrence
+	return e.searchAgain(v, count, backward)
+}
+
+func isASCIIWord(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
+}
+
+// askSearch opens the "/" or "?" prompt. The view follows along as the pattern
+// is typed. If c has an operator, it applies up to the match.
+func (e *Editor) askSearch(c command) {
+	v := e.View()
+	backward := c.name == "?"
+	origin, top, left := v.Cursor, v.Top, v.Left
+	restore := func() {
+		v.Cursor, v.Top, v.Left = origin, top, left
+	}
+	p := &prompt{label: c.name, cancel: restore}
+	p.change = func(s string) {
+		restore()
+		p.preview = nil
+		if re, err := compile(s); err == nil && s != "" {
+			p.preview = re
+			if hit, _, ok := v.findFrom(origin, re, backward); ok {
+				v.Cursor = hit
+			}
+		}
+	}
+	p.submit = func(s string) {
+		restore()
+		if s != "" {
+			re, err := compile(s)
+			if err != nil {
+				e.fail("Invalid pattern: " + s)
+				return
+			}
+			e.search.re = re
+		}
+		e.search.backward = backward
+		c.name = "n" // same direction as the search just made
+		e.run(c)
+	}
+	e.prompt = p
+}

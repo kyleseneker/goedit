@@ -159,6 +159,56 @@ func FuzzRoundTrip(f *testing.F) {
 	})
 }
 
+func TestFormat(t *testing.T) {
+	tests := []struct{ text, want string }{
+		{"a\n", ""},
+		{"a", "noeol"},
+		{"a\r\n", "crlf"},
+		{"\ufeffa\r\nb", "crlf bom noeol"},
+		{"a\r\nb\n", ""}, // mixed, so the "\r" stays in the text
+	}
+	for _, tt := range tests {
+		if got := FromString(tt.text).Format(); got != tt.want {
+			t.Errorf("Format of %q = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}
+
+func TestClamp(t *testing.T) {
+	b := FromString("aé\nb")
+	tests := []struct{ in, want Pos }{
+		{Pos{-1, 5}, Pos{0, 0}},
+		{Pos{0, -1}, Pos{0, 0}},
+		{Pos{0, 2}, Pos{0, 1}}, // inside the é
+		{Pos{0, 9}, Pos{0, 3}},
+		{Pos{9, 0}, Pos{1, 1}},
+	}
+	for _, tt := range tests {
+		if got := b.Clamp(tt.in); got != tt.want {
+			t.Errorf("Clamp(%v) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestVersionChangesWithText(t *testing.T) {
+	b := FromString("a")
+	seen := map[int]bool{b.Version(): true}
+	for _, step := range []func(){
+		func() { b.Insert(Pos{}, "x") },
+		func() { b.Undo() },
+		func() { b.Redo() },
+	} {
+		step()
+		if seen[b.Version()] {
+			t.Errorf("version %d was used before", b.Version())
+		}
+		seen[b.Version()] = true
+	}
+	if _, ok := b.Redo(); ok {
+		t.Error("there was nothing left to redo")
+	}
+}
+
 func TestTypingIntoEmptyFileEndsWithNewline(t *testing.T) {
 	b := New("")
 	b.Insert(Pos{}, "hi")

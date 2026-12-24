@@ -20,13 +20,10 @@ func copyAttrs(from, to string) {
 		if name == "" {
 			continue
 		}
-		size, err := unix.Getxattr(from, name, nil)
-		if err != nil {
-			continue
-		}
-		val := make([]byte, size)
-		if size, err = unix.Getxattr(from, name, val); err == nil {
-			_ = unix.Setxattr(to, name, val[:size], 0)
+		size, _ := unix.Getxattr(from, name, nil)
+		val := make([]byte, max(0, size))
+		if n, err := unix.Getxattr(from, name, val); err == nil {
+			_ = unix.Setxattr(to, name, val[:min(n, len(val))], 0)
 		}
 	}
 }

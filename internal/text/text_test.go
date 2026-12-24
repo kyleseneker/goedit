@@ -69,6 +69,70 @@ func TestColumns(t *testing.T) {
 	}
 }
 
+func TestEdges(t *testing.T) {
+	tests := []struct {
+		name      string
+		got, want int
+	}{
+		{"Next past the end", Next("ab", 5), 2},
+		{"Prev at the start", Prev("ab", 0), 0},
+		{"Prev past the end", Prev("ab", 9), 1},
+		{"Snap before the start", Snap("ab", -1), 0},
+		{"Snap past the end", Snap("ab", 9), 2},
+		{"Last", Last("aé"), 1},
+		{"Last of nothing", Last(""), 0},
+	}
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s = %d, want %d", tt.name, tt.got, tt.want)
+		}
+	}
+}
+
+func TestWhitespace(t *testing.T) {
+	tests := []struct {
+		s, indent string
+		blank     bool
+	}{
+		{"", "", true},
+		{"a b", "", false},
+		{"\t  a ", "\t  ", false},
+		{" \t", " \t", true},
+	}
+	for _, tt := range tests {
+		if got := Indent(tt.s); got != tt.indent {
+			t.Errorf("Indent(%q) = %q, want %q", tt.s, got, tt.indent)
+		}
+		if got := Blank(tt.s); got != tt.blank {
+			t.Errorf("Blank(%q) = %v", tt.s, got)
+		}
+	}
+}
+
+func TestClassOf(t *testing.T) {
+	tests := []struct {
+		s    string
+		i    int
+		big  bool
+		want Class
+	}{
+		{"a", 0, false, Word},
+		{"_", 0, false, Word},
+		{"7", 0, false, Word},
+		{"é", 0, false, Word},
+		{".", 0, false, Punct},
+		{".", 0, true, Word},
+		{" ", 0, false, Space},
+		{"\t", 0, true, Space},
+		{"a", 1, false, Space},
+	}
+	for _, tt := range tests {
+		if got := ClassOf(tt.s, tt.i, tt.big); got != tt.want {
+			t.Errorf("ClassOf(%q, %d, %v) = %v, want %v", tt.s, tt.i, tt.big, got, tt.want)
+		}
+	}
+}
+
 // Whatever a file contains, what reaches the terminal must be inert.
 func FuzzCells(f *testing.F) {
 	for _, s := range []string{"a\tb", "\x1b[31m", "\u202eevil", "\u009b31m", "\xff\xfe", "👩‍🚀é", "\u0600\u0601"} {

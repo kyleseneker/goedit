@@ -1,0 +1,313 @@
+package editor
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestActions(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "a|b", "ax<Esc>", "ab|x"},
+		{"", "a|bc", "Ax<Esc>", "abc|x"},
+		{"", "\ta|b", "Ix<Esc>", "\t|xab"},
+		{"", "a|\nb", "ox<Esc>", "a\n|x\nb"},
+		{"", "a\n|b", "ox<Esc>", "a\nb\n|x"},
+		{"", "a\n\t|b", "Ox<Esc>", "a\n\t|x\n\tb"},
+		{"", "|a", "Ox<Esc>", "|x\na"},
+
+		{"", "a|bcd", "2x", "a|d"},
+		{"", "a|b", "9x", "|a"},
+		{"", "a|b", "<Del>", "|a"},
+		{"", "a|b", "X", "|b"},
+		{"X at the start", "|ab", "X", "|ab"},
+		{"x on an empty line", "|\na", "x", "|\na"},
+		{"", "a|bc", "D", "|a"},
+		{"", "a|bc", "sx<Esc>", "a|xc"},
+		{"s on an empty line", "|\na", "sx<Esc>", "|x\na"},
+		{"", "a|bc", "Sx<Esc>", "|x"},
+		{"", "a|bc", "Yp", "abc\n|abc"},
+
+		{"", "|abc", "ylp", "a|abc"},
+		{"", "|abc", "yl3p", "aaa|abc"},
+		{"", "a|bc", "ylP", "a|bbc"},
+		{"several lines put within a line", "|ab\ncd", "vjyP", "|ab\ncab\ncd"},
+		{"", "|a\nb", "yyp", "a\n|a\nb"},
+		{"", "|a\nb", "yyP", "|a\na\nb"},
+		{"", "|a\nb", "yyjp", "a\nb\n|a"},
+		{"", "|a\nb", "yy2p", "a\n|a\na\nb"},
+		{"an empty line", "|\na", "yyjp", "\na\n|"},
+		{"put lines goes to the indent", "|\ta\nb", "yyjP", "\ta\n\t|a\nb"},
+		{"onto an empty line", "|a\n\nb", "yljp", "a\n|a\nb"},
+
+		{"", "|abc", "rx", "|xbc"},
+		{"", "|abc", "2ré", "é|éc"},
+		{"r needs enough characters", "a|b", "2rx", "a|b"},
+		{"", "\ta|b", "r<Enter>", "\ta\n|\t"},
+		{"", "|aBc", "2~", "Ab|c"},
+		{"", "|a\nb\nc", "J", "a| b\nc"},
+		{"", "|a\nb\nc", "3J", "a b| c"},
+		{"", "|a\n  b", "J", "a| b"},
+		{"", "|a\n  b", "gJ", "a|  b"},
+		{"", "|f(\n)", "J", "f(|)"},
+		{"", "|a \nb", "J", "a |b"},
+		{"", "|a\n\nb", "J", "|a\nb"},
+		{"J on the last line", "|a", "J", "|a"},
+
+		{"", "|abc", "x.", "|c"},
+		{"", "|abcdef", "x3.", "|ef"},
+		{"", "|abcdef", "2x3.", "|f"},
+		{"", "|a b c", "cwx<Esc>w.", "x |x c"},
+		{"", "|a\nb", "Ax<Esc>j.", "ax\nb|x"},
+		{"", "|abcd", "x\"_x.", "|d"},
+		{"count after a register", "|abcdef", "\"_x2.", "|def"},
+		{"undo isn't repeated", "|abc", "xu.", "|bc"},
+		{"moving isn't repeated", "|abc", "xl.", "|b"},
+		{"text object", "(|a) (b)", "ci(x<Esc>f(.", "(x) (|x)"},
+		{"selection", "|abcd", "vld.", "|"},
+		{". with nothing to repeat", "|abc", ".", "|abc"},
+		{". stops if it can't run", "a,b|", "0df,.", "|b"},
+		{"redo", "|abc", "xxuu<C-r>", "|bc"},
+		{"undo several", "|abc", "xx2u", "|abc"},
+		{"redo too many", "|abc", "xxuu9<C-r>", "|c"},
+		{"Esc cancels a command", "|abc", "d<Esc>w", "ab|c"},
+		{"invalid commands do nothing", "|abc", "dxK", "|abc"},
+		{"U does nothing in Normal mode", "|abc", "U", "|abc"},
+	})
+}
+
+func TestVisual(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "a|bcd", "vld", "a|d"},
+		{"", "a|bcd", "vhd", "|cd"},
+		{"", "ab|c\nd", "vjd", "a|b"},
+		{"$ takes the line break", "a|b\nc", "v$d", "a|c"},
+		{"without $ it doesn't", "a|b\nc", "vld", "|a\nc"},
+		{"", "a|bc", "vcx<Esc>", "a|xc"},
+		{"", "a|bc", "vsx<Esc>", "a|xc"},
+		{"", "a|bc", "vyP", "a|bbc"},
+		{"", "a\n|b\nc", "Vd", "a\n|c"},
+		{"", "a\n|b\nc", "vD", "a\n|c"},
+		{"", "a\n|b\nc", "vX", "a\n|c"},
+		{"", "a\n|b\nc", "vCx<Esc>", "a\n|x\nc"},
+		{"", "a\n|b\nc", "vSx<Esc>", "a\n|x\nc"},
+		{"", "a\n|b\nc", "vYP", "a\n|b\nb\nc"},
+		{"", "|a\nb", "V>", "\t|a\nb"},
+		{"", "\t|a\nb", "V<", "|a\nb"},
+		{"", "|abc", "vlU", "|ABc"},
+		{"", "|ABc", "vlu", "|abc"},
+		{"", "|aBc", "vl~", "|Abc"},
+		{"", "|abc\ndef", "vjrx", "|xxx\nxef"},
+		{"", "|a\nb\nc", "VjJ", "a| b\nc"},
+		{"J on one line joins the next", "|a\nb\nc", "vJ", "a| b\nc"},
+		{"", "a|bcd", "vlohd", "|d"},
+		{"", "o|ne two", "viwd", "| two"},
+		{"", "a (b|c)", "vi(d", "a (|)"},
+		{"paragraph selects lines", "a|\nb\n\nc", "vipd", "|\nc"},
+		{"nothing to select", "(|)", "vi(<Esc>", "(|)"},
+
+		{"p swaps", "|a b", "ylwvp", "a |a"},
+		{"p keeps what it replaced", "|a b", "ylwvp0P", "|ba a"},
+		{"", "|ab\nc", "yljVp", "ab\n|a"},
+		{"lines over characters", "|ab\ncd", "yyjvp", "ab\n|\nab\nd"},
+		{"", "|a b", "ylwv2p", "a |aa"},
+
+		{"gv", "|abc def", "vl<Esc>wgvd", "|c def"},
+		{"gv with no selection", "|abc", "gvx", "|bc"},
+		{"no undo while selecting", "|abc", "xvZZ<Esc>", "|bc"},
+		{"mark ends of selection", "a|bcd", "vl<Esc>0`>x", "ab|d"},
+		{"command on the selection", "|a\nb\nc", "Vj:d<Enter>", "|c"},
+		{"paging", "|a\nb", "v<C-f>d", "|"},
+	})
+}
+
+func TestPasteOutsideInsertMode(t *testing.T) {
+	tests := []struct{ name, text, keys, paste, want string }{
+		{"normal", "a|b", "", "x\r\ny", "ax\ny|b"},
+		{"normal, half-typed command", "a|b", "d", "x", "ax|b"},
+		{"over characters", "a|bc", "v", "x", "ax|c"},
+		{"over lines", "a\n|b\nc", "V", "x", "a\n|x\nc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			typeKeys(e, tt.keys)
+			e.HandleKey(Key{Code: Paste, Text: tt.paste})
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			typeKeys(e, "u")
+			if got, orig := string(e.View().Bytes()), strings.Replace(tt.text, "|", "", 1); got != orig {
+				t.Errorf("one undo gave %q, want %q", got, orig)
+			}
+		})
+	}
+}
+
+func TestMacros(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "|a\nb\nc", "qaAx<Esc>jq@a", "ax\nbx\n|c"},
+		{"stops when it fails", "|a\nb\nc", "qaAx<Esc>jq99@a", "ax\nbx\nc|x"},
+		{"", "|a\nb\nc", "qaAx<Esc>jq@a@@", "ax\nbx\nc|x"},
+		{"stops part way when it fails", "|abc", "qafzxq@a", "|bc"},
+		{"can undo inside", "|abc", "qaxuxq@a", "|c"},
+		{". after a macro repeats its last change", "|abcd", "qaxq@a.", "|d"},
+		{"unknown", "|abc", "@z", "|abc"},
+	})
+	runMessages(t, "a", []messageTest{
+		{"@z", "No macro recorded in z", true},
+		{"@@", "No macro recorded in @", true},
+		{"q!", "named with a letter", true},
+		{"qaix<Esc>q@a", "", false},
+	})
+}
+
+func TestMacroThatRunsItselfStops(t *testing.T) {
+	e := open(t, "|")
+	typeKeys(e, "qaix<Esc>@aq9@a")
+	if msg, isError := e.Message(); !isError || !strings.Contains(msg, "without end") {
+		t.Errorf("got message %q", msg)
+	}
+	if e.macroDepth != 0 {
+		t.Errorf("macro depth left at %d", e.macroDepth)
+	}
+}
+
+// numbered returns the lines 1 to n.
+func numbered(n int) string {
+	var lines []string
+	for i := range n {
+		lines = append(lines, itoa(i+1))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestScrolling(t *testing.T) {
+	tests := []struct {
+		keys      string
+		line, top int // from 1
+	}{
+		{"", 1, 1},
+		{"6j", 7, 1},
+		{"7j", 8, 2}, // three lines stay visible below
+		{"G", 100, 91},
+		{"50Gzz", 50, 45},
+		{"50Gzt", 50, 47},
+		{"50Gzb", 50, 44},
+		{"50Gzt<C-e>", 51, 48},
+		{"50Gzt5<C-y>", 48, 42},
+		{"<C-e>", 5, 2},
+		{"<C-y>", 1, 1},
+		{"G9<C-e>", 100, 97},
+		{"<C-d>", 6, 6 - 3},
+		{"<C-d><C-d>", 11, 8},
+		{"50G<C-u>", 45, 39},
+		{"<C-f>", 9, 6},
+		{"2<C-f>", 17, 14},
+		{"<PageDown><PageUp>", 1, 1},
+		{"<C-f><C-b>", 1, 1},
+		{"G<C-f>", 100, 91},
+		{"99<C-f>", 100, 97},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := open(t, numbered(100))
+			typeKeys(e, tt.keys)
+			v := e.View()
+			if v.Cursor.Line+1 != tt.line || v.Top+1 != tt.top {
+				t.Errorf("cursor on %d, top %d; want %d, %d", v.Cursor.Line+1, v.Top+1, tt.line, tt.top)
+			}
+			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+10 {
+				t.Error("the cursor is off screen")
+			}
+		})
+	}
+}
+
+func TestJumps(t *testing.T) {
+	tests := []struct {
+		keys string
+		line int
+	}{
+		{"30G60G<C-o>", 30},
+		{"30G60G<C-o><C-o>", 1},
+		{"30G60G2<C-o>", 1},
+		{"30G60G<C-o><C-o><Tab>", 30},
+		{"30G60G<C-o><C-o>2<Tab>", 60},
+		{"30G60G<C-o><Tab><Tab>", 60},
+		{"30G60G9<C-o>", 60},
+		{"30Gj60G30G<C-o>", 60},
+		{"<Tab>", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := open(t, numbered(100))
+			typeKeys(e, tt.keys)
+			if got := e.View().Cursor.Line + 1; got != tt.line {
+				t.Errorf("on line %d, want %d", got, tt.line)
+			}
+		})
+	}
+}
+
+func TestActionMessages(t *testing.T) {
+	runMessages(t, "|a\nb", []messageTest{
+		{"u", "oldest change", true},
+		{"<C-r>", "newest change", true},
+		{".", "Nothing to repeat", true},
+		{"gv", "Nothing has been selected", true},
+		{"<C-g>", `"[No Name]" new file`, false},
+	})
+	e := open(t, "|x")
+	e.registers[unnamed] = Register{Text: strings.Repeat("a", 1<<20)}
+	typeKeys(e, "9999p")
+	if msg, isError := e.Message(); !isError || !strings.Contains(msg, "too much text") {
+		t.Errorf("got message %q", msg)
+	}
+}
+
+// No sequence of keys may crash the editor or lose track of the cursor, and
+// undoing everything must bring back the original text.
+func FuzzKeys(f *testing.F) {
+	for _, s := range []string{
+		"dwu.", "vjd", "qaxq9@a", "3ix<Enter><Esc>", ":%s/a/b/g<Enter>", "yyjp<C-r>", "ggVGJ", "/a<Enter>cgn",
+		"o<Tab>x<Esc>>>..", "\"ayiw\"Ap", "d}dapci(", ":e!<Enter>", "v$o~gvp", "ylv9p", "<C-d><C-o><Tab>",
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) > 60 {
+			return
+		}
+		const text = "one (two) é\n\n\tthree \"four\"\n  five 世界\n\nlast"
+		e := open(t, text)
+		for _, k := range ParseKeys(s) {
+			if e.prompt != nil && k.Code == Enter {
+				k.Code = Esc // commands such as ":w" would touch real files
+			}
+			if e.mode == Normal && k.Text == "Z" {
+				return // ZZ saves
+			}
+			e.HandleKey(k)
+			v := e.View()
+			if c := v.Clamp(v.Cursor); c != v.Cursor {
+				t.Fatalf("cursor at %v isn't on a character, nearest is %v", v.Cursor, c)
+			}
+			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+e.height {
+				t.Fatalf("cursor on line %d is off screen from %d", v.Cursor.Line, v.Top)
+			}
+		}
+		e.recording = ""
+		typeKeys(e, "<Esc><Esc><Esc>")
+		if e.mode != Normal {
+			t.Fatalf("still in %v mode", e.mode)
+		}
+		for range 99 {
+			if _, ok := e.View().Undo(); !ok {
+				break
+			}
+		}
+		if got := string(e.View().Bytes()); len(e.views) == 1 && got != text {
+			t.Fatalf("undoing everything gave %q", got)
+		}
+	})
+}

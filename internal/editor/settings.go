@@ -1,0 +1,113 @@
+package editor
+
+import (
+	"strconv"
+	"strings"
+)
+
+// flags are the settings that are on or off, by every name they answer to.
+// Indentation belongs to each file, so it is changed for the current file as
+// well as for files opened later.
+func (e *Editor) flag(name string) *bool {
+	switch name {
+	case "number", "nu":
+		return &e.Number
+	case "relativenumber", "rnu":
+		return &e.RelativeNumber
+	case "hlsearch", "hls":
+		return &e.HighlightFound
+	case "clipboard", "cb":
+		return &e.Clipboard
+	case "expandtab", "et":
+		return &e.ExpandTab
+	}
+	return nil
+}
+
+func (e *Editor) number(name string) *int {
+	switch name {
+	case "tabstop", "ts":
+		return &e.TabWidth
+	case "shiftwidth", "sw":
+		return &e.ShiftWidth
+	}
+	return nil
+}
+
+// set handles ":set name", ":set noname", ":set name=value" and ":set name?".
+func set(e *Editor, v *View, x exCommand) {
+	if x.arg == "" {
+		e.fail("Usage: :set number, :set nonumber, :set tabstop=8")
+		return
+	}
+	for _, arg := range strings.Fields(x.arg) {
+		if !e.setOne(v, arg) {
+			return
+		}
+	}
+}
+
+func (e *Editor) setOne(v *View, arg string) bool {
+	if name, ok := strings.CutSuffix(arg, "?"); ok {
+		return e.showSetting(v, name)
+	}
+	name, value, hasValue := strings.Cut(arg, "=")
+	if n := e.number(name); n != nil {
+		width, err := strconv.Atoi(value)
+		if !hasValue {
+			return e.showSetting(v, name)
+		}
+		if err != nil || width < 1 || width > 32 {
+			e.fail(name + " must be a number from 1 to 32")
+			return false
+		}
+		*n = width
+		if n == &e.TabWidth {
+			v.TabWidth = width
+		} else {
+			v.ShiftWidth = width
+		}
+		return true
+	}
+	on := true
+	f := e.flag(name)
+	if f == nil {
+		if rest, ok := strings.CutPrefix(name, "no"); ok {
+			f, on = e.flag(rest), false
+		}
+	}
+	if f == nil || hasValue {
+		e.fail("Unknown setting: " + arg)
+		return false
+	}
+	*f = on
+	if f == &e.ExpandTab {
+		v.ExpandTab = on
+	}
+	return true
+}
+
+func (e *Editor) showSetting(v *View, name string) bool {
+	if n := e.number(name); n != nil {
+		width := v.ShiftWidth
+		if n == &e.TabWidth {
+			width = v.TabWidth
+		}
+		e.info(name + "=" + strconv.Itoa(width))
+		return true
+	}
+	f := e.flag(name)
+	if f == nil {
+		e.fail("Unknown setting: " + name)
+		return false
+	}
+	on := *f
+	if f == &e.ExpandTab {
+		on = v.ExpandTab
+	}
+	if !on {
+		name = "no" + name
+	}
+	e.info(name)
+	return true
+}

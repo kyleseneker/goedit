@@ -30,9 +30,7 @@ func Next(s string, i int) int {
 		return i + 1
 	}
 	g := displaywidth.StringGraphemes(s[i:])
-	if !g.Next() || len(g.Value()) == 0 {
-		return i + 1
-	}
+	g.Next()
 	// The segmenter can attach a stray byte to a valid character before it.
 	cluster := g.Value()
 	for j, r := range cluster {
@@ -42,7 +40,7 @@ func Next(s string, i int) int {
 			}
 		}
 	}
-	return i + len(cluster)
+	return i + max(1, len(cluster)) // always move on, whatever the segmenter says
 }
 
 // Prev returns the offset of the character that ends at or spans i.

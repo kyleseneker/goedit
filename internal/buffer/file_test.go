@@ -106,6 +106,67 @@ func TestLoadRefusesWhatItCannotRead(t *testing.T) {
 	}
 }
 
+func TestFileErrors(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	write(t, file, "a\n", 0o644)
+	missing := filepath.Join(dir, "missing", "x")
+	edited := func(path string) *Buffer {
+		b := New(path)
+		b.Insert(Pos{}, "x")
+		return b
+	}
+	tests := []struct {
+		name string
+		do   func() error
+	}{
+		{"load a device", func() error { _, err := Load(os.DevNull); return err }},
+		{"save into a missing directory", func() error { return edited(missing).Save(false) }},
+		{"save under a missing name", func() error { return edited("").SaveAs(missing, false) }},
+		{"save over a device", func() error { return edited(file).SaveAs(os.DevNull, true) }},
+	}
+	if runtime.GOOS != "windows" { // which reports these as missing files
+		inFile := filepath.Join(file, "x")
+		tests = append(tests, []struct {
+			name string
+			do   func() error
+		}{
+			{"load from inside a file", func() error { _, err := Load(inFile); return err }},
+			{"save inside a file", func() error { return edited(inFile).Save(false) }},
+			{"force save inside a file", func() error { return edited(inFile).Save(true) }},
+		}...)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.do(); err == nil {
+				t.Error("should have failed")
+			}
+		})
+	}
+	if got := read(t, file); got != "a\n" {
+		t.Errorf("the bystander file now has %q", got)
+	}
+	onlyFiles(t, dir, 1)
+}
+
+func TestFailedReplaceCleansUp(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	write(t, path, "a\n", 0o644)
+	tmp, err := os.CreateTemp(dir, "tmp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp.Close() // so that writing fails
+	if err := replaceVia(tmp, path, []byte("new"), 0o644); err == nil {
+		t.Error("should have failed")
+	}
+	if got := read(t, path); got != "a\n" {
+		t.Errorf("the original now has %q", got)
+	}
+	onlyFiles(t, dir, 1)
+}
+
 func TestSaveRefusesToLoseOtherChanges(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
 	write(t, path, "mine\n", 0o644)
@@ -189,10 +250,13 @@ func TestSaveAs(t *testing.T) {
 	if err := b.SaveAs(c, false); err != nil || b.Path != a || !b.Modified() {
 		t.Errorf("a named buffer should only write a copy: %v, path %q", err, b.Path)
 	}
+	if err := b.SaveAs(filepath.Join(dir, ".", "a"), false); err != nil || b.Modified() {
+		t.Errorf("its own path is an ordinary save: %v", err)
+	}
 	if err := b.SaveAs(c, false); !errors.Is(err, ErrExists) {
 		t.Errorf("got %v, want ErrExists", err)
 	}
-	if read(t, a) != "x\n" || read(t, c) != "yx\n" {
+	if read(t, a) != "yx\n" || read(t, c) != "yx\n" {
 		t.Errorf("a has %q, c has %q", read(t, a), read(t, c))
 	}
 }
@@ -207,7 +271,23 @@ func TestRecoveryNeverOverwrites(t *testing.T) {
 	if err1 != nil || err2 != nil || first == second {
 		t.Fatalf("got %q (%v) and %q (%v)", first, err1, second, err2)
 	}
+	t.Chdir(t.TempDir())
+	b.Path = ""
+	if p, err := b.WriteRecovery(); err != nil || p != "untitled.goedit-save" {
+		t.Errorf("an unnamed buffer went to %q (%v)", p, err)
+	}
 	if read(t, first) != "1\n" || read(t, second) != "21\n" {
 		t.Errorf("got %q and %q", read(t, first), read(t, second))
+	}
+}
+
+func TestRecoveryWithNowhereToWrite(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(v, missing)
+	}
+	b := New(filepath.Join(missing, "f"))
+	if p, err := b.WriteRecovery(); err == nil {
+		t.Errorf("claims to have written %q", p)
 	}
 }

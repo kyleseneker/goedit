@@ -1,0 +1,70 @@
+//go:build unix
+
+package buffer
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestCanReplace(t *testing.T) {
+	dir := t.TempDir()
+	plain, linked := filepath.Join(dir, "plain"), filepath.Join(dir, "linked")
+	write(t, plain, "a", 0o644)
+	write(t, linked, "a", 0o644)
+	if err := os.Link(linked, filepath.Join(dir, "other")); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, path string
+		closed     bool // the temporary file can't be examined
+		want       bool
+	}{
+		{"ordinary file", plain, false, true},
+		{"hard link", linked, false, false},
+		{"broken temporary file", plain, true, false},
+		{"someone else's file", "/etc/passwd", false, os.Geteuid() == 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fi, err := os.Stat(tt.path)
+			if err != nil {
+				t.Skip(err)
+			}
+			tmp, err := os.CreateTemp(t.TempDir(), "tmp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tmp.Close()
+			if tt.closed {
+				tmp.Close()
+			}
+			if got := canReplace(tt.path, fi, tmp); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A read-only file with other hard links can't be replaced or written to.
+func TestReadOnlyHardLink(t *testing.T) {
+	skipIfPermissionsIgnored(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	write(t, path, "a\n", 0o444)
+	if err := os.Link(path, filepath.Join(dir, "other")); err != nil {
+		t.Fatal(err)
+	}
+	b := load(t, path)
+	b.Insert(Pos{}, "b")
+	if err := b.Save(true); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("got %v, want a permission error", err)
+	}
+	if !b.Modified() {
+		t.Error("a failed save must leave the buffer modified")
+	}
+	onlyFiles(t, dir, 2)
+}

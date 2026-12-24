@@ -1,0 +1,278 @@
+// Package editor is the editor itself, minus the terminal: it takes keys and
+// updates its state, and something else draws the result. That separation lets
+// the tests drive it exactly as a person would, by typing.
+package editor
+
+import (
+	"slices"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/text"
+)
+
+// Mode decides what a key press means.
+type Mode int
+
+const (
+	Normal Mode = iota
+	Insert
+	Visual
+	VisualLine
+)
+
+func (m Mode) String() string {
+	return [...]string{"NORMAL", "INSERT", "VISUAL", "V-LINE"}[m]
+}
+
+// Settings are the options changed with ":set".
+type Settings struct {
+	TabWidth       int
+	ShiftWidth     int
+	ExpandTab      bool
+	Number         bool
+	RelativeNumber bool
+	HighlightFound bool
+	Clipboard      bool // yank to and put from the system clipboard by default
+}
+
+// DefaultSettings returns the settings in effect at startup.
+func DefaultSettings() Settings {
+	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true}
+}
+
+// Clipboard gives access to the system clipboard.
+type Clipboard interface {
+	Read() (string, error)
+	Write(string) error
+}
+
+// Editor is the complete state of the program.
+type Editor struct {
+	Settings
+
+	views []*View
+	cur   int
+	mode  Mode
+
+	width, height int // size of the area showing text
+
+	pending []Key // the start of a command that isn't complete yet
+	prompt  *prompt
+	history map[string][]string
+
+	message string
+	isError bool
+
+	registers map[string]Register
+	clipboard Clipboard
+
+	search search
+	find   command // the last f, F, t or T, for ";" and ","
+	insert insertion
+
+	// For ".": every key since the last time the editor was idle, which
+	// becomes lastChange if those keys turn out to have changed the text.
+	typed        []Key
+	typedView    *View
+	typedVersion int
+	unrepeatable bool
+	lastChange   []Key
+	replaying    bool
+
+	macros     map[string][]Key
+	recording  string // name of the macro being recorded, or ""
+	recorded   []Key
+	lastMacro  string
+	macroDepth int
+	failed     bool // a command failed, which stops a running macro
+
+	quit bool
+}
+
+// New returns an editor with one empty buffer. clipboard may be nil.
+func New(s Settings, clipboard Clipboard) *Editor {
+	e := &Editor{
+		Settings: s, clipboard: clipboard, width: 80, height: 24,
+		history:   map[string][]string{},
+		registers: map[string]Register{},
+		macros:    map[string][]Key{},
+	}
+	e.views = []*View{newView(buffer.New(""), s)}
+	return e
+}
+
+// View returns the file being edited.
+func (e *Editor) View() *View { return e.views[e.cur] }
+
+// Mode returns the current mode.
+func (e *Editor) Mode() Mode { return e.mode }
+
+// Quitting reports whether the user has asked to leave.
+func (e *Editor) Quitting() bool { return e.quit }
+
+// Message returns the last thing the editor had to say.
+func (e *Editor) Message() (msg string, isError bool) { return e.message, e.isError }
+
+// Pending returns the unfinished command, such as "2d".
+func (e *Editor) Pending() string {
+	s := ""
+	for _, k := range e.pending {
+		s += k.String()
+	}
+	return s
+}
+
+// Recording returns the name of the macro being recorded, or "".
+func (e *Editor) Recording() string { return e.recording }
+
+// Files returns how many files are open and which one is showing, from 1.
+func (e *Editor) Files() (current, total int) { return e.cur + 1, len(e.views) }
+
+// Resize sets the size of the area showing text.
+func (e *Editor) Resize(width, height int) {
+	e.width, e.height = max(1, width), max(1, height)
+	e.scroll()
+}
+
+func (e *Editor) scroll() { e.View().scroll(e.width, e.height, 3) }
+
+// HandleKey processes one key press or paste.
+func (e *Editor) HandleKey(k Key) {
+	e.message, e.isError, e.failed = "", false, false
+	if k.Ctrl && k.Text == "c" {
+		if e.idle() {
+			e.info("Type :q and press Enter to quit, or :q! to discard changes")
+		}
+		k = Key{Code: Esc}
+	}
+	if e.recording != "" {
+		e.recorded = append(e.recorded, k)
+	}
+	e.press(k)
+	e.scroll()
+}
+
+// idle reports whether the next key starts a new command.
+func (e *Editor) idle() bool {
+	return e.mode == Normal && e.prompt == nil && len(e.pending) == 0
+}
+
+func (e *Editor) press(k Key) {
+	if e.idle() && !e.replaying {
+		e.typed = nil
+		e.typedView, e.typedVersion = e.View(), e.View().Version()
+		e.unrepeatable = false
+	}
+	if !e.replaying {
+		e.typed = append(e.typed, k)
+	}
+	switch {
+	case e.prompt != nil:
+		e.promptKey(k)
+	case e.mode == Insert:
+		e.insertKey(k)
+	default:
+		e.commandKey(k)
+	}
+	v := e.View()
+	v.clampCursor(e.mode != Normal)
+	if e.idle() && !e.replaying && !e.unrepeatable &&
+		v == e.typedView && v.Version() != e.typedVersion {
+		e.lastChange = e.typed
+	}
+}
+
+// feed processes keys as if typed, stopping if a command fails.
+func (e *Editor) feed(keys []Key) {
+	for _, k := range keys {
+		if e.failed {
+			return
+		}
+		e.press(k)
+	}
+}
+
+func (e *Editor) info(msg string) { e.message, e.isError = msg, false }
+
+// fail reports that a command couldn't be done. The message may be empty for
+// failures that are obvious, such as moving left at the start of a line.
+func (e *Editor) fail(msg string) {
+	e.failed = true
+	if msg != "" {
+		e.message, e.isError = msg, true
+	}
+}
+
+func (e *Editor) selecting() bool { return e.mode == Visual || e.mode == VisualLine }
+
+func (e *Editor) startVisual(m Mode) {
+	if !e.selecting() {
+		e.View().anchor = e.View().Cursor
+	}
+	e.mode = m
+}
+
+func (e *Editor) stopVisual() {
+	v := e.View()
+	v.last = selection{v.anchor, v.Cursor, e.mode}
+	v.marks["<"], v.marks[">"] = buffer.Order(v.anchor, v.Cursor)
+	e.mode = Normal
+}
+
+// selected returns the text covered by the visual selection.
+func (e *Editor) selected() span {
+	v := e.View()
+	from, to := buffer.Order(v.Clamp(v.anchor), v.Cursor)
+	if e.mode == VisualLine {
+		return span{from, to, true}
+	}
+	to, _ = v.forward(to)
+	return span{from, to, false}
+}
+
+// SelectedIn returns the selected byte range of line n. The end is one past
+// the line's length if the line break is selected too.
+func (e *Editor) SelectedIn(n int) (from, to int, ok bool) {
+	if !e.selecting() {
+		return 0, 0, false
+	}
+	s := e.selected()
+	if n < s.from.Line || n > s.to.Line {
+		return 0, 0, false
+	}
+	to = len(e.View().Line(n)) + 1
+	if !s.lines {
+		if n == s.from.Line {
+			from = s.from.Col
+		}
+		if n == s.to.Line {
+			to = s.to.Col
+		}
+	}
+	return from, to, from < to
+}
+
+// CursorColumn returns the display column of the cursor within its line.
+func (e *Editor) CursorColumn() int {
+	v := e.View()
+	return text.Column(v.line(), v.Cursor.Col, v.TabWidth)
+}
+
+// Recover saves every modified file beside the original and returns the paths
+// written. It is for use when the program is about to die.
+func (e *Editor) Recover() (paths []string, err error) {
+	for _, v := range e.views {
+		if !v.Modified() {
+			continue
+		}
+		p, werr := v.WriteRecovery()
+		if werr != nil {
+			err = werr
+			continue
+		}
+		paths = append(paths, p)
+	}
+	return paths, err
+}
+
+func clone(keys []Key) []Key { return slices.Clone(keys) }
