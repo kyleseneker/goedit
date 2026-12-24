@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: goedit
+
+before:
+  hooks:
+    - go mod verify
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [darwin, linux, freebsd, windows]
+    goarch: [amd64, arm64]
+    # Go records the version itself, from the tag.
+    flags: [-trimpath]
+    ldflags: [-s -w]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  # No version in the name, so that a link to the latest release always works.
+  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  prerelease: auto
+
+changelog:
+  sort: asc
+  format: "{{ .Message }}"
+  filters:
+    include: ["^feat", "^fix", "^perf"]
+  groups:
+    - title: New
+      regexp: ^feat
+      order: 0
+    - title: Fixed
+      regexp: ^fix
+      order: 1
+    - title: Faster
+      regexp: ^perf
+      order: 2

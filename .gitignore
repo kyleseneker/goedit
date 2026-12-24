@@ -26,6 +26,9 @@ go.work.sum
 
 goedit
 
+# Built by GoReleaser
+/dist/
+
 # Docs site
 /site/
 /.docs-venv/

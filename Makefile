@@ -1,4 +1,4 @@
-.PHONY: help build test vet docs docs-serve
+.PHONY: help build test vet snapshot docs docs-serve
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -11,6 +11,9 @@ test: ## Run the tests
 
 vet: ## Look for mistakes the compiler doesn't catch
 	go vet ./...
+
+snapshot: ## Build what a release would hold into dist/, without publishing; needs GoReleaser
+	goreleaser release --snapshot --clean
 
 MKDOCS := .docs-venv/bin/mkdocs
 

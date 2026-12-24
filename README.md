@@ -102,6 +102,9 @@ where to make a change.
 
 If a key, command, or setting changes, its page in `docs/` should change with it.
 
+Pushing a version tag such as `v0.1.0` tests, builds, and publishes a [release](.goreleaser.yaml). `make snapshot` builds
+the same files without publishing them, and needs [GoReleaser](https://goreleaser.com/install/).
+
 ## License
 
 [MIT](LICENSE)
