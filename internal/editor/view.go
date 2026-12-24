@@ -32,6 +32,7 @@ type View struct {
 
 type selection struct {
 	anchor, cursor buffer.Pos
+	want           int
 	mode           Mode
 }
 

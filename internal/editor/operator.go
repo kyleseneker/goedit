@@ -11,22 +11,31 @@ import (
 // operators act on the text covered by a motion, text object or selection.
 var operators map[string]func(e *Editor, v *View, s span, c command)
 
+// cases are the operators that change letters to upper or lower case.
+var cases = map[string]func(string) string{"gu": strings.ToLower, "gU": strings.ToUpper, "g~": swapCase}
+
 func init() {
 	operators = map[string]func(*Editor, *View, span, command){
-		"d":  deleteSpan,
-		"c":  changeSpan,
-		"y":  yankSpan,
-		">":  func(_ *Editor, v *View, s span, c command) { shiftSpan(v, s, shiftBy(c)) },
-		"<":  func(_ *Editor, v *View, s span, c command) { shiftSpan(v, s, -shiftBy(c)) },
-		"gu": func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, strings.ToLower) },
-		"gU": func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, strings.ToUpper) },
-		"g~": func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, swapCase) },
+		"d": deleteSpan,
+		"c": changeSpan,
+		"y": yankSpan,
+		">": func(_ *Editor, v *View, s span, c command) { shiftSpan(v, s, shiftBy(c)) },
+		"<": func(_ *Editor, v *View, s span, c command) { shiftSpan(v, s, -shiftBy(c)) },
+	}
+	for name, f := range cases {
+		operators[name] = func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, f) }
 	}
 }
 
 // operate runs an operator over whatever the command names.
 func (e *Editor) operate(c command) {
 	v := e.View()
+	if e.mode == VisualBlock {
+		b := e.selectedBlock()
+		e.stopVisual()
+		e.operateOnBlock(v, b, c)
+		return
+	}
 	if e.selecting() {
 		s := e.selected()
 		e.stopVisual()
@@ -121,9 +130,9 @@ func (v *View) between(a, b buffer.Pos, sh shape) span {
 
 func (v *View) contents(s span) Register {
 	if s.lines {
-		return Register{v.Slice(buffer.Pos{Line: s.from.Line}, v.lineEnd(s.to.Line)), true}
+		return Register{Text: v.Slice(buffer.Pos{Line: s.from.Line}, v.lineEnd(s.to.Line)), Lines: true}
 	}
-	return Register{v.Slice(s.from, s.to), false}
+	return Register{Text: v.Slice(s.from, s.to)}
 }
 
 func (v *View) lineEnd(n int) buffer.Pos { return buffer.Pos{Line: n, Col: len(v.Line(n))} }

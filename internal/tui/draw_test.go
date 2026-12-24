@@ -146,6 +146,7 @@ func TestHighlighting(t *testing.T) {
 		{"nothing", "one\n", "", "....."},
 		{"characters", "one two\n", "wve", "....sss.."},
 		{"line break", "ab\ncd\n", "v$", "sss.."},
+		{"block", "abcd\nefgh\n", "l<C-v>jl", ".ss.."},
 		{"lines", "ab\ncd\n", "V", "sss.."},
 		{"found", "aXbX\n", "/X<Enter>", ".f.f."},
 		{"selection wins", "aXbX\n", "/X<Enter>v", ".s.f."},

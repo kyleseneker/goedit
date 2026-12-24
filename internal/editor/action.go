@@ -21,25 +21,40 @@ var actions map[string]action
 func init() {
 	// both is for commands that work alike in Normal and Visual mode.
 	both := func(f func(*Editor, *View, command)) action { return action{f, f} }
-	// as is for shorthands: "x" is "dl", or "d" on a selection.
-	as := func(op, name, visualOp string, lines bool) action {
+	// as is for shorthands: "x" is "dl", or "d" on a selection. widen, if there
+	// is one, first makes the selection cover more.
+	as := func(op, name, visualOp string, widen func(*Editor, *View)) action {
 		return action{
 			run: func(e *Editor, _ *View, c command) {
 				c.op, c.name = op, name
 				e.operate(c)
 			},
-			visual: func(e *Editor, _ *View, c command) {
-				if lines {
-					e.mode = VisualLine
+			visual: func(e *Editor, v *View, c command) {
+				if widen != nil {
+					widen(e, v)
 				}
 				c.op, c.name = visualOp, ""
 				e.operate(c)
 			},
 		}
 	}
+	toLines := func(e *Editor, _ *View) { e.mode = VisualLine }
+	// Commands that take whole lines treat a block more finely.
+	toLineEnds := func(e *Editor, v *View) {
+		if e.mode == VisualBlock {
+			v.want = endOfLine
+		} else {
+			e.mode = VisualLine
+		}
+	}
+	unlessBlock := func(e *Editor, _ *View) {
+		if e.mode != VisualBlock {
+			e.mode = VisualLine
+		}
+	}
 
 	// onSelection runs an operator on the selection.
-	onSelection := func(op string) func(*Editor, *View, command) { return as("", "", op, false).visual }
+	onSelection := func(op string) func(*Editor, *View, command) { return as("", "", op, nil).visual }
 
 	actions = map[string]action{
 		"i": {run: func(e *Editor, _ *View, c command) { e.startInsert(c.times(), nil) }},
@@ -50,26 +65,22 @@ func init() {
 		"I": {run: func(e *Editor, v *View, c command) {
 			v.Cursor.Col = len(text.Indent(v.line()))
 			e.startInsert(c.times(), nil)
-		}},
+		}, visual: insertAtBlock},
 		"A": {run: func(e *Editor, v *View, c command) {
 			v.Cursor.Col = len(v.line())
 			e.startInsert(c.times(), nil)
-		}},
-		"o": {run: openLine, visual: func(_ *Editor, v *View, _ command) {
-			other := v.anchor
-			v.anchor = v.Cursor
-			v.moveTo(other)
-		}},
-		"O": {run: openLine},
+		}, visual: appendToBlock},
+		"o": {run: openLine, visual: otherEnd},
+		"O": {run: openLine, visual: otherCorner},
 
-		"x":     as("d", "l", "d", false),
-		"<Del>": as("d", "l", "d", false),
-		"X":     as("d", "h", "d", true),
-		"D":     as("d", "$", "d", true),
-		"C":     as("c", "$", "c", true),
-		"s":     as("c", "l", "c", false),
-		"S":     as("c", wholeLines, "c", true),
-		"Y":     as("y", wholeLines, "y", true),
+		"x":     as("d", "l", "d", nil),
+		"<Del>": as("d", "l", "d", nil),
+		"X":     as("d", "h", "d", toLines),
+		"D":     as("d", "$", "d", toLineEnds),
+		"C":     as("c", "$", "c", toLineEnds),
+		"s":     as("c", "l", "c", nil),
+		"S":     as("c", wholeLines, "c", toLines),
+		"Y":     as("y", wholeLines, "y", unlessBlock),
 		"u":     {run: undo, visual: onSelection("gu")},
 		"U":     {visual: onSelection("gU")},
 		"~":     {run: toggleCase, visual: onSelection("g~")},
@@ -82,9 +93,11 @@ func init() {
 		"gJ": both(joinLines),
 		".":  {run: repeatLast},
 
-		"v":  both(func(e *Editor, _ *View, _ command) { e.toggleVisual(Visual) }),
-		"V":  both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualLine) }),
-		"gv": {run: reselect},
+		"v":     both(func(e *Editor, _ *View, _ command) { e.toggleVisual(Visual) }),
+		"V":     both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualLine) }),
+		"<C-v>": both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualBlock) }),
+		"<C-q>": both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualBlock) }), // for terminals that paste with Ctrl-V
+		"gv":    {run: reselect},
 
 		":": both(func(e *Editor, _ *View, c command) { e.askCommand(c) }),
 		"m": both(setMark),
@@ -241,8 +254,17 @@ func toggleCase(_ *Editor, v *View, c command) {
 	v.moveTo(p)
 }
 
+// otherEnd moves the cursor to the other end of the selection.
+func otherEnd(_ *Editor, v *View, _ command) {
+	other := v.anchor
+	v.anchor = v.Cursor
+	v.moveTo(other)
+}
+
 // maxPut limits how much text a count can make "p" insert at once.
 const maxPut = 256 << 20
+
+const tooMuch = "That would insert too much text"
 
 func put(e *Editor, v *View, c command) {
 	r, ok := e.recall(c.reg)
@@ -250,7 +272,7 @@ func put(e *Editor, v *View, c command) {
 		return
 	}
 	if len(r.Text) > maxPut/c.times() {
-		e.fail("That would insert too much text")
+		e.fail(tooMuch)
 		return
 	}
 	v.Begin(v.Cursor)
@@ -268,6 +290,11 @@ func put(e *Editor, v *View, c command) {
 	if c.name == "p" {
 		at.Col = text.Next(v.line(), at.Col)
 	}
+	if r.Block {
+		col, _ := v.columns(at)
+		e.putBlock(v, at.Line, col, r.Text, c.times())
+		return
+	}
 	end := v.Insert(at, strings.Repeat(r.Text, c.times()))
 	if end.Line == at.Line && end.Col > 0 {
 		at.Col = text.Prev(v.Line(at.Line), end.Col) // end on the last character
@@ -282,6 +309,14 @@ func putOver(e *Editor, v *View, c command) {
 	if !ok {
 		return
 	}
+	if e.mode == VisualBlock {
+		b := e.selectedBlock()
+		e.stopVisual()
+		old := b.contents(v)
+		e.putOverBlock(v, b, r.Text, c.times())
+		e.registers[unnamed] = old
+		return
+	}
 	s := e.selected()
 	e.stopVisual()
 	old := v.contents(s)
@@ -293,6 +328,12 @@ func putOver(e *Editor, v *View, c command) {
 		from, to = buffer.Pos{Line: s.from.Line}, v.lineEnd(s.to.Line)
 	case r.Lines:
 		put = "\n" + put + "\n"
+	case r.Block:
+		col, _ := v.columns(from)
+		v.Replace(from, to, "")
+		e.putBlock(v, from.Line, col, r.Text, c.times())
+		e.registers[unnamed] = old
+		return
 	}
 	v.Replace(from, to, put)
 	v.moveTo(from)
@@ -317,11 +358,7 @@ func replaceChars(e *Editor, v *View, c command) {
 }
 
 func replaceSelected(e *Editor, v *View, c command) {
-	s := e.selected()
-	e.stopVisual()
-	v.Begin(s.from)
-	defer v.Commit()
-	mapSpan(v, s, func(old string) string {
+	fill := func(old string) string {
 		var sb strings.Builder
 		for i := 0; i < len(old); i = text.Next(old, i) {
 			if old[i] == '\n' {
@@ -331,7 +368,21 @@ func replaceSelected(e *Editor, v *View, c command) {
 			}
 		}
 		return sb.String()
-	})
+	}
+	if e.mode == VisualBlock {
+		b := e.selectedBlock()
+		e.stopVisual()
+		from, _ := b.in(v, b.top)
+		v.Begin(from)
+		defer v.Commit()
+		b.edit(v, fill)
+		return
+	}
+	s := e.selected()
+	e.stopVisual()
+	v.Begin(s.from)
+	defer v.Commit()
+	mapSpan(v, s, fill)
 }
 
 func joinLines(e *Editor, v *View, c command) {
@@ -414,6 +465,9 @@ func reselect(e *Editor, v *View, _ command) {
 	e.mode = v.last.mode
 	v.anchor = v.Clamp(v.last.anchor)
 	v.moveTo(v.last.cursor)
+	if v.last.want == endOfLine {
+		v.want = endOfLine
+	}
 }
 
 // selectObject extends the selection to a text object.
@@ -499,6 +553,14 @@ func (e *Editor) jumpBy(v *View, n int) {
 // paste inserts text pasted into the terminal while not in Insert mode.
 func (e *Editor) paste(s string) {
 	v := e.View()
+	if e.mode == VisualBlock {
+		b := e.selectedBlock()
+		e.stopVisual()
+		old := b.contents(v)
+		e.putOverBlock(v, b, strings.TrimSuffix(normalizeBreaks(s), "\n"), 1)
+		e.registers[unnamed] = old
+		return
+	}
 	if e.selecting() {
 		s := e.selected()
 		e.stopVisual()

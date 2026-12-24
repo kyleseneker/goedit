@@ -150,14 +150,7 @@ func (v *View) scrollSideways() {
 		v.Left = 0
 		return
 	}
-	start := v.CursorColumn()
-	end := start + 1
-	for c := range text.Cells(v.line(), v.TabWidth) {
-		if c.Start == v.Cursor.Col {
-			end = c.Col + c.Width
-			break
-		}
-	}
+	start, end := v.columns(v.Cursor)
 	if start < v.Left || end > v.Left+v.width {
 		// Jump by half a window so that long lines don't scroll on every key.
 		v.Left = max(0, start-v.width/2)

@@ -13,6 +13,12 @@ type insertion struct {
 	again  func() // prepares each repeat after the first; may be nil
 	keys   []Key
 	indent bool // the line so far is only automatic indentation
+
+	// For typing on every line of a block: where it goes, and enough about the
+	// first line to tell afterwards what was typed there.
+	across        []place
+	before, after string
+	lines         int
 }
 
 // maxRepeat limits how many times a count repeats an insertion.
@@ -42,9 +48,10 @@ func (e *Editor) stopInsert() {
 		}
 	}
 	e.dropAutoIndent()
+	across := e.insert.across != nil && e.finishAcross(v)
 	v.Commit()
 	e.mode = Normal
-	if v.Cursor.Col > 0 {
+	if v.Cursor.Col > 0 && !across {
 		v.moveTo(buffer.Pos{Line: v.Cursor.Line, Col: text.Prev(v.line(), v.Cursor.Col)})
 	}
 }

@@ -17,6 +17,9 @@ func TestRegisters(t *testing.T) {
 		{"append line to text", "|ab", `"ayl"Ayy"ap`, "ab\n|a\nab"},
 		{"clipboard", "|ab", `"+yl"+p`, "a|ab"},
 		{"clipboard lines", "|ab\nc", `"*yy"*p`, "ab\n|ab\nc"},
+		{"append blocks", "|ab\ncd", `<C-v>j"ay<C-v>j"Ay$"ap`, "ab|a\ncdc\n  a\n  c"},
+		{"append block to lines", "|ab\ncd", `"ayy<C-v>j"AyG"ap`, "ab\ncd\n|ab\na\nc"},
+		{"block by way of the clipboard", "|ab\ncd", `<C-v>j"+y$"+p`, "ab|a\ncdc"},
 		{"clipboard by default", "|ab", `:set clipboard<Enter>x"+p`, "b|a"},
 		{"clipboard put by default", "|ab", ":set clipboard<Enter>xp", "b|a"},
 	})
@@ -33,6 +36,7 @@ func TestRegisterFailures(t *testing.T) {
 		{"empty", nil, `"zp`, "Nothing in register z"},
 		{"nothing yanked", nil, "p", `Nothing in register "`},
 		{"no clipboard to write", nil, `"+yl`, "No clipboard available"},
+		{"no clipboard for a block", nil, `<C-v>"+d`, "No clipboard available"},
 		{"no clipboard to read", nil, `"+p`, "No clipboard available"},
 		{"clipboard write error", broken, `"+yl`, "Clipboard: no display"},
 		{"clipboard read error", broken, `"+p`, "Clipboard: no display"},

@@ -10,6 +10,7 @@ import (
 type Register struct {
 	Text  string // without a final line break when Lines is set
 	Lines bool   // whole lines, which go above or below the current one
+	Block bool   // rows of a block, which go one below the other
 }
 
 const (
@@ -62,16 +63,18 @@ func (e *Editor) store(name string, r Register, isYank bool) bool {
 	return true
 }
 
-// appendTo joins two registers. If either holds lines, so does the result.
+// appendTo joins two registers. If either holds lines or a block, so does the
+// result, and lines win.
 func appendTo(old, r Register) Register {
-	if old.Text == "" && !old.Lines {
+	if old == (Register{}) {
 		return r
 	}
 	sep := ""
-	if old.Lines || r.Lines {
+	lines, block := old.Lines || r.Lines, old.Block || r.Block
+	if lines || block {
 		sep = "\n"
 	}
-	return Register{old.Text + sep + r.Text, old.Lines || r.Lines}
+	return Register{Text: old.Text + sep + r.Text, Lines: lines, Block: block && !lines}
 }
 
 // recall reads a register.
@@ -92,8 +95,12 @@ func (e *Editor) recall(name string) (Register, bool) {
 			e.fail("Clipboard: " + err.Error())
 			return Register{}, false
 		}
-		s, lines := strings.CutSuffix(normalizeBreaks(s), "\n")
-		return Register{s, lines}, true
+		s = normalizeBreaks(s)
+		if last := e.registers[unnamed]; last.Block && last.Text == s {
+			return last, true // the clipboard itself can't say that it's a block
+		}
+		s, lines := strings.CutSuffix(s, "\n")
+		return Register{Text: s, Lines: lines}, true
 	}
 	r, ok := e.registers[strings.ToLower(name)]
 	if !ok {

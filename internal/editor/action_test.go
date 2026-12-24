@@ -275,6 +275,7 @@ func FuzzKeys(f *testing.F) {
 		"dwu.", "vjd", "qaxq9@a", "3ix<Enter><Esc>", ":%s/a/b/g<Enter>", "yyjp<C-r>", "ggVGJ", "/a<Enter>cgn",
 		"o<Tab>x<Esc>>>..", "\"ayiw\"Ap", "d}dapci(", ":e!<Enter>", "v$o~gvp", "ylv9p", "<C-d><C-o><Tab>",
 		"O/*<Esc>jo*/<Esc>ggdju", "i`<Enter>`<Esc>u<C-r>", "gjgkg$dgjg0", "Gzt<C-e><C-y>LHM",
+		"<C-v>jlIx<Esc>gvA y<Esc>u.", "j$<C-v>jjy3Gp<C-v>klp", "<C-v>3j$Ab<BS><Esc>.", "<C-v>jOocz<Enter><Esc>gvr<Enter>",
 	} {
 		f.Add(s)
 	}

@@ -17,10 +17,11 @@ const (
 	Insert
 	Visual
 	VisualLine
+	VisualBlock
 )
 
 func (m Mode) String() string {
-	return [...]string{"NORMAL", "INSERT", "VISUAL", "V-LINE"}[m]
+	return [...]string{"NORMAL", "INSERT", "VISUAL", "V-LINE", "V-BLOCK"}[m]
 }
 
 // Settings are the options changed with ":set".
@@ -212,7 +213,7 @@ func (e *Editor) fail(msg string) {
 	}
 }
 
-func (e *Editor) selecting() bool { return e.mode == Visual || e.mode == VisualLine }
+func (e *Editor) selecting() bool { return e.mode >= Visual }
 
 func (e *Editor) startVisual(m Mode) {
 	if !e.selecting() {
@@ -223,12 +224,13 @@ func (e *Editor) startVisual(m Mode) {
 
 func (e *Editor) stopVisual() {
 	v := e.View()
-	v.last = selection{v.anchor, v.Cursor, e.mode}
+	v.last = selection{v.anchor, v.Cursor, v.want, e.mode}
 	v.marks["<"], v.marks[">"] = buffer.Order(v.anchor, v.Cursor)
 	e.mode = Normal
 }
 
-// selected returns the text covered by the visual selection.
+// selected returns the text covered by the visual selection, unless that is a
+// block.
 func (e *Editor) selected() span {
 	v := e.View()
 	from, to := buffer.Order(v.Clamp(v.anchor), v.Cursor)
@@ -244,6 +246,11 @@ func (e *Editor) selected() span {
 func (e *Editor) SelectedIn(v *View, n int) (from, to int, ok bool) {
 	if !e.selecting() || v != e.View() {
 		return 0, 0, false
+	}
+	if e.mode == VisualBlock {
+		b := e.selectedBlock()
+		p, q := b.in(v, n)
+		return p.Col, q.Col, n >= b.top && n <= b.bottom && p.Col < q.Col
 	}
 	s := e.selected()
 	if n < s.from.Line || n > s.to.Line {

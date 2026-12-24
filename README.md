@@ -64,7 +64,8 @@ After an operator, `i` and `a` name the thing the cursor is in: `ciw` changes a 
 | `p` `P` | put back what was copied or deleted |
 | `u` `Ctrl-R` | undo, redo |
 | `.` | repeat the last change |
-| `v` `V` | select characters or lines, then use an operator |
+| `v` `V` `Ctrl-V` | select characters, lines or a block, then use an operator |
+| `I` `A` with a block selected | type before or after it on every line |
 | `"a` before a command | use register `a`; `"+` is the system clipboard |
 | `qa` … `q`, then `@a` | record and replay a macro |
 
@@ -120,7 +121,6 @@ The colors are the ones your terminal is set to use, so they follow its theme.
 
 - Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
 - Long lines wrap between words. With `:set nowrap` they scroll sideways instead.
-- There is no block selection.
 
 ## Your files
 
