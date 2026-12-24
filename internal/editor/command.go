@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -39,8 +40,7 @@ type exCommand struct {
 	bang     bool
 	arg      string
 
-	formatted bool   // for saving: there is no need to do so again
-	note      string // to add to the message
+	note string // to add to the message after saving
 }
 
 // exCommands maps every name a command answers to.
@@ -238,38 +238,68 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 		}
 		return
 	}
-	if s := v.doc.server; e.FormatOnSave && !x.formatted && s.ready() && s.Can(formatting) {
-		x.formatted = true
-		e.format(v, savingPatience, func(err error) {
-			if err != nil { // which is no reason not to save
-				x.note = ", not formatted: " + oneLine(err.Error())
-			}
-			if e.View() != v || !e.idle() { // no longer the time to close anything
-				then = nil
-			}
-			e.save(v, x, then)
-		})
+	f := v.File
+	if !e.finishSaving(f) {
 		return
 	}
-	path, err := v.Path, error(nil)
+	s := f.doc.server
+	if !e.FormatOnSave || !s.ready() || !s.Can(formatting) {
+		if e.write(f, x) && then != nil {
+			then()
+		}
+		return
+	}
+	f.waiting = &x
+	e.format(f, savingPatience, func(edits []lsp.TextEdit, err error) {
+		if f.waiting != &x {
+			return // it couldn't wait
+		}
+		f.waiting = nil
+		if err != nil { // which is no reason not to save
+			x.note = ", not formatted: " + oneLine(err.Error())
+		} else {
+			e.applyEdits(s, f, edits)
+		}
+		// By now it may no longer be the time to close anything.
+		if idle := e.View() == v && e.idle(); e.write(f, x) && idle && then != nil {
+			then()
+		}
+	})
+}
+
+// finishSaving does a save that is still waiting, if there is one, without
+// formatting. It has to come before anything that changes the text or lets go
+// of it, as what is saved must be what was there when the user said so. It
+// reports whether all is well.
+func (e *Editor) finishSaving(f *File) bool {
+	x := f.waiting
+	if x == nil {
+		return true
+	}
+	f.waiting = nil
+	x.note = ", not formatted in time"
+	return e.write(f, *x)
+}
+
+// write saves a file as it is, and reports whether that worked.
+func (e *Editor) write(f *File, x exCommand) bool {
+	path, err := f.Path, error(nil)
 	if x.arg != "" {
 		path = expandHome(x.arg)
-		err = v.SaveAs(path, x.bang)
+		err = f.SaveAs(path, x.bang)
 	} else {
-		err = v.Save(x.bang)
+		err = f.Save(x.bang)
 	}
 	if err != nil {
 		e.saveFailed(path, err)
-		return
+		return false
 	}
-	if v.detectLanguage() { // it may have a name now, or a first line
-		e.chooseIndent(v.File)
+	if f.detectLanguage() { // it may have a name now, or a first line
+		e.chooseIndent(f)
 	}
-	e.saved(v.File)
-	e.info(fmt.Sprintf("%q saved, %s", path, plural(v.Len(), "line")) + x.note)
-	if then != nil {
-		then()
-	}
+	e.saved(f)
+	e.info(fmt.Sprintf("%q saved, %s", path, plural(f.Len(), "line")) + x.note)
+	return true
 }
 
 func (e *Editor) saveFailed(path string, err error) {
@@ -284,6 +314,10 @@ func (e *Editor) saveFailed(path string, err error) {
 func (e *Editor) saveAll(force bool) bool {
 	n := 0
 	for _, f := range e.files {
+		if !e.finishSaving(f) {
+			e.reveal(f)
+			return false
+		}
 		if !f.Modified() {
 			continue
 		}
@@ -307,6 +341,12 @@ func (e *Editor) leave(force bool) {
 }
 
 func (e *Editor) tryQuit(force bool) {
+	for _, f := range e.files {
+		if !e.finishSaving(f) {
+			e.reveal(f)
+			return
+		}
+	}
 	if !force {
 		for _, f := range e.files {
 			if f.Modified() {
@@ -332,6 +372,9 @@ func edit(e *Editor, v *View, x exCommand) {
 	// With no name, read the current file again.
 	if v.Path == "" {
 		e.fail("No file name")
+		return
+	}
+	if !e.finishSaving(v.File) {
 		return
 	}
 	if v.Modified() && !x.bang {
@@ -377,6 +420,9 @@ func switchTo(e *Editor, _ *View, x exCommand) {
 }
 
 func deleteFile(e *Editor, v *View, x exCommand) {
+	if !e.finishSaving(v.File) {
+		return
+	}
 	if v.Modified() && !x.bang {
 		e.fail("Unsaved changes (:bd! discards them)")
 		return

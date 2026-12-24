@@ -386,14 +386,14 @@ func (e *Editor) ask(f *File, capability, method string, params map[string]any, 
 	if !e.offers(f, capability) {
 		return
 	}
-	s, version := f.doc.server, f.Version()
+	s, steady := f.doc.server, f.steady()
 	e.sync(f)
 	params["textDocument"] = f.id()
 	e.call(s, patience, method, params, func(answer json.RawMessage, err error) {
 		switch {
 		case err != nil:
 			e.fail(s.name + ": " + oneLine(err.Error()))
-		case f.Version() != version:
+		case !steady():
 			e.fail("The text changed before " + s.name + " answered")
 		default:
 			then(answer)

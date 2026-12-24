@@ -393,31 +393,29 @@ const formatting = "documentFormattingProvider"
 
 func (e *Editor) formatFile() {
 	if v := e.View(); e.offers(v.File, formatting) {
-		s := v.doc.server
-		e.format(v, patience, func(err error) {
-			if err != nil {
+		s, steady := v.doc.server, v.steady()
+		e.format(v.File, patience, func(edits []lsp.TextEdit, err error) {
+			switch {
+			case err != nil:
 				e.fail(s.name + ": " + oneLine(err.Error()))
+			case steady(): // otherwise these would go in the wrong places
+				e.applyEdits(s, v.File, edits)
 			}
 		})
 	}
 }
 
-// format lays a file out the way its server, which must offer that, likes. It
-// runs then once that is done or has failed.
-func (e *Editor) format(v *View, limit time.Duration, then func(error)) {
-	s, version := v.doc.server, v.Version()
-	e.sync(v.File)
-	e.call(s, limit, "textDocument/formatting", map[string]any{
-		"textDocument": v.id(), "options": map[string]any{"tabSize": v.TabWidth, "insertSpaces": v.ExpandTab},
+// format asks a file's server, which must offer that, how to lay it out.
+func (e *Editor) format(f *File, limit time.Duration, then func([]lsp.TextEdit, error)) {
+	e.sync(f)
+	e.call(f.doc.server, limit, "textDocument/formatting", map[string]any{
+		"textDocument": f.id(), "options": map[string]any{"tabSize": f.TabWidth, "insertSpaces": f.ExpandTab},
 	}, func(answer json.RawMessage, err error) {
 		var edits []lsp.TextEdit
 		if err == nil {
 			err = json.Unmarshal(answer, &edits)
 		}
-		if err == nil && v.Version() == version { // otherwise these would go in the wrong places
-			e.applyEdits(s, v.File, edits)
-		}
-		then(err)
+		then(edits, err)
 	})
 }
 

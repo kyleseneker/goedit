@@ -374,7 +374,7 @@ func TestSaveAndGo(t *testing.T) {
 		saved      string
 	}{
 		{"quit", ":wq<Enter>", true, "Abc\n"},
-		{"typing again", ":wq<Enter>ix", false, "xabc\n"},
+		{"typing again", ":wq<Enter>ix", false, "abc\n"},
 		{"in another window", ":wq<Enter><C-w>s<C-w>w", false, "Abc\n"},
 	}
 	for _, tt := range tests {
@@ -388,6 +388,104 @@ func TestSaveAndGo(t *testing.T) {
 			}
 			if got := contents(t, "main.go"); got != tt.saved {
 				t.Errorf("the file holds %q, want %q", got, tt.saved)
+			}
+		})
+	}
+}
+
+// What is saved is the text as it was when that was asked for, whatever comes
+// before the server has formatted it.
+func TestSaveInterrupted(t *testing.T) {
+	better := "[" + textEdit(0, 0, 0, 1, "A") + "]"
+	const early = `"main.go" saved, 1 line, not formatted in time`
+	tests := []struct {
+		name, keys, later string // later is typed after the server has answered
+		quit              bool
+		want, saved       string
+		modified          bool
+		message           string
+	}{
+		{"by typing", "x:w<Enter>iZ", "", false, "Z|bc", "bc\n", true, early},
+		{"by typing that is undone", "x:w<Enter>iZ", "<Esc>u:q<Enter>", true, "|bc", "bc\n", false, ""},
+		{"by undo", "xx:w<Enter>u", "", false, "|bc", "c\n", true, early},
+		{"by redo", "xu:w<Enter><C-r>", "", false, "|bc", "abc\n", true, early},
+		{"by reading it again", "x:w<Enter>:e<Enter>", "", false, "|bc", "bc\n", false, `"main.go" 1 line`},
+		{"by reading it again regardless", "x:w<Enter>:e!<Enter>", "", false, "|bc", "bc\n", false, `"main.go" 1 line`},
+		{"by closing it", "x:w<Enter>:bd<Enter>", "", false, "|", "bc\n", false, early},
+		{"by closing it regardless", "x:w<Enter>:bd!<Enter>", "", false, "|", "bc\n", false, early},
+		{"by quitting", "x:w<Enter>:q<Enter>", "", true, "|bc", "bc\n", false, early},
+		{"by quitting regardless", "x:w<Enter>:qa!<Enter>", "", true, "|bc", "bc\n", false, early},
+		{"by saving everything", "x:w<Enter>:wa<Enter>", "", false, "|bc", "bc\n", false, "0 files saved"},
+		{"by saving again", "x:w<Enter>:w<Enter>", "", false, "|Ac", "Ac\n", false, `"main.go" saved, 1 line`},
+		{"by nothing that matters", "x:w<Enter>$yy", "", false, "A|c", "Ac\n", false, `"main.go" saved, 1 line`},
+		{"when it was a copy", "x:w copy<Enter>iZ", "<Esc>:q<Enter>", false, "|Zbc", "abc\n", true, `"copy" saved, 1 line, not formatted in time`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "abc\n", answers{"textDocument/formatting": better})
+			e.FormatOnSave = true
+			typeKeys(e, tt.keys)
+			settle(e)
+			msg, _ := e.Message()
+			typeKeys(e, tt.later)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if e.Quitting() != tt.quit || e.View().Modified() != tt.modified {
+				t.Errorf("quitting is %v, modified is %v", e.Quitting(), e.View().Modified())
+			}
+			if got := contents(t, "main.go"); got != tt.saved {
+				t.Errorf("the file holds %q, want %q", got, tt.saved)
+			}
+			if msg != tt.message && tt.message != "" {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+		})
+	}
+}
+
+// If the save that was waiting goes wrong, nothing that relies on it happens.
+func TestSaveInterruptedAndFailed(t *testing.T) {
+	for _, keys := range []string{":q!<Enter>", ":qa!<Enter>", ":e!<Enter>", ":bd!<Enter>", ":wa!<Enter>", ":wqa!<Enter>", ":w!<Enter>"} {
+		e, _ := coding(t, "abc\n", answers{"textDocument/formatting": "[]"})
+		e.FormatOnSave = true
+		typeKeys(e, "x:w<Enter>")
+		write(t, "main.go", "somebody else's\n")
+		typeKeys(e, keys)
+		if msg, bad := e.Message(); !bad || !strings.HasPrefix(msg, "Can't save main.go: file has changed on disk") {
+			t.Errorf("%s: got message %q", keys, msg)
+		}
+		if settle(e); e.Quitting() || marked(e) != "|bc" || !e.View().Modified() {
+			t.Errorf("%s: went ahead, leaving %q", keys, marked(e))
+		}
+		if got := contents(t, "main.go"); got != "somebody else's\n" {
+			t.Errorf("%s: the file holds %q", keys, got)
+		}
+	}
+}
+
+// An answer is about the text that was asked about, even if what has replaced
+// it is just as new.
+func TestAnswerAfterReload(t *testing.T) {
+	edit := textEdit(0, 0, 0, 1, "A")
+	tests := []struct{ name, keys, message string }{
+		{"format", " =", `"main.go" 1 line`},
+		{"rename", " rx<Enter>", "The text changed before gopls answered"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "abc\n", answers{
+				"textDocument/formatting": "[" + edit + "]", "textDocument/rename": `{"changes":{"$DIR/main.go":[` + edit + `]}}`,
+			})
+			typeKeys(e, tt.keys)
+			write(t, "main.go", "xyz\n")
+			typeKeys(e, ":e!<Enter>")
+			settle(e)
+			if got := marked(e); got != "|xyz" {
+				t.Errorf("got %q", got)
+			}
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("got message %q, want %q", msg, tt.message)
 			}
 		})
 	}

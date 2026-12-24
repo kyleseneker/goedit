@@ -25,6 +25,7 @@ type File struct {
 	doc      document // what the language server knows
 	problems []Problem
 	git      tracked
+	waiting  *exCommand // to save once the language server has formatted the text
 
 	marks  map[string]buffer.Pos
 	parked *View // from the last window to stop showing it, to come back to
@@ -41,6 +42,7 @@ func (e *Editor) newFile(b *buffer.Buffer) *File {
 func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
 	f.Buffer = b
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
+	b.BeforeChange = func() { e.finishSaving(f) }
 	f.doc.resend = true
 	f.problems = nil
 	f.git.asked, f.git.compared = false, false
@@ -75,6 +77,13 @@ func (e *Editor) Colors(f *File, line int) []syntax.Span {
 		return nil
 	}
 	return f.colors.Line(line)
+}
+
+// steady returns a function that reports whether a file still has the text that
+// it has now.
+func (f *File) steady() func() bool {
+	b, version := f.Buffer, f.Version() // reading it again starts a new count
+	return func() bool { return f.Buffer == b && f.Version() == version }
 }
 
 // changed keeps every position in a file pointing at the same text when the
