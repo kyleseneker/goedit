@@ -19,6 +19,15 @@ import (
 // These tests run the editor inside a terminal emulator: raw bytes go in, as a
 // real terminal would send them, and what the user would see comes out.
 
+// TestMain makes the terminal the same whatever the tests are run in.
+func TestMain(m *testing.M) {
+	for _, name := range []string{"NO_COLOR", "COLORTERM", "LINES", "COLUMNS", "TCELL_TRUECOLOR"} {
+		_ = os.Unsetenv(name)
+	}
+	_ = os.Setenv("TERM", "xterm-256color")
+	os.Exit(m.Run())
+}
+
 type terminal struct {
 	vt.MockTerm
 	t      *testing.T

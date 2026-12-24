@@ -44,9 +44,23 @@ var colors = map[syntax.Kind]tcell.Style{
 // black, red, green, yellow, blue, magenta, cyan, white.
 func colored(n int) tcell.Style { return plain.Foreground(color.PaletteColor(n)) }
 
+// colorless is a screen without colors. If it were left to tcell, text in the
+// darker ones would be reversed, and look as if it were selected.
+type colorless struct{ tcell.Screen }
+
+func (c colorless) Put(x, y int, s string, style tcell.Style) (string, int) {
+	if style.GetBackground() != plain.GetBackground() {
+		style = style.Reverse(true)
+	}
+	return c.Screen.Put(x, y, s, style.Foreground(plain.GetForeground()).Background(plain.GetBackground()))
+}
+
 // draw puts the editor's state on the screen. The bottom row is for messages
 // and commands, and the windows share the rest.
 func draw(s tcell.Screen, e *editor.Editor) {
+	if s.Colors() == 0 {
+		s = colorless{s}
+	}
 	w, h := s.Size()
 	e.Resize(w, h-1)
 	s.Clear()

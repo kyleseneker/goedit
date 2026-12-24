@@ -60,7 +60,8 @@ removes a whole step of indentation.
 
 ## Colors
 
-The colors are the ones your terminal is set to use, so they follow its theme.
+The colors are the ones your terminal is set to use, so they follow its theme. If the environment variable
+[`NO_COLOR`](https://no-color.org) is set, there are none, and matches are shown the same way as a selection.
 
 goedit goes by the file's name, or by a first line such as `#!/bin/sh`. If it guesses wrong, name the language with
 `:set filetype=python`. `text` means none.

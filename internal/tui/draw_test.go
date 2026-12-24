@@ -228,6 +228,56 @@ func TestSyntaxColors(t *testing.T) {
 	}
 }
 
+// Without colors, whatever matters still has to stand out.
+func TestNoColor(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	// "r" is reversed, "u" underlined, and "B" and "d" are bold and dim.
+	tests := []struct {
+		name string
+		term *terminal
+		y    int
+		want string
+	}{
+		{"found", show(t, 20, 4, "aXbX\n", ":set nonu<Enter>/X<Enter>"), 0, ".r.r."},
+		{"selected", show(t, 20, 4, "abcd\n", ":set nonu<Enter>lvl"), 0, ".rr.."},
+		{"stand-in", show(t, 20, 4, "a\x01b\n", ":set nonu<Enter>"), 0, "....."},
+		{"code", show(t, 20, 4, "if 1 // a\n", ":set nonu ft=go<Enter>"), 0, ".....dddd."},
+		{"problem", showCode(t, 40, 6, "one\ntwo\nthree\n", undefined, "", map[string]string{}), 0, "....uuu"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got string
+			look := func() string {
+				got = ""
+				blank := tt.term.GetCell(vt.Coord{X: 19}).S
+				for x := range len(tt.want) {
+					st := tt.term.GetCell(vt.Coord{X: vt.Col(x), Y: vt.Row(tt.y)}).S
+					if st.Fg() != blank.Fg() || st.Bg() != blank.Bg() {
+						got += "?" // a color
+						continue
+					}
+					switch a := st.Attr(); {
+					case a&vt.Reverse != 0:
+						got += "r"
+					case a&vt.Underline != 0:
+						got += "u"
+					case a&vt.Bold != 0:
+						got += "B"
+					case a&vt.Dim != 0:
+						got += "d"
+					default:
+						got += "."
+					}
+				}
+				return got
+			}
+			if eventually(t, "the styles", func() bool { return look() == tt.want }); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestShorten(t *testing.T) {
 	tests := []struct {
 		s    string
