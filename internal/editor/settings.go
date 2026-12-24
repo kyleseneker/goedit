@@ -19,6 +19,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.RelativeNumber
 	case "hlsearch", "hls":
 		return &e.HighlightFound
+	case "wrap":
+		return &e.Wrap
 	case "syntax", "syn":
 		return &e.Syntax
 	case "clipboard", "cb":

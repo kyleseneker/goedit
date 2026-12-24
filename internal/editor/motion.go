@@ -48,6 +48,7 @@ func init() {
 		"l": right, "<Right>": right, " ": right,
 		"k": up, "<Up>": up,
 		"j": down, "<Down>": down,
+		"gj": byRow(1), "gk": byRow(-1),
 		"0": lineStart, "<Home>": lineStart,
 		"$": lineEnd, "<End>": lineEnd,
 		"+": nextLine, "<Enter>": nextLine,
@@ -60,6 +61,14 @@ func init() {
 		}},
 		"^": {move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.firstNonBlank(v.Cursor.Line), true
+		}},
+		"g0": {move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
+			_, row := v.cursorRow()
+			return buffer.Pos{Line: v.Cursor.Line, Col: row.Start}, true
+		}},
+		"g$": {shape: inclusive, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
+			_, row := v.cursorRow()
+			return buffer.Pos{Line: v.Cursor.Line, Col: max(row.Start, text.Prev(v.line(), row.End))}, true
 		}},
 		"g_": {shape: inclusive, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return buffer.Pos{Line: v.Cursor.Line, Col: text.Last(strings.TrimRight(v.line(), " \t"))}, true
@@ -92,10 +101,12 @@ func init() {
 			return v.firstNonBlank(min(v.Top+c.times()-1, v.Len()-1)), true
 		}},
 		"M": {shape: linewise, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
-			return v.firstNonBlank((v.Top + min(v.Top+v.height, v.Len()) - 1) / 2), true
+			rows := v.Rows()
+			return v.firstNonBlank(rows[(len(rows)-1)/2].Line), true
 		}},
 		"L": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
-			return v.firstNonBlank(max(v.Top, min(v.Top+v.height, v.Len())-c.times())), true
+			rows := v.Rows()
+			return v.firstNonBlank(max(v.Top, rows[len(rows)-1].Line-c.times()+1)), true
 		}},
 		"%": {shape: inclusive, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.matchingBracket(v.Cursor)

@@ -14,10 +14,13 @@ type View struct {
 	*File
 	Cursor buffer.Pos
 	Top    int // first visible line
-	Left   int // first visible display column
+	Skip   int // rows of that line above the window, if it wraps
+	Left   int // first visible display column, if lines don't wrap
 	Gutter int // columns taken by line numbers
 
-	width, height int // size of the area showing text
+	width, height int  // size of the area showing text
+	wrap          bool // whether long lines continue on the next row
+	wrapped       wrapped
 
 	want   int        // display column that vertical movement aims for
 	anchor buffer.Pos // the fixed end of the visual selection
@@ -102,33 +105,6 @@ func (v *View) backward(p buffer.Pos) (buffer.Pos, bool) {
 		return buffer.Pos{Line: p.Line - 1, Col: len(v.Line(p.Line - 1))}, true
 	}
 	return p, false
-}
-
-// scroll brings the cursor into view, keeping some context around it. This is the only place that decides scrolling for cursor
-// movement, so no command can leave the cursor off screen.
-func (v *View) scroll(context int) {
-	width, height := v.width, v.height
-	context = max(0, min(context, (height-1)/2))
-	v.Top = min(v.Top, v.Cursor.Line-context)
-	below := min(context, v.Len()-1-v.Cursor.Line) // don't scroll past the end
-	v.Top = max(v.Top, v.Cursor.Line+below-height+1)
-	v.Top = max(0, min(v.Top, v.Len()-1))
-
-	start := text.Column(v.line(), v.Cursor.Col, v.TabWidth)
-	end := start + 1
-	for c := range text.Cells(v.line(), v.TabWidth) {
-		if c.Start == v.Cursor.Col {
-			end = c.Col + c.Width
-			break
-		}
-	}
-	if start < v.Left || end > v.Left+width {
-		// Jump by half a window so that long lines don't scroll on every key.
-		v.Left = max(0, start-width/2)
-		if end <= width {
-			v.Left = 0
-		}
-	}
 }
 
 // addJump records the cursor before a long move, for Ctrl-O and "“".

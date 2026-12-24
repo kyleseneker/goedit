@@ -75,7 +75,7 @@ func (e *Editor) arrange() {
 			v.clampCursor(false)
 		}
 		v.Gutter = e.gutterFor(v, p.w)
-		v.width, v.height = max(1, p.w-v.Gutter), max(1, p.h-1)
+		v.width, v.height, v.wrap = max(1, p.w-v.Gutter), max(1, p.h-1), e.Wrap
 		v.scroll(3)
 	}
 }
@@ -178,8 +178,8 @@ func (e *Editor) focusOn(p *pane) {
 // cursor, or nil if there is none that way.
 func (e *Editor) neighbor(direction string) *pane {
 	p, v := e.focus, e.View()
-	x := p.x + min(p.w-1, v.Gutter+v.CursorColumn()-v.Left)
-	y := p.y + v.Cursor.Line - v.Top
+	x, y := v.CursorAt()
+	x, y = x+p.x+v.Gutter, y+p.y
 	switch direction {
 	case "h":
 		x = p.x - 2

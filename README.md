@@ -42,6 +42,7 @@ If you have never used a modal editor, four things will get you through: `i` sta
 | `*` `#` | to the next or previous use of the word under the cursor |
 | `ma`, then `` `a `` or `'a` | back to a mark |
 | `Ctrl-O` `Tab` | back and forward through earlier positions |
+| `gj` `gk` `g0` `g$` | by rows of the screen, where a long line wraps |
 | `Ctrl-D` `Ctrl-U` `Ctrl-F` `Ctrl-B` | by half a screen or a whole one |
 
 ### Changing text
@@ -95,7 +96,7 @@ Most commands take a count first, as in `3dd`.
 
 Commands that work on lines take a range: `:2,5d`, `:%s/…/…/`, or a selection.
 
-Settings are `number`, `relativenumber`, `hlsearch`, `syntax`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file.
+Settings are `number`, `relativenumber`, `wrap`, `hlsearch`, `syntax`, `clipboard` (use the system clipboard by default), `expandtab`, `tabstop` and `shiftwidth`. Indentation is detected from each file.
 
 ### Configuration
 
@@ -118,7 +119,7 @@ The colors are the ones your terminal is set to use, so they follow its theme.
 ### Differences from Vim
 
 - Search patterns use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's `(a|b)+` rather than `\(a\|b\)\+`. They ignore case unless they contain a capital letter.
-- Long lines scroll sideways instead of wrapping.
+- Long lines wrap between words. With `:set nowrap` they scroll sideways instead.
 - There is no block selection.
 
 ## Your files

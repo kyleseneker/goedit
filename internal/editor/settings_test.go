@@ -14,6 +14,7 @@ func TestSettings(t *testing.T) {
 		{"rnu", "", false, func(e *Editor) bool { return e.RelativeNumber }},
 		{"nohls", "", false, func(e *Editor) bool { return !e.HighlightFound }},
 		{"nosyntax", "", false, func(e *Editor) bool { return !e.Syntax }},
+		{"nowrap", "", false, func(e *Editor) bool { return !e.Wrap }},
 		{"ft=go", "", false, func(e *Editor) bool { return e.View().language.Name == "go" }},
 		{"clipboard", "", false, func(e *Editor) bool { return e.Clipboard }},
 		{"expandtab", "", false, func(e *Editor) bool { return e.ExpandTab && e.View().ExpandTab }},

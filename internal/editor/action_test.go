@@ -274,7 +274,7 @@ func FuzzKeys(f *testing.F) {
 	for _, s := range []string{
 		"dwu.", "vjd", "qaxq9@a", "3ix<Enter><Esc>", ":%s/a/b/g<Enter>", "yyjp<C-r>", "ggVGJ", "/a<Enter>cgn",
 		"o<Tab>x<Esc>>>..", "\"ayiw\"Ap", "d}dapci(", ":e!<Enter>", "v$o~gvp", "ylv9p", "<C-d><C-o><Tab>",
-		"O/*<Esc>jo*/<Esc>ggdju", "i`<Enter>`<Esc>u<C-r>",
+		"O/*<Esc>jo*/<Esc>ggdju", "i`<Enter>`<Esc>u<C-r>", "gjgkg$dgjg0", "Gzt<C-e><C-y>LHM",
 	} {
 		f.Add(s)
 	}
@@ -284,6 +284,8 @@ func FuzzKeys(f *testing.F) {
 		}
 		const text = "one (two) é\n\n\tthree \"four\"\n  five 世界\n\nlast"
 		e := open(t, text)
+		e.Resize(10+len(s)%8, 7)
+		e.Wrap = len(s)%2 == 0
 		golang := syntax.Named("go")
 		e.View().setLanguage(golang)
 		for _, k := range ParseKeys(s) {
@@ -298,8 +300,8 @@ func FuzzKeys(f *testing.F) {
 			if c := v.Clamp(v.Cursor); c != v.Cursor {
 				t.Fatalf("cursor at %v isn't on a character, nearest is %v", v.Cursor, c)
 			}
-			if v.Cursor.Line < v.Top || v.Cursor.Line >= v.Top+v.height {
-				t.Fatalf("cursor on line %d is off screen from %d", v.Cursor.Line, v.Top)
+			if s, ok := screen(v); !ok {
+				t.Fatalf("cursor at %v is off screen, which shows\n%s", v.Cursor, s)
 			}
 			if v.language != golang {
 				continue // a different file

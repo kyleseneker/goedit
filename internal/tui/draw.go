@@ -78,18 +78,25 @@ func draw(s tcell.Screen, e *editor.Editor) {
 
 func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
 	v, right := win.View, win.X+win.W
-	for row := range win.H - 1 {
-		n, y := v.Top+row, win.Y+row
-		if n >= v.Len() {
+	rows, l := v.Rows(), line{n: -1}
+	for i := range win.H - 1 {
+		y := win.Y + i
+		if i >= len(rows) {
 			put(s, win.X, y, right, "~", faint)
 			continue
 		}
-		drawNumber(s, e, v, win.X, y, n)
-		drawLine(s, e, v, win.X+v.Gutter, y, right, n)
+		if rows[i].Line != l.n {
+			l = lookUp(e, v, rows[i].Line)
+		}
+		if rows[i].Start == 0 {
+			drawNumber(s, e, v, win.X, y, l.n)
+		}
+		l.draw(s, rows[i].Row, win.X+v.Gutter, y, right)
 	}
 	drawStatus(s, e, win)
 	if win.Focused {
-		s.ShowCursor(win.X+v.Gutter+v.CursorColumn()-v.Left, win.Y+v.Cursor.Line-v.Top)
+		x, y := v.CursorAt()
+		s.ShowCursor(win.X+v.Gutter+x, win.Y+y)
 	}
 }
 
@@ -108,15 +115,30 @@ func drawNumber(s tcell.Screen, e *editor.Editor, v *editor.View, x, y, n int) {
 	put(s, x, y, x+v.Gutter, fmt.Sprintf("%*d", v.Gutter-1, num), style)
 }
 
-// drawLine draws line n of a file in the columns from left up to right.
-func drawLine(s tcell.Screen, e *editor.Editor, v *editor.View, left, y, right, n int) {
-	line := v.Line(n)
-	from, to, hasSel := e.SelectedIn(v, n)
-	matches, spans := e.MatchesIn(line), e.Colors(v.File, n)
+// line is a line of a file and how its parts should look.
+type line struct {
+	n, tab   int
+	text     string
+	skip     int // columns scrolled off to the left
+	selected bool
+	from, to int // what is selected
+	matches  [][]int
+	spans    []syntax.Span
+}
 
-	x := left - v.Left
-	for c := range text.Cells(line, v.TabWidth) {
-		x = left + c.Col - v.Left
+func lookUp(e *editor.Editor, v *editor.View, n int) line {
+	l := line{n: n, tab: v.TabWidth, text: v.Line(n), skip: v.Left, spans: e.Colors(v.File, n)}
+	l.from, l.to, l.selected = e.SelectedIn(v, n)
+	l.matches = e.MatchesIn(l.text)
+	return l
+}
+
+// draw draws one row of the line in the columns from left up to right.
+func (l line) draw(s tcell.Screen, row text.Row, left, y, right int) {
+	matches, spans := l.matches, l.spans
+	x := left - l.skip
+	for c := range row.Cells(l.text, l.tab) {
+		x = left + c.Col - row.Col - l.skip
 		if x >= right {
 			return
 		}
@@ -136,14 +158,14 @@ func drawLine(s tcell.Screen, e *editor.Editor, v *editor.View, left, y, right, 
 		if len(matches) > 0 && c.Start >= matches[0][0] {
 			style = found
 		}
-		if hasSel && c.Start >= from && c.Start < to {
+		if l.selected && c.Start >= l.from && c.Start < l.to {
 			style = selected
 		}
 		drawCell(s, c, x, y, left, right, style)
 		x += c.Width
 	}
 	// Show that the line break is part of the selection.
-	if hasSel && to > len(line) && x >= left && x < right {
+	if l.selected && l.to > len(l.text) && row.End == len(l.text) && x >= left && x < right {
 		s.Put(x, y, " ", selected)
 	}
 }

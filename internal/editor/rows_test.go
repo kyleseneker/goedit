@@ -1,0 +1,125 @@
+package editor
+
+import (
+	"strings"
+	"testing"
+)
+
+// screen returns the rows a window shows, with "|" where the cursor is, and
+// whether the cursor is among them.
+func screen(v *View) (rows string, hasCursor bool) {
+	var out []string
+	for _, r := range v.Rows() {
+		line := v.Line(r.Line)
+		s, at := line[r.Start:r.End], v.Cursor.Col-r.Start
+		if r.Line == v.Cursor.Line && at >= 0 && (at < len(s) || r.End == len(line)) {
+			s, hasCursor = s[:at]+"|"+s[at:], true
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n"), hasCursor
+}
+
+func TestWrapping(t *testing.T) {
+	// In a window with room for five rows of ten columns, the first text takes
+	// three rows and one, and each line of the second takes three.
+	const words = "one two three four five\nsix"
+	const lines = "1aaa bbbb cccc dddd eeee\n2aaa bbbb cccc dddd eeee\n3aaa bbbb cccc dddd eeee"
+	const onSecond = "cccc dddd \neeee\n|2aaa bbbb \ncccc dddd \neeee"
+	const atEnd = "cccc dddd \neeee\n|3aaa bbbb \ncccc dddd \neeee"
+	tests := []struct{ name, text, keys, want string }{
+		{"rows", words, "", "|one two \nthree four \nfive\nsix"},
+		{"down a line", words, "j", "one two \nthree four \nfive\n|six"},
+		{"end of the line", words, "$", "one two \nthree four \nfiv|e\nsix"},
+
+		{"down a row", words, "wgj", "one two \nthre|e four \nfive\nsix"},
+		{"down to the next line", words, "3gj", "one two \nthree four \nfive\n|six"},
+		{"past a short row and back", words, "3wgjgk", "one two \nthree |four \nfive\nsix"},
+		{"up along the ends of rows", words, "$gk", "one two \nthree four| \nfive\nsix"},
+		{"no row above", words, "wgkx", "one |wo \nthree four \nfive\nsix"},
+		{"start of the row", words, "3wg0", "one two \n|three four \nfive\nsix"},
+		{"end of the row", words, "wg$", "one two| \nthree four \nfive\nsix"},
+		{"delete to the next row", words, "dgj", "|three four \nfive\nsix"},
+		{"delete the rest of the row", words, "gjwdg$", "one two \nthree |five\nsix"},
+
+		{"top of the file", lines, "", "|1aaa bbbb \ncccc dddd \neeee\n2aaa bbbb \ncccc dddd "},
+		{"rows below stay visible", lines, "j", onSecond},
+		{"end of the file", lines, "G", atEnd},
+		{"scroll down a row", lines, "<C-e>", onSecond},
+		{"scroll up a row", lines, "G<C-y>", "2aaa bbbb \ncccc dddd \n|eeee\n3aaa bbbb \ncccc dddd "},
+		{"half a page", lines, "<C-d>", "1aaa bbbb \ncccc dddd \n|eeee\n2aaa bbbb \ncccc dddd "},
+		{"page down", lines, "<C-f>", onSecond},
+		{"page up", lines, "G<C-b>", onSecond},
+		{"put the line at the top", lines, "Gkzt", onSecond},
+		{"put the row in the middle", lines, "j$zz", "2aaa bbbb \ncccc dddd \neee|e\n3aaa bbbb \ncccc dddd "},
+		{"put the row at the bottom", lines, "j$zb", "2aaa bbbb \ncccc dddd \neee|e\n3aaa bbbb \ncccc dddd "},
+		{"top line shown", lines, "GH", onSecond},
+		{"middle line shown", lines, "GkM", onSecond},
+		{"last line shown", lines, "GL", atEnd},
+		{"search preview undone", lines, "G/1aaa<Esc>", atEnd},
+		{"turned off", lines, "G:set nowrap<Enter>", strings.Replace(lines, "3", "|3", 1)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, "|"+tt.text)
+			e.Resize(11, 6)
+			typeKeys(e, tt.keys)
+			if got, _ := screen(e.View()); got != tt.want {
+				t.Errorf("%q shows\n%s\nwant\n%s", tt.keys, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCursorAt(t *testing.T) {
+	const words = "one two three four five"
+	tests := []struct {
+		name, text, keys string
+		w, h             int // of the window, with its status bar
+		x, y             int
+	}{
+		{"start", words, "", 11, 6, 0, 0},
+		{"another row", words, "$", 11, 6, 3, 2},
+		{"typing at the end", words, "A", 11, 6, 4, 2},
+		{"after a full row", "0123456789", "A", 11, 6, 10, 0},
+		{"tiny window", "ab", "A", 1, 3, 0, 1},
+		{"scrolled down", words, "$", 11, 2, 3, 0},
+		{"not wrapped", words, ":set nowrap<Enter>$", 11, 6, 5, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, "|"+tt.text)
+			e.Resize(tt.w, tt.h)
+			typeKeys(e, tt.keys)
+			if x, y := e.View().CursorAt(); x != tt.x || y != tt.y {
+				t.Errorf("cursor at %d, %d; want %d, %d", x, y, tt.x, tt.y)
+			}
+		})
+	}
+}
+
+func TestSidewaysScrolling(t *testing.T) {
+	long := strings.Repeat("0123456789", 10)
+	tests := []struct {
+		name, text, keys string
+		left             int
+	}{
+		{"fits", "short", "$", 0},
+		{"last visible column", long, "39l", 0},
+		{"first hidden column", long, "40l", 20},
+		{"far right", long, "$", 79},
+		{"back a little", long, "$h", 79},
+		{"back to the start", long, "$0", 0},
+		{"wide character at the edge", strings.Repeat("a", 39) + "世", "$", 19},
+		{"wrapping again", long, "$:set wrap<Enter>", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			typeKeys(e, ":set nowrap<Enter>"+tt.keys)
+			if got := e.View().Left; got != tt.left {
+				t.Errorf("Left = %d, want %d", got, tt.left)
+			}
+		})
+	}
+}

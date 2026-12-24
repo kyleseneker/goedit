@@ -32,12 +32,13 @@ type Settings struct {
 	RelativeNumber bool
 	HighlightFound bool
 	Syntax         bool // color text according to its language
+	Wrap           bool // continue long lines on the next row
 	Clipboard      bool // yank to and put from the system clipboard by default
 }
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true}
 }
 
 // Clipboard gives access to the system clipboard.

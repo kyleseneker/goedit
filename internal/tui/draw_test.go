@@ -79,10 +79,16 @@ func TestScreen(t *testing.T) {
 		{"narrow window drops numbers", "one\n", "l", 12, 3, []string{
 			"one", " NORMAL  f", "",
 		}, 1, 0},
-		{"scrolled sideways", "0123456789abcdefghijklmnop\n", "$", 24, 3, []string{
+		{"scrolled sideways", "0123456789abcdefghijklmnop\n", ":set nowrap<Enter>$", 24, 3, []string{
 			"  1 fghijklmnop", " NORMAL  f     1/1:26", "",
 		}, 14, 0},
-		{"wide character cut by the edge", "世世世世世世世世世世世\n", ":set nonu<Enter>8l", 15, 3, []string{
+		{"cut off at the right", "0123456789abcdefghijklmnop\n", ":set nowrap<Enter>", 24, 3, []string{
+			"  1 0123456789abcdefghij", " NORMAL  f      1/1:1", "",
+		}, 4, 0},
+		{"wrapped", "one two three four five\nsix\n", "$", 18, 6, []string{
+			"  1 one two three", "    four five", "  2 six", "~", " NORMAL  f 1/2:23", "",
+		}, 12, 1},
+		{"wide character cut by the edge", "世世世世世世世世世世世\n", ":set nonu nowrap<Enter>8l", 15, 3, []string{
 			" 世世世世世世", " NORMAL  f", "",
 		}, 7, 0},
 		{"unnamed", "one\n", ":enew<Enter>", 40, 3, []string{
@@ -145,6 +151,7 @@ func TestHighlighting(t *testing.T) {
 		{"selection wins", "aXbX\n", "/X<Enter>v", ".s.f."},
 		{"stand-in", "a\x01b\n", "", ".ee.."},
 		{"tab", "a\tb\n", "lv", ".sss."},
+		{"wrapped", "aaaa bbbb cccc dddd eeee\n", "V", "ssssssssssssssssssss"},
 		{"empty matches", "ab\n", "/x*<Enter>", "....."},
 	}
 	for _, tt := range tests {
@@ -184,7 +191,8 @@ func TestSyntaxColors(t *testing.T) {
 		{"turned off", "if 1\n", ":set ft=go nosyn<Enter>", "...."},
 		{"heading", "# a\n", ":set ft=markdown<Enter>", "BBB"},
 		{"stand-ins stay visible", "\"\x01\"\n", ":set ft=go<Enter>", "2112"},
-		{"scrolled sideways", "if 123456789012345678 \"a\"\n", ":set ft=go<Enter>$", "3333333.222"},
+		{"scrolled sideways", "if 123456789012345678 \"a\"\n", ":set ft=go nowrap<Enter>$", "3333333.222"},
+		{"wrapped", `x "aaa bbb ccc ddd eee fff ggg hhh iii jjj" 1`, ":set ft=go<Enter>$", "22222222222222222222"},
 		{"updated while typing", "if a\n", ":set ft=go<Enter>i\"<Esc>", "22222"},
 	}
 	for _, tt := range tests {

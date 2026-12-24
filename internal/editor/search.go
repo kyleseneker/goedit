@@ -143,9 +143,10 @@ func isASCIIWord(b byte) bool {
 func (e *Editor) askSearch(c command) {
 	v := e.View()
 	backward := c.name == "?"
-	origin, top, left := v.Cursor, v.Top, v.Left
+	origin, top, left := v.Cursor, v.top(), v.Left
 	restore := func() {
-		v.Cursor, v.Top, v.Left = origin, top, left
+		v.Cursor, v.Left = origin, left
+		v.setTop(top)
 	}
 	p := &prompt{label: c.name, cancel: restore}
 	p.change = func(s string) {

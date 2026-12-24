@@ -93,16 +93,7 @@ type Cell struct {
 // back as a visible stand-in, so a file's contents can never act as terminal
 // commands.
 func Cells(s string, tab int) iter.Seq[Cell] {
-	return func(yield func(Cell) bool) {
-		col := 0
-		for i := 0; i < len(s); {
-			c := cell(s, i, col, tab)
-			if !yield(c) {
-				return
-			}
-			i, col = c.End, c.Col+c.Width
-		}
-	}
+	return Row{End: len(s)}.Cells(s, tab)
 }
 
 func cell(s string, i, col, tab int) Cell {
