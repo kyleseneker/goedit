@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // Mode decides what a key press means.
@@ -278,9 +279,14 @@ func (e *Editor) selected() span {
 	return span{from, to, false}
 }
 
-// SelectedIn returns the selected byte range of line n in a window. The end is
-// one past the line's length if the line break is selected too.
+// SelectedIn returns the selected byte range of line n in a window, or the one
+// that a question is about. The end is one past the line's length if the line
+// break is selected too.
 func (e *Editor) SelectedIn(v *View, n int) (from, to int, ok bool) {
+	if p := e.prompt; p != nil && p.about != nil && v == e.View() && n == p.about.from.Line {
+		from = text.Snap(v.Line(n), p.about.from.Col)
+		return from, max(p.about.to.Col, from+1), true
+	}
 	if !e.selecting() || v != e.View() {
 		return 0, 0, false
 	}

@@ -104,6 +104,9 @@ func TestScreen(t *testing.T) {
 		{"one above the other", "one\ntwo\n", "<C-w>s<C-w>jl", 30, 6, []string{
 			"  1 one", " f" + strings.Repeat(" ", 22) + "1/2:1", "  1 one", "  2 two", " NORMAL  f            1/2:2", "",
 		}, 5, 2},
+		{"question", "aXbX\n", ":s/X/Y/gc<Enter>", 70, 4, []string{
+			"  1 aXbX", "~", " NORMAL  f 1/1:2", "Replace with Y? (y)es (n)o (a)ll (l)ast (q)uit",
+		}, 47, 3},
 		{"tiny", "one\n", "", 1, 1, []string{`"`}, 0, 0},
 		{"very short", "one\n", "", 20, 2, []string{" NORMAL  f  1/1:1", message}, 4, 0},
 	}
@@ -154,6 +157,7 @@ func TestHighlighting(t *testing.T) {
 		{"tab", "a\tb\n", "lv", ".sss."},
 		{"wrapped", "aaaa bbbb cccc dddd eeee\n", "V", "ssssssssssssssssssss"},
 		{"empty matches", "ab\n", "/x*<Enter>", "....."},
+		{"what a question is about", "aXbX\n", ":s/X/Y/gc<Enter>", ".s.f."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

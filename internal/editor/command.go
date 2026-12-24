@@ -459,8 +459,8 @@ func substitute(e *Editor, v *View, x exCommand) {
 		parts = append(parts, "")
 	}
 	pattern, repl, flags := parts[0], parts[1], strings.Join(parts[2:], x.arg[:1])
-	if rest := strings.TrimLeft(flags, "gi "); rest != "" { // better than doing something else than was meant
-		e.fail("Unknown flag: " + rest[:text.Next(rest, 0)] + " (there are only g and i)")
+	if rest := strings.TrimLeft(flags, "cgi "); rest != "" { // better than doing something else than was meant
+		e.fail("Unknown flag: " + rest[:text.Next(rest, 0)] + " (there are only c, g and i)")
 		return
 	}
 	re := e.search.re
@@ -476,6 +476,15 @@ func substitute(e *Editor, v *View, x exCommand) {
 	}
 	if re == nil {
 		e.fail("Nothing to search for yet")
+		return
+	}
+	notFound := "Not found: " + strings.TrimPrefix(re.String(), "(?i)")
+	if strings.Contains(flags, "c") {
+		if !e.confirm(v, x.from, x.to, re, repl, strings.Contains(flags, "g")) {
+			e.fail(notFound)
+			return
+		}
+		e.search.re, e.search.hidden = re, false
 		return
 	}
 	count, lines, last := 0, 0, 0
@@ -510,12 +519,12 @@ func substitute(e *Editor, v *View, x exCommand) {
 		lines++
 	}
 	if count == 0 {
-		e.fail("Not found: " + strings.TrimPrefix(re.String(), "(?i)"))
+		e.fail(notFound)
 		return
 	}
 	e.search.re, e.search.hidden = re, false
 	v.moveTo(v.firstNonBlank(min(last, v.Len()-1)))
-	e.info(plural(count, "replacement") + " on " + plural(lines, "line"))
+	e.info(replaced(count, lines))
 }
 
 // splitUnescaped splits s at each sep that has no backslash before it.

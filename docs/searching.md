@@ -46,12 +46,26 @@ A match never crosses from one line to the next.
 | `:s/old/new/g` | Every match on this line |
 | `:%s/old/new/g` | Every match in the file |
 | `:10,20s/old/new/g` | Every match on lines 10 to 20 |
+| `:%s/old/new/gc` | Every match you say yes to |
 | `:%s/old/new/gi` | Every match, ignoring case even if the pattern has a capital |
 
 With lines selected, `:` starts the command with `'<,'>`, which is the selection.
 
-There's no way to confirm matches one by one, so the `c` flag from Vim is refused. `u` undoes the whole replacement, or
-you can search for the pattern, change the first match, and use `n` and `.` for the ones you want.
+`u` undoes the whole replacement.
+
+### One at a Time
+
+With the `c` flag, goedit goes to each match in turn and shows what it would put there:
+
+| Key | Does |
+|-----|------|
+| `y` | Replace this one |
+| `n` | Leave this one as it is |
+| `a` | Replace this one and all the rest |
+| `l` | Replace this one, then stop |
+| `q` or `Esc` | Stop here |
+
+The text changes as you go. Afterwards, one `u` undoes all of it, and `Ctrl-O` goes back to where you were.
 
 ### In the Replacement
 

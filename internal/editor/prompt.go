@@ -19,6 +19,9 @@ type prompt struct {
 	submit func(string)
 	cancel func() // may be nil
 
+	answer func(Key) // takes every key instead, for a question; may be nil
+	about  *span     // what the question is about
+
 	preview *regexp.Regexp // matches to highlight while typing a search
 
 	past  int    // how far back in history we are; 0 is the line being typed
@@ -36,6 +39,10 @@ func (e *Editor) Prompt() (label, text string, cursor int, ok bool) {
 
 func (e *Editor) promptKey(k Key) {
 	p := e.prompt
+	if p.answer != nil {
+		p.answer(k)
+		return
+	}
 	before := p.text
 	switch k.Code {
 	case Esc:
