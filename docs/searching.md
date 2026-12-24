@@ -50,8 +50,8 @@ A match never crosses from one line to the next.
 
 With lines selected, `:` starts the command with `'<,'>`, which is the selection.
 
-There's no way to confirm matches one by one, so the `c` flag from Vim is refused. `u` undoes the whole replacement, or you can search for the pattern,
-change the first match, and use `n` and `.` for the ones you want.
+There's no way to confirm matches one by one, so the `c` flag from Vim is refused. `u` undoes the whole replacement, or
+you can search for the pattern, change the first match, and use `n` and `.` for the ones you want.
 
 ### In the Replacement
 

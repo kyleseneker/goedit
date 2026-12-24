@@ -44,6 +44,16 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
+## What Isn't Released Yet
+
+These pages describe the newest commit. It has a few things that v0.1.1 doesn't:
+
+- [Marks for what you've changed](files-and-windows.md#what-youve-changed) since you last staged or committed a file.
+- `gc`, which turns lines into comments and back.
+- [Indentation](configuration.md#indentation) that suits the language, in new files.
+
+To get them now, install `@main` or build from source.
+
 ## From Source
 
 ```bash

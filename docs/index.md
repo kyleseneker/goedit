@@ -13,6 +13,9 @@ type text in Insert mode.
 | Edit a first file, a step at a time | [Tutorial](tutorial.md) |
 | Check what's different, if you know Vim | [Differences from Vim](vim-differences.md) |
 
+These pages describe the newest commit, which has [a few things](install.md#what-isnt-released-yet) that the latest release
+doesn't.
+
 If you only need to get in and out: `i` starts typing, `Esc` stops, `:w` saves, and `:q` quits.
 
 ## How the Modes Work
