@@ -39,6 +39,32 @@ func TestLines(t *testing.T) {
 	}
 }
 
+func TestFollow(t *testing.T) {
+	tests := []struct{ name, old, new, want string }{
+		{"same", "a b", "a b", "0 1"},
+		{"added before", "a b", "x y a b", "2 3"},
+		{"added between", "a b", "a x b", "0 2"},
+		{"removed before", "a b c", "c", "0 0 0"},
+		{"removed at the end", "a b", "a", "0 1"}, // which is just past it
+		{"changed", "a b c", "a x c", "0 1 2"},
+		{"changed to more", "a b c", "a x y z c", "0 1 4"},
+		{"changed to less", "a b c d e", "a x e", "0 1 1 1 2"},
+		{"several", "a b c d e f", "a x c e f g", "0 1 2 3 3 4"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			old, got := strings.Fields(tt.old), ""
+			hunks := Lines(old, strings.Fields(tt.new))
+			for n := range old {
+				got += fmt.Sprint(" ", Follow(hunks, n))
+			}
+			if got != " "+tt.want {
+				t.Errorf("got%s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 // Texts with next to nothing in common mustn't take forever.
 func TestTooDifferent(t *testing.T) {
 	var old, new []string

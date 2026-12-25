@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kyleseneker/goedit/internal/diff"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -57,7 +58,16 @@ type edit struct {
 type change struct {
 	id     int // no two in a buffer have the same
 	edits  []edit
-	before Pos // cursor position when the change began
+	before Pos    // cursor position when the change began
+	format format // the one that undoing or redoing it brings back
+}
+
+// format is how a file is written, so that saving preserves it.
+type format struct {
+	crlf      bool
+	bom       bool
+	noEOL     bool // the last line has no line break after it
+	blankLine bool // the file was a lone line break, as opposed to empty
 }
 
 const neverSaved = -1
@@ -74,13 +84,8 @@ type Buffer struct {
 	BeforeChange func()
 
 	lines []string
-
-	// How the file was written, so that saving preserves it.
-	crlf      bool
-	bom       bool
-	noEOL     bool // the last line has no line break after it
-	blankLine bool // the file was a lone line break, as opposed to empty
-	disk      stamp
+	format
+	disk stamp
 
 	undo, redo []change
 	open       change
@@ -223,6 +228,33 @@ func (b *Buffer) DeleteLines(first, last int) {
 	}
 }
 
+// ReplaceLines swaps the lines from first up to end for others. Either may be
+// none, but not both.
+func (b *Buffer) ReplaceLines(first, end int, with []string) {
+	switch s := strings.Join(with, "\n"); {
+	case first == end:
+		b.InsertLines(first, s)
+	case len(with) == 0:
+		b.DeleteLines(first, end-1)
+	default:
+		b.Replace(Pos{first, 0}, Pos{end - 1, len(b.lines[end-1])}, s)
+	}
+}
+
+// Become takes on the text of another buffer and how that is stored, as one
+// change to undo. It returns the lines that differed, which are the only ones
+// it touches. cursor is where undo will return to.
+func (b *Buffer) Become(other *Buffer, cursor Pos) []diff.Hunk {
+	hunks := diff.Lines(b.lines, other.lines)
+	b.Begin(cursor)
+	defer b.Commit()
+	for _, h := range slices.Backward(hunks) {
+		b.ReplaceLines(h.OldFrom, h.OldTo, other.lines[h.NewFrom:h.NewTo])
+	}
+	b.format = other.format
+	return hunks
+}
+
 func (b *Buffer) changing() {
 	if b.BeforeChange != nil {
 		b.BeforeChange()
@@ -259,7 +291,7 @@ func after(p Pos, s string) Pos {
 // Calls nest, and the outermost pair wins. cursor is where undo will return to.
 func (b *Buffer) Begin(cursor Pos) {
 	if b.depth == 0 {
-		b.open = change{before: cursor}
+		b.open = change{before: cursor, format: b.format}
 	}
 	b.depth++
 }
@@ -292,7 +324,7 @@ func (b *Buffer) saved() {
 	if n := len(b.open.edits); n > 0 {
 		last := b.open.edits[n-1]
 		b.record()
-		b.open.before = after(last.start, last.new)
+		b.open = change{before: after(last.start, last.new), format: b.format}
 	}
 	b.savedAt = len(b.undo)
 }
@@ -322,6 +354,7 @@ func (b *Buffer) Undo() (Pos, bool) {
 	for _, e := range slices.Backward(c.edits) {
 		b.splice(e.start, after(e.start, e.new), e.old)
 	}
+	b.format, c.format = c.format, b.format
 	b.redo = append(b.redo, c)
 	return b.Clamp(c.before), true
 }
@@ -337,6 +370,7 @@ func (b *Buffer) Redo() (Pos, bool) {
 	for _, e := range c.edits {
 		b.splice(e.start, after(e.start, e.old), e.new)
 	}
+	b.format, c.format = c.format, b.format
 	b.undo = append(b.undo, c)
 	return b.Clamp(c.edits[0].start), true
 }

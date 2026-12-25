@@ -254,6 +254,7 @@ func TestServerFiles(t *testing.T) {
 		{"changed", "x", "didOpen didChange"},
 		{"saved", "x:w<Enter>", "didOpen didChange didSave"},
 		{"all saved", "x:wa<Enter>", "didOpen didChange didSave"},
+		{"a copy saved", "x:w copy.go<Enter>", "didOpen didChange"},
 		{"another", ":e other.go<Enter>", "didOpen didOpen"},
 		{"not its language", ":e a<Enter>", "didOpen"},
 		{"closed", ":bd<Enter>", "didOpen didClose"},
@@ -426,6 +427,7 @@ func TestServerCrash(t *testing.T) {
 	if len(e.View().problems) > 0 {
 		t.Error("its problems are still there")
 	}
+	typeSlowly(e, "x")
 	typeKeys(e, "x")
 	if e.jobs > 0 {
 		t.Error("it was started again unasked")

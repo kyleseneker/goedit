@@ -1,6 +1,7 @@
 package buffer
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -8,12 +9,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kyleseneker/goedit/internal/diff"
 )
 
 var (
 	// ErrChanged means the file was modified by something else since it was
 	// read, so saving would discard that change.
-	ErrChanged = errors.New("file has changed on disk since it was opened")
+	ErrChanged = errors.New("it has changed on disk")
 	// ErrExists means saving would overwrite a file that was never opened.
 	ErrExists = errors.New("file already exists")
 	// ErrNoName means the buffer has no file name to save to.
@@ -55,26 +61,66 @@ func (s stamp) check(path string) error {
 // create it on saving. Any other problem is an error: handing back an empty
 // buffer for a file that couldn't be read would invite overwriting it.
 func Load(path string) (*Buffer, error) {
+	data, disk, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return loaded(path, data, disk), nil
+}
+
+func loaded(path string, data []byte, disk stamp) *Buffer {
 	b := New(path)
+	b.decode(data)
+	b.disk = disk
+	return b
+}
+
+// readFile returns what a file holds. One that doesn't exist holds nothing.
+func readFile(path string) ([]byte, stamp, error) {
 	// Check before opening, because opening a pipe can block forever.
 	fi, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return b, nil
+		return nil, stamp{}, nil
 	case err != nil:
-		return nil, err
+		return nil, stamp{}, err
 	case fi.IsDir():
-		return nil, fmt.Errorf("%s is a directory", path)
+		return nil, stamp{}, fmt.Errorf("%s is a directory", path)
 	case !fi.Mode().IsRegular():
-		return nil, fmt.Errorf("%s is not a regular file", path)
+		return nil, stamp{}, fmt.Errorf("%s is not a regular file", path)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, stamp{}, err
 	}
-	b.decode(data)
-	b.disk = stampOf(data)
-	return b, nil
+	return data, stampOf(data), nil
+}
+
+// Newer returns a function that reads the file again. It gives nil if the file
+// still holds what it did when the buffer last read or wrote it. If the file is
+// gone, it gives a buffer that is new. Reading can take a while, so the function
+// may be called on another goroutine.
+func (b *Buffer) Newer() func() (*Buffer, error) {
+	path, seen := b.Path, b.disk
+	return func() (*Buffer, error) {
+		data, now, err := readFile(path)
+		if err != nil || now == seen {
+			return nil, err
+		}
+		return loaded(path, data, now), nil
+	}
+}
+
+// SameAs reports whether two buffers were read from files that held the same.
+func (b *Buffer) SameAs(other *Buffer) bool { return b.disk == other.disk }
+
+// Reread takes on what was read from the buffer's file later on. That can be
+// undone, which leaves the old text to be saved like any other change.
+func (b *Buffer) Reread(now *Buffer, cursor Pos) []diff.Hunk {
+	hunks := b.Become(now, cursor)
+	b.disk = now.disk
+	b.saved()
+	return hunks
 }
 
 // IsNew reports whether the buffer has no file on disk yet.
@@ -114,26 +160,43 @@ func (b *Buffer) SaveAs(path string, force bool) error {
 	return writeFile(path, b.Bytes(), stamp{}, force)
 }
 
-const recoverySuffix = ".goedit-save"
+const (
+	recoverySuffix = ".goedit-save"
+	untitled       = "untitled" // what a file without a name is rescued as
+)
 
-// Recovered returns the path of text rescued from an earlier crash while
-// editing this file, or "" if there is none.
-func (b *Buffer) Recovered() string {
-	if name := b.Path + recoverySuffix; b.Path != "" {
-		if _, err := os.Stat(name); err == nil {
-			return name
+// Recovered returns the paths of what was rescued from earlier crashes while
+// editing this file, the latest first.
+func (b *Buffer) Recovered() []string {
+	base := cmp.Or(b.Path, untitled) + recoverySuffix
+	dir, name := filepath.Split(base)
+	entries, _ := os.ReadDir(cmp.Or(dir, ".")) // if this fails, there is nothing to offer
+	type rescued struct {
+		path string
+		time time.Time
+	}
+	var all []rescued
+	for _, entry := range entries {
+		rest, ok := strings.CutPrefix(entry.Name(), name)
+		if !ok || rest != "" && (rest[0] != '.' || strings.Trim(rest[1:], "0123456789") != "") {
+			continue
+		}
+		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
+			all = append(all, rescued{base + rest, info.ModTime()})
 		}
 	}
-	return ""
+	slices.SortStableFunc(all, func(a, b rescued) int { return b.time.Compare(a.time) })
+	var paths []string
+	for _, r := range all {
+		paths = append(paths, r.path)
+	}
+	return paths
 }
 
 // WriteRecovery saves the text beside its file after a crash, never replacing
 // anything, and returns the path used.
 func (b *Buffer) WriteRecovery() (string, error) {
-	base := b.Path
-	if base == "" {
-		base = "untitled"
-	}
+	base := cmp.Or(b.Path, untitled)
 	var err error
 	for _, dir := range []string{filepath.Dir(base), os.TempDir()} {
 		for i := range 100 {
@@ -198,7 +261,13 @@ func writeFile(path string, data []byte, seen stamp, force bool) error {
 	if err == nil {
 		_ = probe.Close()
 	}
-	check := func() error { return seen.check(path) }
+	check := func() error {
+		err := seen.check(path)
+		if errors.Is(err, ErrChanged) && stampOf(data).check(path) == nil {
+			return nil // to what is being saved
+		}
+		return err
+	}
 	if force {
 		check = func() error { return nil }
 	}

@@ -44,6 +44,18 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
+## What Isn't Released Yet
+
+These pages describe the newest commit. It has a few things that v0.2.0 doesn't:
+
+- goedit notices when [another program changes a file](files-and-windows.md#when-another-program-changes-a-file) you have
+  open.
+- [`:diff`](files-and-windows.md#comparing), which compares your text with the file on disk or another file.
+- [`:recover`](saving.md#after-a-crash), which brings back what a crash left unsaved.
+- `u` after `:e!`, which brings back the changes you dropped.
+
+To get them now, install `@main` or build from source.
+
 ## From Source
 
 ```bash

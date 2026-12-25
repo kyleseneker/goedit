@@ -19,10 +19,12 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
 | Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
 | Quickfix list | `]q`, `[q`, `:cn`, and `:cp` go through [the last results you chose from](finding.md#going-through-results). There's no `:copen`; `Space` `'` brings the list back |
+| `:diff` | It [marks the differences](files-and-windows.md#comparing) in the margin, instead of showing two windows side by side. `Space` `z` is Vim's `do`; there's no `dp` |
+| Files changed by other programs | They're [read again](files-and-windows.md#when-another-program-changes-a-file) if you had nothing to save, as with `autoread` |
 | `:help` | It [lists what matches](finding.md#finding-help) and shows these docs, not Vim's |
 | `K` | It asks the language server instead of opening a manual page |
 | Indentation | Taken from the file when you open it, ahead of your settings |
-| Swap files | There are none. [Recovery](saving.md#after-a-crash) works another way |
+| Swap files | There are none. [`:recover`](saving.md#after-a-crash) brings back a copy written during a crash |
 
 ## What Isn't There
 

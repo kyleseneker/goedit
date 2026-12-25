@@ -196,6 +196,7 @@ func (e *Editor) HandleKey(k Key) {
 // catchUp follows up on anything that may have happened.
 func (e *Editor) catchUp() {
 	e.dropHelp()
+	e.syncDisk()
 	e.arrange()
 	e.syncServers()
 	e.syncGit()
@@ -246,8 +247,12 @@ func (e *Editor) feed(keys []Key) {
 // Warn shows a message as an error.
 func (e *Editor) Warn(msg string) { e.message, e.isError = msg, true }
 
-// Say shows a message.
-func (e *Editor) Say(msg string) { e.info(msg) }
+// Welcome shows a message to someone who starts with nothing open, unless there
+// is something from a crash to mention.
+func (e *Editor) Welcome(msg string) {
+	e.info(msg)
+	e.mentionRescued(e.View().File)
+}
 
 func (e *Editor) info(msg string) { e.message, e.isError = msg, false }
 

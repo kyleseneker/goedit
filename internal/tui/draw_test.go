@@ -107,6 +107,9 @@ func TestScreen(t *testing.T) {
 		{"question", "aXbX\n", ":s/X/Y/gc<Enter>", 70, 4, []string{
 			"  1 aXbX", "~", " NORMAL  f 1/1:2", "Replace with Y? (y)es (n)o (a)ll (l)ast (q)uit",
 		}, 47, 3},
+		{"compared", "one\n", ":diff tui.go<Enter>", 45, 3, []string{
+			"  1▎one", " NORMAL  f  [compared with tui.go]      1/1:1", "1 difference from tui.go (]c goes to the next",
+		}, 4, 0},
 		{"tiny", "one\n", "", 1, 1, []string{`"`}, 0, 0},
 		{"very short", "one\n", "", 20, 2, []string{" NORMAL  f  1/1:1", message}, 4, 0},
 	}
@@ -318,7 +321,9 @@ func TestSigns(t *testing.T) {
 			term := newTerminal(t, tt.w, 6, tt.content)
 			term.ed.GitCopy = func(string) ([]byte, bool) { return []byte(tt.before), true }
 			term.ed.Refresh()
-			term.ed.Do(<-term.ed.Tasks())
+			for range 2 { // what Git has, and what is on disk
+				term.ed.Do(<-term.ed.Tasks())
+			}
 			draw(term.screen, term.ed)
 			term.screen.Show()
 			var got []string

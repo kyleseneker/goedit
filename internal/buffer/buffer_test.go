@@ -2,6 +2,7 @@ package buffer
 
 import (
 	"bytes"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -111,6 +112,12 @@ func TestWholeLines(t *testing.T) {
 		{"delete all", func(b *Buffer) { b.DeleteLines(0, 2) }, ""},
 		{"insert first", func(b *Buffer) { b.InsertLines(0, "x\ny") }, "x\ny\na\nb\nc"},
 		{"insert last", func(b *Buffer) { b.InsertLines(3, "x") }, "a\nb\nc\nx"},
+		{"replace one", func(b *Buffer) { b.ReplaceLines(1, 2, []string{"x", "", "y"}) }, "a\nx\n\ny\nc"},
+		{"replace all", func(b *Buffer) { b.ReplaceLines(0, 3, []string{"x"}) }, "x"},
+		{"replace with an empty one", func(b *Buffer) { b.ReplaceLines(1, 2, []string{""}) }, "a\n\nc"},
+		{"replace with none", func(b *Buffer) { b.ReplaceLines(0, 2, nil) }, "c"},
+		{"replace none", func(b *Buffer) { b.ReplaceLines(1, 1, []string{"x", ""}) }, "a\nx\n\nb\nc"},
+		{"replace none at the end", func(b *Buffer) { b.ReplaceLines(3, 3, []string{"x"}) }, "a\nb\nc\nx"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -244,6 +251,94 @@ func TestUndoRetracesRandomEdits(t *testing.T) {
 			if got := b.Slice(Pos{}, b.End()); got != states[i] {
 				t.Fatalf("redo to state %d gave %q, want %q", i, got, states[i])
 			}
+		}
+	}
+}
+
+func TestBecome(t *testing.T) {
+	tests := []struct{ name, from, to, changes string }{
+		{"the same", "a\nb\n", "a\nb\n", "[]"},
+		{"a line changed", "a\nb\nc\n", "a\nx\nc\n", "[{{1 0} {1 1} {1 1}}]"},
+		{"lines added and removed", "a\nb\nc\nd\n", "x\na\nb\nd\n", "[{{2 0} {3 0} {2 0}} {{0 0} {0 0} {1 0}}]"},
+		{"a line added at the end", "a\n", "a\nb\n", "[{{0 1} {0 1} {1 1}}]"},
+		{"to nothing", "a\nb\n", "", "[{{0 0} {1 1} {0 0}}]"},
+		{"from nothing", "", "a\nb\n", "[{{0 0} {0 0} {1 1}}]"},
+		{"other line breaks", "a\nb\n", "a\r\nb\r\n", "[]"},
+		{"other line breaks and text", "a\r\nb\r\n", "a\nx\n", "[{{1 0} {1 1} {1 1}}]"},
+		{"line breaks that no longer agree", "a\r\nb\r\n", "a\r\nb\n", "[{{0 0} {0 1} {0 2}}]"},
+		{"a missing line break at the end", "a\nb\n", "a\nb", "[]"},
+		{"a byte order mark", "a\n", "\ufeffa\n", "[]"},
+		{"nothing to a blank line", "", "\n", "[]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := FromString(tt.from)
+			changes := []Change{}
+			b.OnChange = func(c Change) { changes = append(changes, c) }
+			b.Become(FromString(tt.to), Pos{})
+			if got := string(b.Bytes()); got != tt.to {
+				t.Errorf("became %q, want %q", got, tt.to)
+			}
+			if got := fmt.Sprint(changes); got != tt.changes {
+				t.Errorf("changed %s, want %s", got, tt.changes)
+			}
+		})
+	}
+}
+
+// However two texts and the way they are stored differ, one can become the
+// other, and undo and redo go back and forth between exactly those.
+func TestBecomeAnything(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	bits := []string{"a", "b", "c", "\n", "\n", "\r\n", "\r\n", "\r", "é", "\xff"}
+	random := func() string {
+		s := []string{"", "", "", bom}[r.IntN(4)]
+		for range r.IntN(12) {
+			s += bits[r.IntN(len(bits))]
+		}
+		if r.IntN(2) == 0 { // or else hardly any would have only Windows line breaks
+			s = strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "\r\n")
+		}
+		return s
+	}
+	for range 5000 {
+		one, two, three := random(), random(), random()
+		b := FromString(one)
+		for _, s := range []string{two, three} {
+			if b.Become(FromString(s), Pos{}); string(b.Bytes()) != s {
+				t.Fatalf("from %q, %q became %q", one, s, b.Bytes())
+			}
+		}
+		for b.Undoable() != 0 {
+			b.Undo()
+		}
+		// If only the way it is stored changed, there is no step back from that.
+		if got := string(b.Bytes()); !slices.Equal(b.lines, FromString(one).lines) || !slices.Contains([]string{one, two, three}, got) {
+			t.Fatalf("by way of %q and %q, %q came back as %q", two, three, one, got)
+		}
+		for b.Redoable() != 0 {
+			b.Redo()
+		}
+		if got := string(b.Bytes()); got != three {
+			t.Fatalf("by way of %q and %q, redoing gave %q, want %q", one, two, got, three)
+		}
+	}
+}
+
+// Undoing a change to how a file is stored has to undo that too, or carriage
+// returns could be doubled or lost.
+func TestUndoFormat(t *testing.T) {
+	const one, two = "a\r\nb\n", "a\r\nc\r\n"
+	b := FromString(one)
+	b.Become(FromString(two), Pos{})
+	b.Insert(b.End(), "!")
+	b.Undo()
+	for range 2 {
+		if b.Undo(); string(b.Bytes()) != one {
+			t.Errorf("undo gave %q, want %q", b.Bytes(), one)
+		}
+		if b.Redo(); string(b.Bytes()) != two {
+			t.Errorf("redo gave %q, want %q", b.Bytes(), two)
 		}
 	}
 }

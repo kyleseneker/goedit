@@ -174,6 +174,7 @@ func TestSuggestLate(t *testing.T) {
 		{"while typing on", above, "!<Enter>?", "import\n\nfmt.Printf!\n?|\nlast", ""},
 		{"after a change above", above, "<Esc>kixy<Esc>", "x|y\nfmt.Printf\nlast", changed},
 		{"after reading it again", above, "<Esc>:e!<Enter>", "\nfmt|.\nlast", changed},
+		{"after undoing it", above, "<Esc>u", "\nfmt|.\nlast", changed},
 		{"further down", below, "", "\nfmt.Printf|\nend\nlast", ""},
 		{"further down while typing on", below, "<Enter>", "\nfmt.Printf\n|\nlast", changed},
 		{"nowhere", below + "," + textEdit(9, 0, 9, 0, "x"), "", "\nfmt.Printf|\nlast", "gopls: the changes to main.go make no sense, so none were made"},
@@ -194,7 +195,8 @@ func TestSuggestLate(t *testing.T) {
 	}
 
 	e, _ := coding(t, "fmt.\n", answers{"textDocument/completion": printers})
-	typeKeys(e, ":set nosuggest<Enter>AP")
+	typeSlowly(e, ":set nosuggest<Enter>AP")
+	typeKeys(e, "r")
 	if e.jobs > 0 {
 		t.Error("it asked for suggestions that aren't wanted")
 	}

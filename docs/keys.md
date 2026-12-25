@@ -184,6 +184,8 @@ These work on [what you've changed](files-and-windows.md#what-youve-changed) sin
 | `Space` `c` | Show what was here before |
 | `Space` `z` | Take back the change here |
 
+After [`:diff`](files-and-windows.md#comparing), they work on the differences from another version of the file instead.
+
 ### Everything Else
 
 | Keys | Does |

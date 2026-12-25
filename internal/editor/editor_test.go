@@ -224,16 +224,23 @@ func TestRecover(t *testing.T) {
 	}
 }
 
-func TestSayAndWarn(t *testing.T) {
+func TestWelcomeAndWarn(t *testing.T) {
+	t.Chdir(t.TempDir())
 	e := open(t, "")
 	tests := []struct {
 		say     func(string)
 		isError bool
-	}{{e.Say, false}, {e.Warn, true}}
+	}{{e.Welcome, false}, {e.Warn, true}}
 	for _, tt := range tests {
 		tt.say("hi")
 		if msg, isError := e.Message(); msg != "hi" || isError != tt.isError {
 			t.Errorf("got message %q (error %v)", msg, isError)
 		}
+	}
+
+	write(t, "untitled.goedit-save", "from a crash\n")
+	e.Welcome("hi")
+	if msg, _ := e.Message(); msg != "Unsaved changes from a crash are in untitled.goedit-save (:recover brings them back)" {
+		t.Errorf("got message %q", msg)
 	}
 }

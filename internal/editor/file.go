@@ -28,8 +28,11 @@ type File struct {
 	doc      document // what the language server knows
 	problems []Problem
 	git      tracked
-	help     string     // the title, if this is a page of the documentation
-	waiting  *exCommand // to save once the language server has formatted the text
+	other    *other // what the user asked to compare it with, if anything
+	disk     disk
+	rescued  *buffer.Buffer // the copy from a crash that its text came from, until that is saved
+	help     string         // the title, if this is a page of the documentation
+	waiting  *exCommand     // to save once the language server has formatted the text
 
 	real struct{ of, path string } // see File.realPath
 
@@ -38,22 +41,12 @@ type File struct {
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
-	f := &File{marks: map[string]buffer.Pos{}}
-	e.setBuffer(f, b)
-	e.chooseIndent(f)
-	return f
-}
-
-// setBuffer gives a file its text, or replaces it.
-func (e *Editor) setBuffer(f *File, b *buffer.Buffer) {
-	f.Buffer = b
+	f := &File{Buffer: b, marks: map[string]buffer.Pos{}}
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
 	b.BeforeChange = func() { e.finishSaving(f) }
-	f.doc.resend = true
-	f.problems = nil
-	f.git.asked, f.git.compared = false, false
-	f.setLanguage(f.language)
 	f.detectLanguage()
+	e.chooseIndent(f)
+	return f
 }
 
 // detectLanguage works out what a file is written in, unless that is known. It
@@ -88,8 +81,8 @@ func (e *Editor) Colors(f *File, line int) []syntax.Span {
 // steady returns a function that reports whether a file still has the text that
 // it has now.
 func (f *File) steady() func() bool {
-	b, version := f.Buffer, f.Version() // reading it again starts a new count
-	return func() bool { return f.Buffer == b && f.Version() == version }
+	version := f.Version()
+	return func() bool { return f.Version() == version }
 }
 
 // changed keeps every position in a file pointing at the same text when the
@@ -151,6 +144,9 @@ func (f *File) describe() string {
 	}
 	if format := f.Format(); format != "" {
 		s += " [" + format + "]"
+	}
+	if note := f.Note(); note != "" {
+		s += " [" + note + "]"
 	}
 	return s
 }
@@ -247,9 +243,7 @@ func (e *Editor) openFile(path string) error {
 	}
 	f := e.add(b)
 	e.info(f.describe())
-	if name := f.Recovered(); name != "" {
-		e.info("Unsaved changes from a crash are in " + name)
-	}
+	e.mentionRescued(f)
 	return nil
 }
 

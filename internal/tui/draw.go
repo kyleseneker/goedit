@@ -153,7 +153,8 @@ func cursorAt(win editor.Window) (x, y int) {
 	return win.X + win.View.Gutter + x, win.Y + y
 }
 
-// drawSign marks a row of a line that differs from Git's copy. What was removed
+// drawSign marks a row of a line that differs from what the file is compared
+// with, which is usually Git's copy. What was removed
 // shows as an edge between two lines, so only on the first or last row.
 func drawSign(s tcell.Screen, sign editor.Sign, first, last bool, x, y int) {
 	switch {
@@ -327,6 +328,9 @@ func drawStatus(s tcell.Screen, e *editor.Editor, win editor.Window) {
 	after := ""
 	if v.Modified() {
 		after = " +"
+	}
+	if note := v.Note(); note != "" {
+		after += "  [" + note + "]"
 	}
 	if win.Focused {
 		style, left = statusBar, " "+e.Mode().String()+"  "

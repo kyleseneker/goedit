@@ -37,7 +37,7 @@ func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*Fi
 		}
 		t.file.Commit()
 		places += len(t.made)
-		made = append(made, part{t.file, t.file.Buffer, t.file.Undoable()})
+		made = append(made, part{t.file, t.file.Undoable()})
 	}
 	switch {
 	case places == 0:
@@ -155,15 +155,14 @@ func (e *Editor) propose(title string, s *server, w lsp.WorkspaceEdit, steady fu
 // part is what a change to several files did to one of them.
 type part struct {
 	file   *File
-	buffer *buffer.Buffer // the file may have been read again since
 	change int
 }
 
 // made reports whether the change is the last one made to the file.
-func (p part) made() bool { return p.file.Buffer == p.buffer && p.buffer.Undoable() == p.change }
+func (p part) made() bool { return p.file.Undoable() == p.change }
 
 // undone reports whether it is the last one that was undone.
-func (p part) undone() bool { return p.file.Buffer == p.buffer && p.buffer.Redoable() == p.change }
+func (p part) undone() bool { return p.file.Redoable() == p.change }
 
 // undoWide takes back the last change to several files, in all of them or not
 // at all. It may have been undone in some already.

@@ -114,7 +114,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 		ed.Show(0)
 	}
 	if len(o.files) == 0 {
-		ed.Say("Type :help for help, or :q to quit")
+		ed.Welcome("Type :help for help, or :q to quit")
 	}
 	if o.command != "" {
 		ed.Execute(o.command)

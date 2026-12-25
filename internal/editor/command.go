@@ -75,6 +75,9 @@ func init() {
 	}, "wqa", "wqall", "xa", "xall")
 
 	add(edit, "e", "edit")
+	add(compareWith, "diff")
+	add(func(_ *Editor, v *View, _ exCommand) { v.compare(nil) }, "diffo", "diffoff")
+	add(restore, "rec", "recover")
 	add(func(e *Editor, _ *View, _ exCommand) { e.add(buffer.New("")) }, "enew")
 	add(splitCommand(false), "sp", "split")
 	add(splitCommand(true), "vs", "vsplit")
@@ -248,8 +251,8 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 	}
 	s := f.doc.server
 	if !e.FormatOnSave || !s.ready() || !s.Can(formatting) {
-		if e.write(f, x) && then != nil {
-			then()
+		if e.write(f, x) {
+			e.afterSaving(f, then)
 		}
 		return
 	}
@@ -266,8 +269,8 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 			x.note = ", not formatted: " + oneLine(err.Error())
 		}
 		// By now it may no longer be the time to close anything.
-		if idle := e.View() == v && e.idle(); e.write(f, x) && idle && then != nil {
-			then()
+		if idle := e.View() == v && e.idle(); e.write(f, x) && idle {
+			e.afterSaving(f, then)
 		}
 	})
 }
@@ -296,20 +299,26 @@ func (e *Editor) write(f *File, x exCommand) bool {
 		err = f.Save(x.bang)
 	}
 	if err != nil {
-		e.saveFailed(path, err)
+		e.saveFailed(f, path, err)
 		return false
 	}
 	if f.detectLanguage() { // it may have a name now, or a first line
 		e.chooseIndent(f)
 	}
-	e.saved(f)
+	if f.Path == path { // or else it is only a copy
+		e.saved(f)
+	}
 	e.info(fmt.Sprintf("%q saved, %s", path, plural(f.Len(), "line")) + x.note)
 	return true
 }
 
-func (e *Editor) saveFailed(path string, err error) {
+func (e *Editor) saveFailed(f *File, path string, err error) {
 	hint := ""
-	if errors.Is(err, buffer.ErrChanged) || errors.Is(err, buffer.ErrExists) {
+	switch {
+	case errors.Is(err, buffer.ErrChanged):
+		hint = " (:diff compares, :w! overwrites)"
+		e.look([]*File{f}, true)
+	case errors.Is(err, buffer.ErrExists):
 		hint = " (add ! to overwrite)"
 	}
 	e.fail(fmt.Sprintf("Can't save %s: %v%s", path, err, hint))
@@ -328,7 +337,7 @@ func (e *Editor) saveAll(force bool) bool {
 		}
 		if err := f.Save(force); err != nil {
 			e.reveal(f) // it needs attention
-			e.saveFailed(f.Name(), err)
+			e.saveFailed(f, f.Name(), err)
 			return false
 		}
 		e.saved(f)
@@ -391,8 +400,7 @@ func edit(e *Editor, v *View, x exCommand) {
 		e.fail("Can't open " + v.Path + ": " + err.Error())
 		return
 	}
-	e.setBuffer(v.File, b)
-	v.moveTo(v.Cursor)
+	e.reread(v.File, b)
 	e.info(v.describe())
 }
 

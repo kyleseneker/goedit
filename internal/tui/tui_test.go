@@ -282,7 +282,9 @@ func TestFocus(t *testing.T) {
 			t.Fatal(err)
 		}
 		if tt.focused {
-			term.ed.Do(<-term.ed.Tasks())
+			for range 2 { // what Git has, and what is on disk
+				term.ed.Do(<-term.ed.Tasks())
+			}
 		}
 		if asked != tt.want {
 			t.Errorf("asked %d times, want %d", asked, tt.want)

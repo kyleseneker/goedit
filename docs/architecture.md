@@ -75,6 +75,7 @@ the cursor. They also check that undo restores the original.
 | A `:` command | `internal/editor/command.go` |
 | Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
 | The marks for Git | `internal/editor/git.go` |
+| What happens when files change on disk, `:diff`, or `:recover` | `internal/editor/disk.go`, `compare.go`, `rescue.go` |
 | Which language servers there are | `internal/editor/server.go` |
 | A setting | `internal/editor/settings.go` |
 | A language's colors | `internal/syntax/languages.go` |

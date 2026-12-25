@@ -70,12 +70,47 @@ Files that Git doesn't have get no marks, and nor do ones kept in Git LFS. `:set
 | `:w` | Save |
 | `:w name` | Save a copy as `name`, and carry on with the original |
 | `:wa` | Save every file that has changed |
-| `:e!` | Go back to what's on disk, dropping your changes |
+| `:e!` | Go back to what's on disk, dropping your changes; `u` brings them back |
 
 If the file has no name yet, `:w` asks for one, and `:w name` gives it that name.
 
 goedit refuses to save over changes another program has made, over a file you didn't open, or to a read-only file. It
 says why, and `:w!` goes ahead anyway. [How Saving Works](saving.md) has the details.
+
+## When Another Program Changes a File
+
+Say you switch branches in another terminal, or a formatter rewrites a file you have open. When you come back, goedit
+looks at the open files again.
+
+If you had nothing to save in a file, goedit shows what's there now. `u` goes back to the text from before.
+
+If you did, it leaves your text alone and tells you. `[changed on disk]` stays beside the name until you decide:
+
+| Command | Does |
+|---------|------|
+| `:diff` | [Mark the differences](#comparing), so you can put the two together |
+| `:e!` | Take what's on disk; `u` brings yours back |
+| `:w!` | Save yours over it |
+
+If the file is gone, it says `[not on disk]`, and `:w` puts it back.
+
+Some terminals don't say when you come back. Then goedit finds out when you first change the file, or when you save it.
+
+## Comparing
+
+`:diff` marks how your text differs from the file on disk. It borrows [the marks for Git](#what-youve-changed) and their
+keys, in any folder:
+
+| Keys | Does |
+|------|------|
+| `]c` `[c` | Go to the next or previous difference |
+| `Space` `c` | Show what the file on disk has here |
+| `Space` `z` | Take that instead of yours; `u` undoes it |
+
+`:diff name` compares with another file. If you have that one open, it's with the text as you typed `:diff`, saved or
+not.
+
+`:diffoff` goes back to the marks for Git. So does saving or rereading the file, if you were comparing it with itself.
 
 ## Quitting
 

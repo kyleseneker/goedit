@@ -37,7 +37,7 @@ func TestCopyAttrsFromMissingFile(t *testing.T) {
 	write(t, to, "a", 0o644)
 	before, _ := unix.Listxattr(to, nil)
 	copyAttrs(filepath.Join(t.TempDir(), "missing"), to)
-	if after, _ := unix.Listxattr(to, nil); after != before || read(t, to) != "a" {
+	if after, _ := unix.Listxattr(to, nil); after != before || contents(t, to) != "a" {
 		t.Errorf("the target was changed: %d bytes of attribute names, was %d", after, before)
 	}
 }

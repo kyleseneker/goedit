@@ -3,7 +3,6 @@ package editor
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/diff"
@@ -17,7 +16,7 @@ type tracked struct {
 	has    bool     // Git has the file
 	before []string // its lines
 
-	compared bool // hunks are for the text at a version
+	compared bool // hunks are for the text at a version, and nothing else has changed
 	version  int
 	hunks    []diff.Hunk
 }
@@ -35,15 +34,6 @@ const (
 
 func gitActions() map[string]action {
 	return map[string]action{"]c": {run: nextHunk(1)}, "[c": {run: nextHunk(-1)}}
-}
-
-// Refresh looks again at what other programs may have changed, for when the
-// user has been away.
-func (e *Editor) Refresh() {
-	for _, f := range e.files {
-		f.git.asked = false
-	}
-	e.syncGit()
 }
 
 // syncGit fetches Git's copy of the files on screen.
@@ -77,19 +67,29 @@ func textLines(b *buffer.Buffer) []string {
 	return b.Lines()
 }
 
-// hunks returns how a file differs from Git's copy.
+// before returns the lines that a file is compared with, which are Git's unless
+// the user asked for something else.
+func (e *Editor) before(f *File) (lines []string, ok bool) {
+	if f.other != nil {
+		return f.other.lines, true
+	}
+	return f.git.before, f.git.has && e.Git
+}
+
+// hunks returns how a file differs from what it is compared with.
 func (e *Editor) hunks(f *File) []diff.Hunk {
-	g := &f.git
-	if !g.has || !e.Git {
+	before, ok := e.before(f)
+	if !ok {
 		return nil
 	}
+	g := &f.git
 	if !g.compared || g.version != f.Version() {
-		g.hunks, g.version, g.compared = diff.Lines(g.before, textLines(f.Buffer)), f.Version(), true
+		g.hunks, g.version, g.compared = diff.Lines(before, textLines(f.Buffer)), f.Version(), true
 	}
 	return g.hunks
 }
 
-// Sign returns how a line of a file differs from Git's copy.
+// Sign returns how a line of a file differs from what the file is compared with.
 func (e *Editor) Sign(f *File, line int) Sign {
 	for _, h := range e.hunks(f) {
 		switch {
@@ -156,6 +156,9 @@ func nextOf(n, dir int, from func(i int) int) int {
 
 // unchanged says why there are no changes to show.
 func (e *Editor) unchanged(f *File) string {
+	if f.other != nil {
+		return f.other.same()
+	}
 	if !f.git.has || !e.Git {
 		return "Git doesn't have this file"
 	}
@@ -194,7 +197,8 @@ func (e *Editor) showHunk() {
 			e.popup = append(e.popup, l)
 		}
 	}
-	add("-", v.git.before[h.OldFrom:h.OldTo])
+	before, _ := e.before(v.File)
+	add("-", before[h.OldFrom:h.OldTo])
 	add("+", textLines(v.Buffer)[h.NewFrom:h.NewTo])
 }
 
@@ -205,15 +209,16 @@ func (e *Editor) undoHunk() {
 	if !ok {
 		return
 	}
-	old := strings.Join(v.git.before[h.OldFrom:h.OldTo], "\n")
-	switch {
-	case h.OldFrom == h.OldTo:
-		v.DeleteLines(h.NewFrom, h.NewTo-1)
-	case h.NewFrom == h.NewTo && len(textLines(v.Buffer)) > 0:
-		v.InsertLines(h.NewFrom, old)
-	default:
-		v.Replace(buffer.Pos{Line: h.NewFrom}, v.lineEnd(max(h.NewFrom, h.NewTo-1)), old)
+	end := h.NewTo
+	if len(textLines(v.Buffer)) == 0 {
+		end = 1 // there is an empty line all the same
 	}
+	before, _ := e.before(v.File)
+	v.ReplaceLines(h.NewFrom, end, before[h.OldFrom:h.OldTo])
 	v.moveTo(v.firstNonBlank(min(h.NewFrom, v.Len()-1)))
+	if v.other != nil {
+		e.info("This is as in " + v.other.name + " now")
+		return
+	}
 	e.info(fmt.Sprintf("Took back a change to %s", plural(max(h.OldTo-h.OldFrom, h.NewTo-h.NewFrom), "line")))
 }

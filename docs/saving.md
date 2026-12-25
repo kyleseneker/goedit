@@ -48,7 +48,7 @@ If the path is a symlink, goedit saves to the file it points to and leaves the l
 
 | Reason | What It Says |
 |--------|--------------|
-| Another program changed the file since you opened it | `file has changed on disk since it was opened` |
+| Another program changed the file since you opened it | `it has changed on disk` |
 | `:w name`, and that file exists | `file already exists` |
 | A new file, and something else has created it since | `file already exists` |
 | The file is read-only | `permission denied` |
@@ -56,6 +56,9 @@ If the path is a symlink, goedit saves to the file it points to and leaves the l
 To tell whether a file changed, goedit reads it again and compares its contents with what it last read or wrote. That
 catches a change that leaves the size and time alone, and ignores a new time with the same contents. It checks just
 before writing, but can't lock the file, so a program that writes to it in that same instant can still lose its change.
+
+It also looks when you come back to goedit, so you
+[usually know before you save](files-and-windows.md#when-another-program-changes-a-file).
 
 Adding `!` goes ahead anyway. For a read-only file, that works if the file is yours and you can write to its folder.
 
@@ -69,8 +72,14 @@ the system's temporary folder. A file with no name becomes `untitled.goedit-save
 
 The next time you open the file, goedit tells you that `name.goedit-save` is there. To recover from it:
 
-1. Compare the two with `diff name name.goedit-save`.
-2. If you want the rescued version, move it over the original.
-3. Otherwise delete it. goedit doesn't remove it for you.
+1. Type `:recover`. The text from the crash takes the place of what you see, but nothing is saved yet. If there are
+   several copies, you get a list, with the latest first.
+2. Look at what it changes. The margin marks how it [differs from the file on disk](files-and-windows.md#comparing): `]c`
+   goes to the next difference, and `Space` `z` puts back what the file has there. `u` drops the rescued text again.
+3. Save with `:w`. goedit then asks whether to delete the copy.
+
+If the copy has nothing that the file doesn't, `:recover` says so and offers to delete it. For a file with no name, type
+`:recover` in the folder you started goedit in, before opening anything. `:recover name` takes the text from any other
+file, such as one in the temporary folder.
 
 There's no swap file, so a power cut or `kill -9` loses whatever you hadn't saved.

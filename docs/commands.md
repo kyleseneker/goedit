@@ -33,12 +33,15 @@ Type these after `:`. The short and long names do the same thing.
 | `:w` | `:write` | Save; `:w name` saves a copy |
 | `:wa` | `:wall` | Save every file that has changed |
 | `:e name` | `:edit` | Open a file, or list the files in a folder |
-| `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes |
+| `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes, and `u` brings them back |
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
 | `:b 2` | `:buffer` | Go to a file by number, or part of its name |
 | `:bd` | `:bdelete` | Close this file; `:bd!` drops your changes |
+| `:diff` | | Mark where the text [differs from what's on disk](files-and-windows.md#comparing); `:diff name` compares another file |
+| `:diffo` | `:diffoff` | Stop comparing |
+| `:rec` | `:recover` | Bring back what [a crash](saving.md#after-a-crash) left unsaved; `:recover name` takes it from that file |
 | `:cn` `:cp` | `:cnext`, `:cprevious` | Go to the next or previous [result](finding.md#going-through-results) |
 
 `:w!` saves even if the file has [changed on disk, exists already, or is read-only](saving.md#when-it-refuses).

@@ -59,11 +59,11 @@ func TestChangedHardLink(t *testing.T) {
 	b := load(t, path)
 	b.Insert(Pos{}, "b")
 	write(t, path, "c\n", 0o644)
-	if err := b.Save(false); !errors.Is(err, ErrChanged) || read(t, path) != "c\n" {
-		t.Errorf("got %v, the file has %q", err, read(t, path))
+	if err := b.Save(false); !errors.Is(err, ErrChanged) || contents(t, path) != "c\n" {
+		t.Errorf("got %v, the file has %q", err, contents(t, path))
 	}
-	if err := b.Save(true); err != nil || read(t, path+"2") != "ba\n" {
-		t.Errorf("forced: got %v, the file has %q", err, read(t, path+"2"))
+	if err := b.Save(true); err != nil || contents(t, path+"2") != "ba\n" {
+		t.Errorf("forced: got %v, the file has %q", err, contents(t, path+"2"))
 	}
 }
 

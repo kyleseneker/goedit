@@ -2,10 +2,12 @@ package buffer
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -20,7 +22,7 @@ func write(t *testing.T, path, s string, perm fs.FileMode) {
 	}
 }
 
-func read(t *testing.T, path string) string {
+func contents(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -66,7 +68,7 @@ func TestSaveKeepsPermissions(t *testing.T) {
 	if err := b.Save(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, path); got != "ba\n" {
+	if got := contents(t, path); got != "ba\n" {
 		t.Errorf("got %q", got)
 	}
 	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o755 {
@@ -88,7 +90,7 @@ func TestNewFile(t *testing.T) {
 	if err := b.Save(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, path); got != "hi\n" || b.IsNew() {
+	if got := contents(t, path); got != "hi\n" || b.IsNew() {
 		t.Errorf("got %q, IsNew %v", got, b.IsNew())
 	}
 }
@@ -121,6 +123,7 @@ func TestFileErrors(t *testing.T) {
 		do   func() error
 	}{
 		{"load a device", func() error { _, err := Load(os.DevNull); return err }},
+		{"look at a device again", func() error { _, err := New(os.DevNull).Newer()(); return err }},
 		{"save into a missing directory", func() error { return edited(missing).Save(false) }},
 		{"save under a missing name", func() error { return edited("").SaveAs(missing, false) }},
 		{"save over a device", func() error { return edited(file).SaveAs(os.DevNull, true) }},
@@ -143,7 +146,7 @@ func TestFileErrors(t *testing.T) {
 			}
 		})
 	}
-	if got := read(t, file); got != "a\n" {
+	if got := contents(t, file); got != "a\n" {
 		t.Errorf("the bystander file now has %q", got)
 	}
 	onlyFiles(t, dir, 1)
@@ -161,7 +164,7 @@ func TestFailedWriteCleansUp(t *testing.T) {
 	if err := fill(tmp, []byte("new")); err == nil {
 		t.Error("should have failed")
 	}
-	if got := read(t, path); got != "a\n" {
+	if got := contents(t, path); got != "a\n" {
 		t.Errorf("the original now has %q", got)
 	}
 	onlyFiles(t, dir, 1)
@@ -198,6 +201,7 @@ func TestSaveRefusesToLoseOtherChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "mine\n", nil},
+		{"changed to the same as here", "mine\n", false, plainly, "xmine\n", nil},
 		{"created", "", false, plainly, "theirs\n", ErrExists},
 		{"created empty", "", false, plainly, "", ErrExists},
 		{"deleted", "mine\n", false, func(t *testing.T, path, _ string) {
@@ -227,12 +231,12 @@ func TestSaveRefusesToLoseOtherChanges(t *testing.T) {
 			if tt.want != nil {
 				want = tt.to
 			}
-			if err := b.Save(false); !errors.Is(err, tt.want) || read(t, path) != want || b.Modified() != (tt.want != nil) {
-				t.Errorf("got %v, the file has %q, modified %v", err, read(t, path), b.Modified())
+			if err := b.Save(false); !errors.Is(err, tt.want) || contents(t, path) != want || b.Modified() != (tt.want != nil) {
+				t.Errorf("got %v, the file has %q, modified %v", err, contents(t, path), b.Modified())
 			}
 			onlyFiles(t, dir, 1)
-			if err := b.Save(true); err != nil || read(t, path) != ours || b.Modified() {
-				t.Errorf("forced: got %v, the file has %q, modified %v", err, read(t, path), b.Modified())
+			if err := b.Save(true); err != nil || contents(t, path) != ours || b.Modified() {
+				t.Errorf("forced: got %v, the file has %q, modified %v", err, contents(t, path), b.Modified())
 			}
 			onlyFiles(t, dir, 1)
 		})
@@ -309,7 +313,7 @@ func TestLateChange(t *testing.T) {
 			if err := tt.write(tmp, path); !errors.Is(err, tt.want) {
 				t.Errorf("got %v, want %v", err, tt.want)
 			}
-			if got := read(t, path); got != "theirs\n" {
+			if got := contents(t, path); got != "theirs\n" {
 				t.Errorf("the file was overwritten with %q", got)
 			}
 			onlyFiles(t, dir, 1)
@@ -326,8 +330,8 @@ func TestReadOnlyFileNeedsForce(t *testing.T) {
 	if err := b.Save(false); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("got %v, want a permission error", err)
 	}
-	if err := b.Save(true); err != nil || read(t, path) != "ba\n" {
-		t.Errorf("forced save: %v, file has %q", err, read(t, path))
+	if err := b.Save(true); err != nil || contents(t, path) != "ba\n" {
+		t.Errorf("forced save: %v, file has %q", err, contents(t, path))
 	}
 }
 
@@ -349,7 +353,7 @@ func TestSaveThroughLinks(t *testing.T) {
 	if fi, _ := os.Lstat(sym); fi.Mode()&fs.ModeSymlink == 0 {
 		t.Error("the symlink was replaced by a file")
 	}
-	if got := read(t, hard); got != "ba\n" {
+	if got := contents(t, hard); got != "ba\n" {
 		t.Errorf("the hard link was broken; it has %q", got)
 	}
 	onlyFiles(t, dir, 3)
@@ -373,7 +377,7 @@ func TestSaveThroughDanglingLinks(t *testing.T) {
 	if err := b.Save(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(t, real); got != "b\n" {
+	if got := contents(t, real); got != "b\n" {
 		t.Errorf("got %q", got)
 	}
 	onlyFiles(t, dir, 3)
@@ -408,8 +412,107 @@ func TestSaveAs(t *testing.T) {
 	if err := b.SaveAs(c, false); !errors.Is(err, ErrExists) {
 		t.Errorf("got %v, want ErrExists", err)
 	}
-	if read(t, a) != "yx\n" || read(t, c) != "yx\n" {
-		t.Errorf("a has %q, c has %q", read(t, a), read(t, c))
+	if contents(t, a) != "yx\n" || contents(t, c) != "yx\n" {
+		t.Errorf("a has %q, c has %q", contents(t, a), contents(t, c))
+	}
+}
+
+func TestNewer(t *testing.T) {
+	const gone = "nothing"
+	tests := []struct{ name, was, is, want string }{
+		{"the same", "a\n", "a\n", ""},
+		{"changed", "a\n", "b\n", "b\n"},
+		{"other line breaks", "a\n", "a\r\n", "a\r\n"},
+		{"emptied", "a\n", "", "empty"},
+		{"deleted", "a\n", gone, gone},
+		{"created", gone, "a\n", "a\n"},
+		{"created empty", gone, "", "empty"},
+		{"still not there", gone, gone, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "f")
+			put := func(s string) {
+				if s != gone {
+					write(t, path, s, 0o644)
+				} else if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					t.Fatal(err)
+				}
+			}
+			put(tt.was)
+			b := load(t, path)
+			look := b.Newer()
+			put(tt.is)
+			now, err := look()
+			got := ""
+			switch {
+			case now == nil:
+			case now.IsNew():
+				got = gone
+			case len(now.Bytes()) == 0:
+				got = "empty"
+			default:
+				got = string(now.Bytes())
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("got %q (%v), want %q", got, err, tt.want)
+			}
+			if now == nil {
+				return
+			}
+			if again := load(t, path); now.SameAs(b) || !now.SameAs(again) {
+				t.Error("it isn't the same as what is there, or still the same as before")
+			}
+
+			// Taking it on leaves nothing to save, until that is undone.
+			b.Insert(Pos{}, "mine")
+			b.Reread(now, Pos{})
+			if string(b.Bytes()) != string(now.Bytes()) || b.Modified() || b.CheckDisk() != nil {
+				t.Errorf("became %q, modified %v", b.Bytes(), b.Modified())
+			}
+			b.Undo()
+			if err := b.Save(false); err != nil || !strings.HasPrefix(contents(t, path), "mine") {
+				t.Errorf("saving the old text again: %v", err)
+			}
+		})
+	}
+}
+
+func TestRecovered(t *testing.T) {
+	const ago = -time.Minute
+	tests := []struct {
+		name, path string
+		files      map[string]time.Duration // since when
+		want       string
+	}{
+		{"none", "f", map[string]time.Duration{"f": 0, "g.goedit-save": 0, "f.goedit": 0}, "[]"},
+		{"one", "f", map[string]time.Duration{"f.goedit-save": 0}, "[f.goedit-save]"},
+		{"only a later one is left", "f", map[string]time.Duration{"f.goedit-save.3": 0}, "[f.goedit-save.3]"},
+		{"the latest first", "f", map[string]time.Duration{"f.goedit-save": 3 * ago, "f.goedit-save.1": ago, "f.goedit-save.2": 2 * ago},
+			"[f.goedit-save.1 f.goedit-save.2 f.goedit-save]"},
+		{"names that only look like it", "f", map[string]time.Duration{"f.goedit-save.old": 0, "f.goedit-save1": 0, "af.goedit-save": 0, "f.goedit-save.1~": 0}, "[]"},
+		{"a directory", "f", map[string]time.Duration{"f.goedit-save/x": 0}, "[]"},
+		{"in another directory", "sub/f", map[string]time.Duration{"f.goedit-save": 0, "sub/f.goedit-save.12": 0}, "[sub/f.goedit-save.12]"},
+		{"no such directory", "nowhere/f", nil, "[]"},
+		{"without a name", "", map[string]time.Duration{"untitled.goedit-save": 0}, "[untitled.goedit-save]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			for name, since := range tt.files {
+				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				write(t, name, "x\n", 0o600)
+				at := time.Now().Add(since)
+				if err := os.Chtimes(name, at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := fmt.Sprint(New(tt.path).Recovered()); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -417,11 +520,8 @@ func TestRecoveryNeverOverwrites(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
 	b := New(path)
 	b.Insert(Pos{}, "1")
-	if got := b.Recovered(); got != "" {
-		t.Errorf("nothing has been recovered yet, but got %q", got)
-	}
 	first, err1 := b.WriteRecovery()
-	if got := b.Recovered(); got != first {
+	if got := b.Recovered(); len(got) != 1 || got[0] != first {
 		t.Errorf("Recovered() = %q, want %q", got, first)
 	}
 	b.Insert(Pos{}, "2")
@@ -434,8 +534,8 @@ func TestRecoveryNeverOverwrites(t *testing.T) {
 	if p, err := b.WriteRecovery(); err != nil || p != "untitled.goedit-save" {
 		t.Errorf("an unnamed buffer went to %q (%v)", p, err)
 	}
-	if read(t, first) != "1\n" || read(t, second) != "21\n" {
-		t.Errorf("got %q and %q", read(t, first), read(t, second))
+	if contents(t, first) != "1\n" || contents(t, second) != "21\n" {
+		t.Errorf("got %q and %q", contents(t, first), contents(t, second))
 	}
 }
 

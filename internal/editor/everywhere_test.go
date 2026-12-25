@@ -333,7 +333,8 @@ func TestUndoWide(t *testing.T) {
 		{"after another change and undo", rename + "xu u", "one\ntwo\n", "x\nneedle one\n", "Took it back in 2 files (:wa saves)"},
 		{"after another change", rename + "x u", "uno\nto\nuno\n", "x\nneedle uno\n", "main.go was changed since, so nothing was taken back"},
 		{"after a change in the other file", rename + ":b2<Enter>x:b1<Enter> u", "uno\ntwo\nuno\n", "\nneedle uno\n", "sub/deep.txt was changed since, so nothing was taken back"},
-		{"after reading one again", rename + ":w<Enter>:e<Enter> u", "uno\ntwo\nuno\n", "x\nneedle uno\n", "main.go was changed since, so nothing was taken back"},
+		{"after reading one again", rename + ":w<Enter>:e<Enter> u", "one\ntwo\n", "x\nneedle one\n", "Took it back in 2 files (:wa saves)"},
+		{"after dropping it in one", rename + ":e!<Enter> u", "one\ntwo\n", "x\nneedle uno\n", "main.go was changed since, so nothing was taken back"},
 		{"after closing one", rename + ":b2<Enter>:bd!<Enter> u", "uno\ntwo\nuno\n", "", "sub/deep.txt was closed since, so nothing was taken back"},
 		{"an undo of something else", rename + "xu", "uno\ntwo\nuno\n", "x\nneedle uno\n", ""},
 	}

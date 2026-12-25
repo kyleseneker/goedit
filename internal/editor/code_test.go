@@ -398,7 +398,7 @@ func TestSaveInterruptedAndFailed(t *testing.T) {
 		typeKeys(e, "x:w<Enter>")
 		write(t, "main.go", "somebody else's\n")
 		typeKeys(e, keys)
-		if msg, bad := e.Message(); !bad || !strings.HasPrefix(msg, "Can't save main.go: file has changed on disk") {
+		if msg, bad := e.Message(); !bad || !strings.HasPrefix(msg, "Can't save main.go: it has changed on disk") {
 			t.Errorf("%s: got message %q", keys, msg)
 		}
 		if settle(e); e.Quitting() || marked(e) != "|bc" || !e.View().Modified() {

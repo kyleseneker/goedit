@@ -286,13 +286,14 @@ func (e *Editor) accept() {
 		// long as the changes are all to what comes before that, and it is
 		// still the same.
 		f, steady := v.File, v.steady()
-		b, before, at := f.Buffer, f.Slice(buffer.Pos{}, start), g.server.toServer(f, start)
+		end, at := v.Cursor, g.server.toServer(f, start)
+		before := f.Slice(buffer.Pos{}, end)
 		after := func(t lsp.TextEdit) bool { return at.Before(t.Range.End) }
 		e.call(g.server, patience, "completionItem/resolve", c.Raw, func(answer json.RawMessage, err error) {
 			full, parseErr := lsp.ParseCompletion(answer)
 			switch {
 			case err != nil || parseErr != nil || len(full.More) == 0:
-			case !steady() && (f.Buffer != b || f.Slice(buffer.Pos{}, start) != before || slices.ContainsFunc(full.More, after)):
+			case !steady() && (f.Slice(buffer.Pos{}, end) != before || slices.ContainsFunc(full.More, after)):
 				e.fail("The text changed before " + g.server.name + " answered")
 			default:
 				e.applyMore(g, full.More)

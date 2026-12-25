@@ -40,9 +40,10 @@
   last staged or committed them, and can look at or take back each change.
 - **Nothing to set up.** It picks up each file's indentation, and colors [20 kinds of file](docs/configuration.md#colors)
   with your terminal's own theme. The [config file](docs/configuration.md#config-file) is optional.
-- **Careful with files.** It checks for changes made by other programs before overwriting a file, and most saves swap a
-  finished file into place, so a crash can't leave you with half of one. [How Saving Works](docs/saving.md) has the
-  details, and the exceptions.
+- **Careful with files.** It notices when
+  [another program changes a file](docs/files-and-windows.md#when-another-program-changes-a-file) you have open, and won't
+  save over that unless you say so. Most saves swap a finished file into place, so a crash can't leave you with half of
+  one. [How Saving Works](docs/saving.md) has the details, and the exceptions.
 
 ## Quick Start
 

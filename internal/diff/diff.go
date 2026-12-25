@@ -44,6 +44,22 @@ func Lines(old, new []string) []Hunk {
 	return hunks
 }
 
+// Follow returns where a line of the old text is in the new one. For one that was
+// replaced, that is the line in its place.
+func Follow(hunks []Hunk, line int) int {
+	by := 0
+	for _, h := range hunks {
+		if line < h.OldFrom {
+			break
+		}
+		if line < h.OldTo {
+			return h.NewFrom + min(line-h.OldFrom, max(0, h.NewTo-h.NewFrom-1))
+		}
+		by = h.NewTo - h.OldTo
+	}
+	return line + by
+}
+
 // down returns a hunk of the same size n lines further on.
 func (h Hunk) down(n int) Hunk {
 	return Hunk{h.OldFrom + n, h.OldTo + n, h.NewFrom + n, h.NewTo + n}

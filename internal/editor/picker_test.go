@@ -234,7 +234,7 @@ func TestNextResult(t *testing.T) {
 		{"narrowed down since", all + " '<C-u>needle<Esc>]q", "sub/deep.txt:2:1 1 of 1: sub/deep.txt:2: needle one"},
 		{"nothing found since", all + " '<C-u>zzz<Esc>]q", "a:2:1 No results to go through"},
 		{"no results yet", ":e a<Enter>]q", "a:1:1 No results to go through"},
-		{"crash recovered", ":e a<Enter> /rescue<Enter>]q", "saved:1:1 Unsaved changes from a crash are in saved.goedit-save"},
+		{"crash recovered", ":e a<Enter> /rescue<Enter>]q", "saved:1:1 Unsaved changes from a crash are in saved.goedit-save (:recover brings them back)"},
 		{"crash recovered, seen already", ":e a<Enter> /rescue<Enter>]q[q]q", "saved:1:1 2 of 3: saved:1: rescue"},
 	}
 	for _, tt := range tests {
