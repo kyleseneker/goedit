@@ -44,21 +44,6 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
-## What Isn't Released Yet
-
-These pages describe the newest commit. It has a few things that v0.2.0 doesn't:
-
-- goedit notices when [another program changes a file](files-and-windows.md#when-another-program-changes-a-file) you have
-  open.
-- [`:diff`](files-and-windows.md#comparing), which compares your text with the file on disk or another file.
-- [`:recover`](saving.md#after-a-crash), which brings back what a crash left unsaved.
-- [Copies of unsaved text](saving.md#after-a-power-cut), kept while you type in case goedit is killed or the power goes.
-- `u` after `:e!`, which brings back the changes you dropped.
-- [Indentation](configuration.md#indentation) that follows brackets as you type.
-- `Ctrl-A` and `Ctrl-X` to [change numbers](editing.md#changing-numbers), and `R` to type over text.
-
-To get them now, install `@main` or build from source.
-
 ## From Source
 
 ```bash
