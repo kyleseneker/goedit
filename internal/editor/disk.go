@@ -92,7 +92,7 @@ func (e *Editor) syncDisk() {
 			if !f.disk.told {
 				gone = append(gone, f)
 			}
-		case (e.idle() || !f.disk.told) && sameText(now, f.Buffer):
+		case (e.idle() || !f.disk.told) && f.Same(now):
 			e.reread(f, now) // which only notes that there is nothing to save
 		case dirty || f.Redoable() != 0:
 			if !f.disk.told {
@@ -164,10 +164,6 @@ func (e *Editor) rewrite(f *File, change func(cursor buffer.Pos) []diff.Hunk) {
 		v.Top = now(was.Top)
 		v.moveTo(buffer.Pos{Line: now(was.Cursor.Line), Col: was.Cursor.Col})
 	}
-}
-
-func sameText(a, b *buffer.Buffer) bool {
-	return slices.Equal(a.Lines(), b.Lines()) && a.Format() == b.Format()
 }
 
 // Note returns what else there is to say about a file, or "".

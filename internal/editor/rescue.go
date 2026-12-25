@@ -54,7 +54,7 @@ func (e *Editor) restore(f *File, path string) {
 		return
 	}
 	f.rescued = b
-	if sameText(b, f.Buffer) {
+	if f.Same(b) {
 		if f.Modified() {
 			e.info(path + " holds the same as this")
 			return

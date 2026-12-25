@@ -255,6 +255,11 @@ func (b *Buffer) Become(other *Buffer, cursor Pos) []diff.Hunk {
 	return hunks
 }
 
+// Same reports whether two buffers would be saved as the same file.
+func (b *Buffer) Same(other *Buffer) bool {
+	return b.format == other.format && slices.Equal(b.lines, other.lines)
+}
+
 func (b *Buffer) changing() {
 	if b.BeforeChange != nil {
 		b.BeforeChange()
@@ -305,7 +310,7 @@ func (b *Buffer) Commit() {
 
 // record makes what has been done since Begin something to undo.
 func (b *Buffer) record() {
-	if len(b.open.edits) == 0 {
+	if len(b.open.edits) == 0 && b.open.format == b.format {
 		return
 	}
 	if len(b.undo) < b.savedAt {
@@ -372,6 +377,9 @@ func (b *Buffer) Redo() (Pos, bool) {
 	}
 	b.format, c.format = c.format, b.format
 	b.undo = append(b.undo, c)
+	if len(c.edits) == 0 { // only the way it is stored changed
+		return b.Clamp(c.before), true
+	}
 	return b.Clamp(c.edits[0].start), true
 }
 

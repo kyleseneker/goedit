@@ -63,6 +63,8 @@ func TestRestore(t *testing.T) {
 		{"the same as the file", ":recover<Enter>", "aaa\n", "|aaa", "", "Nothing is missing from this file. Delete a.goedit-save? (y)es (n)o ", "aaa\n", true},
 		{"the same as the file, deleted", ":recover<Enter>y", "aaa\n", "|aaa", "Deleted a.goedit-save", "", "aaa\n", false},
 		{"the same as here", "rx:recover<Enter>", "xaa\n", "|xaa", "a.goedit-save holds the same as this", "", "aaa\n", true},
+		{"other line breaks, not saved", ":recover<Enter>:q<Enter>", "aaa\r\n", "|aaa", "Unsaved changes in a (:w saves, :q! discards)", "", "aaa\n", true},
+		{"other line breaks, taken back", ":recover<Enter>u:q<Enter>", "aaa\r\n", "|aaa", "", "", "aaa\n", true},
 		{"other line breaks", ":recover<Enter>:w<Enter>y", "aaa\r\n", "|aaa", "Deleted a.goedit-save", "", "aaa\r\n", false},
 		{"by name", ":recover a.goedit-save<Enter>", "lost\n", "|lost", back, "", "aaa\n", true},
 		{"by a wrong name", ":recover nowhere<Enter>", "lost\n", "|aaa", "Can't open nowhere: it doesn't exist", "", "aaa\n", true},

@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"strings"
 	"testing"
@@ -51,6 +53,8 @@ func TestRefresh(t *testing.T) {
 		{"taken back and saved", text, "jl", "zero\n" + text, "u:w<Enter>", "one\nt|wo\nthree\nfour", `"f" saved, 4 lines`, "", text},
 		{"taken back and done again", text, "", "zero\n" + text, "u<C-r>:q<Enter>", "|zero\none\ntwo\nthree\nfour", "", "", "zero\n" + text},
 		{"other line breaks", "a\nb\n", "", "a\r\nb\r\n", "x:w<Enter>", "|\nb", `"f" saved, 2 lines`, "", "\r\nb\r\n"},
+		{"only other line breaks", "a\nb\n", "", "a\r\nb\r\n", "", "|a\nb", again, "", "a\r\nb\r\n"},
+		{"only other line breaks, taken back and saved", "a\nb\n", "", "a\r\nb\r\n", "u:w<Enter>", "|a\nb", `"f" saved, 2 lines`, "", "a\nb\n"},
 		{"after saving", text, "x:w<Enter>", text, "", "|one\ntwo\nthree\nfour", again, "", text},
 		{"created", gone, "", text, "", "|one\ntwo\nthree\nfour", again, "", text},
 		{"marks and jumps", text, "jjmaG", "zero\n" + text, "'a", "zero\none\ntwo\n|three\nfour", "", "", "zero\n" + text},
@@ -272,5 +276,58 @@ func TestRereadFindsLanguage(t *testing.T) {
 	settle(e)
 	if l := e.View().language; l == nil || l.Name != "shell" {
 		t.Errorf("got %v", l)
+	}
+}
+
+// Whatever the user does while other programs write to the same files, only a
+// command with "!" may replace what they wrote.
+func TestNeverOverwritten(t *testing.T) {
+	did := []string{
+		"x", "u", "<C-r>", "dd", "p", "ofunc() {<Enter>}<Esc>", "G", "gg", ".", "i", "<Esc>", "v", "<C-w>s", "]c", " z", "y", "n", "/a<Enter>",
+		":w<Enter>", ":wa<Enter>", ":x<Enter>", ":e<Enter>", ":e!<Enter>", ":e a<Enter>", ":e b<Enter>", ":bn<Enter>", ":bd<Enter>",
+		":diff<Enter>", ":diff b<Enter>", ":diffoff<Enter>", ":recover<Enter>", ":%s/a/b/gc<Enter>", ":w new<Enter>",
+	}
+	texts := []string{"", "a\n", "b\n", "a\r\nb\r\n", "a\nb", "\ufeffa\nb\n", "one\na\nthree\n"}
+	names := []string{"a", "b", "new", "a.goedit-save"}
+	refused := 0
+	for seed := range uint64(40) {
+		r := rand.New(rand.NewPCG(seed, 1))
+		e, log := workspace(t), []string{}
+		e.Execute("e a")
+		for range 100 {
+			switch name := names[r.IntN(len(names))]; r.IntN(5) {
+			case 0:
+				s := texts[r.IntN(len(texts))]
+				write(t, name, s)
+				log = append(log, fmt.Sprintf("[%s is %q]", name, s))
+				continue
+			case 1:
+				e.Refresh()
+			case 2:
+				settle(e)
+			}
+			theirs := map[string]string{}
+			for _, f := range e.files {
+				if f.Path != "" && f.CheckDisk() != nil {
+					theirs[f.Path] = contents(t, f.Path)
+				}
+			}
+			keys := did[r.IntN(len(did))]
+			if keys[0] == ':' {
+				keys = "<Esc><Esc>" + keys
+			}
+			log = append(log, keys)
+			typeKeys(e, keys)
+			for name, s := range theirs {
+				if got := contents(t, name); got != s {
+					t.Fatalf("seed %d: %s held %q, and now %q, after %s", seed, name, s, got, strings.Join(log, " "))
+				}
+				refused++
+			}
+		}
+		settle(e)
+	}
+	if refused < 100 {
+		t.Errorf("there were only %d chances for it to go wrong", refused)
 	}
 }

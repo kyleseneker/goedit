@@ -312,8 +312,7 @@ func TestBecomeAnything(t *testing.T) {
 		for b.Undoable() != 0 {
 			b.Undo()
 		}
-		// If only the way it is stored changed, there is no step back from that.
-		if got := string(b.Bytes()); !slices.Equal(b.lines, FromString(one).lines) || !slices.Contains([]string{one, two, three}, got) {
+		if got := string(b.Bytes()); got != one {
 			t.Fatalf("by way of %q and %q, %q came back as %q", two, three, one, got)
 		}
 		for b.Redoable() != 0 {
@@ -321,6 +320,41 @@ func TestBecomeAnything(t *testing.T) {
 		}
 		if got := string(b.Bytes()); got != three {
 			t.Fatalf("by way of %q and %q, redoing gave %q, want %q", one, two, got, three)
+		}
+	}
+}
+
+func TestSame(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{"a\n", "a\n", true}, {"a\n", "b\n", false}, {"a\n", "a", false}, {"a\n", "a\r\n", false}, {"", "\n", false}, {"a\n", "\ufeffa\n", false},
+	}
+	for _, tt := range tests {
+		if got := FromString(tt.a).Same(FromString(tt.b)); got != tt.want {
+			t.Errorf("Same(%q, %q) = %v", tt.a, tt.b, got)
+		}
+	}
+}
+
+// A change to nothing but how a file is stored is one to save and to undo.
+func TestOnlyFormatChanges(t *testing.T) {
+	b := FromString("a\nb\n")
+	b.Become(FromString("a\r\nb\r\n"), Pos{1, 0})
+	steps := []struct {
+		name     string
+		do       func() (Pos, bool)
+		want     string
+		modified bool
+	}{
+		{"changed", func() (Pos, bool) { return Pos{1, 0}, true }, "a\r\nb\r\n", true},
+		{"undone", b.Undo, "a\nb\n", false},
+		{"redone", b.Redo, "a\r\nb\r\n", true},
+	}
+	for _, s := range steps {
+		if at, ok := s.do(); at != (Pos{1, 0}) || !ok || string(b.Bytes()) != s.want || b.Modified() != s.modified {
+			t.Errorf("%s: at %v, %q, modified %v", s.name, at, b.Bytes(), b.Modified())
 		}
 	}
 }
