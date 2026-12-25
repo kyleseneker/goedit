@@ -53,6 +53,13 @@ func TestStream(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Windows can't remove the directory while something runs in there.
+			t.Cleanup(func() {
+				_, _ = io.ReadAll(stream) // ends when the program does
+				if stream.(*process).cmd.ProcessState == nil {
+					t.Error("it is still running")
+				}
+			})
 			wait := 10 * time.Second
 			if tt.kind == "deaf" {
 				wait = 50 * time.Millisecond
