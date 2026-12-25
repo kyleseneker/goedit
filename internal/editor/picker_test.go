@@ -170,6 +170,51 @@ func TestChoosing(t *testing.T) {
 	}
 }
 
+// Someone who types fast is ahead of the list.
+func TestChoosingAhead(t *testing.T) {
+	tests := []struct{ name, keys, want string }{ // want is what is showing once the list is there
+		{"file", " fdt<Enter>", "sub/deep.txt:1 1"},
+		{"match", " /needle<Enter>", "sub/deep.txt:2 1"},
+		{"match in a new window", " /needle<C-s>", "sub/deep.txt:2 2"},
+		{"nothing found", " /nothing<Enter>", ":1 1 list"},
+		{"thought better of it", " fdt<Enter><Esc>", ":1 1"},
+		{"typed on", " fdt<Enter>x", ":1 1 list"},
+		{"moved on to another list", " fdt<Enter><Esc> b", ":1 1 list"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			typeKeys(e, tt.keys)
+			settle(e)
+			got := e.View().Path + ":" + itoa(e.View().Cursor.Line+1) + " " + itoa(len(e.Windows()))
+			if e.Picker() != nil {
+				got += " list"
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	// Results of an earlier search are still showing while the next one runs.
+	e := library(t)
+	write(t, "c", "nee\nneedle\n")
+	typeSlowly(e, " /nee")
+	typeKeys(e, "dle<Enter>")
+	settle(e)
+	if v := e.View(); v.Path != "c" || v.Cursor.Line != 1 {
+		t.Errorf("went to %s:%d", v.Path, v.Cursor.Line+1)
+	}
+	e = library(t)
+	write(t, "c", "nee\nneedle\n")
+	typeSlowly(e, " /nee")
+	typeKeys(e, "dle<Down><Enter>") // but then it is this one that was meant
+	settle(e)
+	if v := e.View(); v.Path != "c" || v.Cursor.Line != 1 {
+		t.Errorf("went to %s:%d", v.Path, v.Cursor.Line+1)
+	}
+}
+
 func TestNextResult(t *testing.T) {
 	const all = ":e a<Enter> /two|one<Enter>"     // which gives a:2, a:4, b:1 and sub/deep.txt:2
 	tests := []struct{ name, keys, want string }{ // want is file:line:column, and the message

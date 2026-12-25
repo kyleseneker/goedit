@@ -25,6 +25,8 @@ follow each other count for more, so the best match is usually at the top.
 Separate words with spaces to match them in any order: `test buffer` finds `internal/buffer/buffer_test.go`. A word
 ignores case unless it has a capital letter in it. Accents count, so `é` finds `École.txt` but `e` doesn't.
 
+There's no need to wait for the list. If you press `Enter` before it's ready, the best match opens as soon as it is.
+
 ## Searching the Project
 
 `Space` `/` lists each matching line as you type. The [patterns](searching.md#patterns) are the same as for `/`.

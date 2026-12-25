@@ -127,7 +127,7 @@ func TestRun(t *testing.T) {
 		{"help", session{args: "--help", out: "Usage: goedit"}, "", ""},
 		{"version", session{args: "--version", out: "goedit "}, "", ""},
 		{"bad option", session{args: "--zap", code: 2, err: "unknown option --zap"}, "", ""},
-		{"directory", session{args: "sub", send: "\r" + "x:wq\r"}, "deep", "ne\n"},
+		{"directory", session{args: "sub", send: "\x1b" + ":e deep\rx:wq\r"}, "deep", "ne\n"},
 		{"directory among files", session{args: "a sub", send: "\x1b" + "x:wq\r"}, "a", "ne\ntwo\n"},
 		{"impossible name", session{args: "a\x00", code: 1, err: "can't open a\x00: "}, "", ""},
 		{"edit and save", session{args: "a", send: "ihi \x1b:wq\r"}, "a", "hi one\ntwo\n"},

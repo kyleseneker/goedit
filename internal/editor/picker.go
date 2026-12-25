@@ -33,6 +33,7 @@ type Picker struct {
 	cancel context.CancelFunc // stops the work going on in the background
 	busy   bool
 	again  func() // starts that work over
+	eager  string // the key that chooses the first one as soon as it is there
 
 	preview *File // the last file loaded for a preview
 
@@ -123,6 +124,7 @@ func (e *Editor) Picker() *Picker { return e.picker }
 
 func (e *Editor) pickerKey(k Key) {
 	p := e.picker
+	p.eager = ""
 	switch key := k.String(); key {
 	case "<Esc>":
 		e.closePicker()
@@ -132,6 +134,10 @@ func (e *Editor) pickerKey(k Key) {
 				e.picker = nil
 				p.accept()
 			}
+			return
+		}
+		if p.busy && p.chosen == 0 { // what is there now, if anything, isn't what was asked for
+			p.eager = key
 			return
 		}
 		e.closePicker()
@@ -281,10 +287,19 @@ func (e *Editor) fetch(p *Picker, find func(context.Context) []choice) {
 				return
 			}
 			cancel()
-			p.all, p.busy = all, false
-			p.filter()
+			e.arrived(p, all)
 		}
 	})
+}
+
+// arrived gives a picker the choices that it was waiting for.
+func (e *Editor) arrived(p *Picker, all []choice) {
+	p.all, p.busy = all, false
+	p.filter()
+	key := p.eager
+	if p.eager = ""; key != "" && p == e.picker && len(p.found) > 0 {
+		e.pickerKey(ParseKeys(key)[0])
+	}
 }
 
 // titled names a list after the directory that it is about.

@@ -224,22 +224,22 @@ func (e *Editor) pickProjectSymbol() {
 			if p.input.text != query {
 				return // there is a newer one on its way
 			}
-			p.busy = false
 			all, parseErr := lsp.ParseSymbols(answer)
 			if err != nil || parseErr != nil {
+				p.busy = false
 				return
 			}
-			p.all = nil
+			var symbols []choice
 			for _, sym := range all {
 				path, err := lsp.Path(sym.URI)
 				if err != nil {
 					continue
 				}
-				p.all = append(p.all, choice{text: sym.Name + "  " + sym.Kind + "  " + short(path), path: short(path), run: func() {
+				symbols = append(symbols, choice{text: sym.Name + "  " + sym.Kind + "  " + short(path), path: short(path), run: func() {
 					e.goToLocation(s, sym.Location)
 				}})
 			}
-			p.filter()
+			e.arrived(p, symbols)
 		})
 	}
 	p.again = func() { p.search(p.input.text) }
