@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,11 +20,14 @@ func remembering(t *testing.T, places ...string) *Editor {
 	write(t, "long", strings.Repeat("some text\n", 100))
 	var m state.Memory
 	for _, s := range places {
-		var p state.Place
-		if _, err := fmt.Sscanf(strings.ReplaceAll(s, ":", " "), "%s %d %d", &p.Path, &p.Line, &p.Col); err != nil {
-			t.Fatal(err)
+		parts := strings.Split(s, ":") // of which Windows has one in the path
+		n := len(parts) - 2
+		line, err := strconv.Atoi(parts[n])
+		col, err2 := strconv.Atoi(parts[n+1])
+		if err != nil || err2 != nil {
+			t.Fatal(err, err2)
 		}
-		m.Visit(state.Place{Path: realPath(p.Path), Line: p.Line - 1, Col: p.Col - 1})
+		m.Visit(state.Place{Path: realPath(strings.Join(parts[:n], ":")), Line: line - 1, Col: col - 1})
 	}
 	e.Recall(m)
 	return e
