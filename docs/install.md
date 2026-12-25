@@ -44,21 +44,6 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
-## What Isn't Released Yet
-
-These pages describe the newest commit. It has a few things that v0.1.1 doesn't:
-
-- [Marks for what you've changed](files-and-windows.md#what-youve-changed) since you last staged or committed a file.
-- `gc`, which turns lines into comments and back.
-- [Indentation](configuration.md#indentation) that suits the language, in new files.
-- [Starting in a folder](finding.md#what-counts-as-the-project), as in `goedit .`.
-- `]q` and `[q`, which [go through results](finding.md#going-through-results), and searching text you haven't saved.
-- A [look at the changes](code.md#changing-code) before a rename reaches other files, and a way to undo it in all of them.
-- [`:help`](finding.md#finding-help), which finds the key or command for something.
-- [Confirming each match](searching.md#one-at-a-time) with `:s/old/new/c`.
-
-To get them now, install `@main` or build from source.
-
 ## From Source
 
 ```bash

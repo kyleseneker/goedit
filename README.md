@@ -33,12 +33,11 @@
 - **Vim's everyday keys.** You move around and give commands in Normal mode, and type text in Insert mode. Operators,
   motions, text objects, counts, registers, macros, block selections, and split windows are all there.
 - **Finding things is built in.** `Space` opens a menu for [finding files](docs/finding.md) by a few letters and searching
-  the whole project as you type.
+  the whole project as you type. `:help` finds the key or command for anything.
 - **It knows your code.** With a [language server](docs/code.md) such as `gopls` installed, it shows mistakes as you
-  type, goes to definitions, finishes names, and renames them across the project.
+  type, goes to definitions, finishes names, and renames them across the project, after showing you every change.
 - **Git in the margin.** You see [which lines you've changed](docs/files-and-windows.md#what-youve-changed) since you
-  last staged or committed them, and can look at or take back each change. This one
-  [isn't in a release yet](docs/install.md#what-isnt-released-yet).
+  last staged or committed them, and can look at or take back each change.
 - **Nothing to set up.** It picks up each file's indentation, and colors [20 kinds of file](docs/configuration.md#colors)
   with your terminal's own theme. The [config file](docs/configuration.md#config-file) is optional.
 - **Careful with files.** It checks for changes made by other programs before overwriting a file, and most saves swap a
