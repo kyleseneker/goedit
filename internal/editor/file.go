@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/syntax"
@@ -270,11 +271,19 @@ func withPath(files []*File, path string) *File {
 	}
 	path = realPath(path)
 	for _, f := range files {
-		if f.Path != "" && f.realPath() == path {
+		if f.Path != "" && (f.realPath() == path || strings.EqualFold(f.realPath(), path) && sameFile(f.realPath(), path)) {
 			return f
 		}
 	}
 	return nil
+}
+
+// sameFile asks the system whether two paths lead to one file, as only it knows
+// whether capitals make a difference.
+func sameFile(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // realPath returns where a file is once symlinks have been followed, as there

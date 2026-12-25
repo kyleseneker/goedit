@@ -135,6 +135,42 @@ func TestOpenedThroughLinks(t *testing.T) {
 }
 
 // Without a current directory, paths can only be compared as they are.
+// Whether capitals matter is up to the disk, and it may differ from one to the
+// next.
+func TestOpenedInOtherLetters(t *testing.T) {
+	e := workspace(t)
+	write(t, "README", "one\n")
+	_, err := os.Stat("readme")
+	matters := err != nil
+	tests := []struct {
+		name, keys string
+		files      int
+	}{
+		{"same", ":e README<Enter>:e README<Enter>", 1},
+		{"other letters", ":e readme<Enter>", map[bool]int{true: 2, false: 1}[matters]},
+		{"something else", ":e reedme<Enter>", map[bool]int{true: 3, false: 2}[matters]},
+	}
+	for _, tt := range tests {
+		typeKeys(e, tt.keys)
+		if len(e.files) != tt.files {
+			t.Errorf("%s: %d files are open, want %d", tt.name, len(e.files), tt.files)
+		}
+	}
+}
+
+func TestSameFile(t *testing.T) {
+	workspace(t)
+	tests := []struct {
+		a, b string
+		want bool
+	}{{"a", "./a", true}, {"a", "b", false}, {"a", "gone", false}, {"gone", "gone", false}}
+	for _, tt := range tests {
+		if got := sameFile(tt.a, tt.b); got != tt.want {
+			t.Errorf("sameFile(%q, %q) = %v", tt.a, tt.b, got)
+		}
+	}
+}
+
 func TestOpenedNowhere(t *testing.T) {
 	e := workspace(t)
 	typeKeys(e, ":e a<Enter>")
