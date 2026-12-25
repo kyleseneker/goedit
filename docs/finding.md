@@ -6,6 +6,7 @@ a menu shows what can follow:
 | Keys | Does |
 |------|------|
 | `Space` `f`, or `Ctrl-P` | Find a file in the project |
+| `Space` `o` | Open a recent file |
 | `Space` `b` | Switch to an open file |
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |
@@ -26,6 +27,11 @@ Separate words with spaces to match them in any order: `test buffer` finds `inte
 ignores case unless it has a capital letter in it. Accents count, so `é` finds `École.txt` but `e` doesn't.
 
 There's no need to wait for the list. If you press `Enter` before it's ready, the best match opens as soon as it is.
+
+## Recent Files
+
+`Space` `o` lists the files you've used, in this project or anywhere else. The last one is at the top, so `Space` `o`
+`Enter` takes you back to it. They stay in that order as you type.
 
 ## Searching the Project
 

@@ -20,7 +20,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/editor"
 	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/project"
-	"github.com/kyleseneker/goedit/internal/recovery"
+	"github.com/kyleseneker/goedit/internal/state"
 	"github.com/kyleseneker/goedit/internal/tui"
 )
 
@@ -101,13 +101,12 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed.GitCopy = project.GitCopy
 	ed.Docs, _ = fs.Sub(docs, "docs") // which can't fail for a name like that
 	defer ed.Close()
-	state, err := userDir("XDG_STATE_HOME", ".local/state")
-	copies := recovery.New(filepath.Join(state, "recovery"))
-	defer copies.Close()
-	if err == nil {
-		ed.Copies = copies
-	}
+	dir, _ := userDir("XDG_STATE_HOME", ".local/state") // or else it is "", for nowhere
+	store := state.New(dir)
+	ed.Copies = store
+	defer store.Close()
 	misconfigured := configure(ed)
+	ed.Recall(store.Recall())
 	if len(o.files) == 1 && os.Chdir(o.files[0]) == nil {
 		o.files[0] = "." // so that everything else is about the project in there
 	}
@@ -138,14 +137,18 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 		say(stderr, "goedit: can't use this terminal: %v\n", err)
 		return 1
 	}
+	code := 0
 	if err := edit(screen, ed, signals); err != nil {
 		say(stderr, "goedit: %v\n", err)
 		if !rescue(ed, stderr) {
-			copies.Leave() // which is better than nothing
+			store.Leave() // which is better than nothing
 		}
-		return 1
+		code = 1
 	}
-	return 0
+	if err := store.Remember(ed.Learned()); err != nil {
+		say(stderr, "goedit: can't remember where you were: %v\n", err)
+	}
+	return code
 }
 
 // userDir returns goedit's folder in the one that a variable names, or in the

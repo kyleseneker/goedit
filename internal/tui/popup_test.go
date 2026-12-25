@@ -94,9 +94,10 @@ func TestPopups(t *testing.T) {
 			"~    ╰───────────────────────────────────────────╯╰───────────────────────────────────────────╯",
 			" NORMAL  f" + strings.Repeat(" ", 84) + "1/1:1", "",
 		}},
-		{"menu", " ", 60, 19, []string{
+		{"menu", " ", 60, 20, []string{
 			"  1 one              ╭─────────────────────────────────────╮",
 			"~                    │ f  find a file                      │",
+			"~                    │ o  open a recent file               │",
 			"~                    │ b  switch to an open file           │",
 			"~                    │ /  search the project               │",
 			"~                    │ *  search the project for this word │",

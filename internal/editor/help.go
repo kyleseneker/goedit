@@ -66,9 +66,7 @@ func (e *Editor) showHelp(f *File, at buffer.Pos) {
 	}
 	e.View().addJump()
 	e.showFile(f)
-	v := e.View()
-	v.moveTo(at)
-	v.cursorAtRow(v.height / 3)
+	e.View().arriveAt(at)
 }
 
 // splitForHelp finds a window for a page: the one that has one already, or else

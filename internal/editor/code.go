@@ -74,8 +74,7 @@ func (e *Editor) goToLocation(s *server, l lsp.Location) {
 	}
 	if e.goTo(short(path), buffer.Pos{}) {
 		v := e.View()
-		v.moveTo(s.fromServer(v.File, l.Range.Start))
-		v.cursorAtRow(v.height / 3)
+		v.arriveAt(s.fromServer(v.File, l.Range.Start))
 	}
 }
 

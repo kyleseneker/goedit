@@ -54,14 +54,14 @@ func (e *Editor) promptKey(k Key) {
 	case Enter:
 		e.closePrompt()
 		if p.text != "" {
-			e.history[p.label] = append(e.history[p.label], p.text)
+			e.typedAt(p)
 		}
 		p.submit(p.text)
 		return
 	case Up:
-		p.recall(e.history[p.label], p.past+1)
+		p.recall(e.historyOf(p), p.past+1)
 	case Down:
-		p.recall(e.history[p.label], p.past-1)
+		p.recall(e.historyOf(p), p.past-1)
 	case Tab:
 		if p.label == ":" {
 			p.completePath()

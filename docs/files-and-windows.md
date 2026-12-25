@@ -25,6 +25,19 @@ marks unsaved changes and brackets show the file you're in.
 
 `Tab` completes file names after commands such as `:e` and `:w`. `~` means your home folder.
 
+## Picking Up Where You Left Off
+
+When you open a file again, even days later, the cursor is where you left it. `goedit +1 name` starts at the top.
+`Space` `o` lists your [recent files](finding.md#recent-files), and `Up` after `:` or `/` brings back commands and
+searches from earlier sessions.
+
+goedit keeps this in `~/.local/state/goedit/memory.json`, or in `$XDG_STATE_HOME/goedit` if that's set. Only you can read
+it. It holds the last 500 files, and 200 commands and searches each. Delete it to forget them all.
+
+Files in the system's temporary folders aren't remembered, nor are Git's own, such as commit messages. goedit writes the
+rest down when you quit. `:set noremember` stops it, and it belongs in your [config file](configuration.md#config-file)
+if you never want this.
+
 ## Split Windows
 
 A window shows a file. Split one to see two files, or two parts of the same file:

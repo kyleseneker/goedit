@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/state"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -46,11 +47,12 @@ type Settings struct {
 	Git            bool // show how files differ from Git's copy
 	Clipboard      bool // yank to and put from the system clipboard by default
 	Recovery       bool // keep copies of unsaved text
+	Remember       bool // go on from where the user left off the last time
 }
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, SmartIndent: true, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true, Recovery: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, SmartIndent: true, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true, Recovery: true, Remember: true}
 }
 
 // Clipboard gives access to the system clipboard.
@@ -83,7 +85,9 @@ type Editor struct {
 	picker  *Picker
 	picked  *Picker // the last one that was closed
 	results *Picker // the last one that a place was chosen from
-	history map[string][]string
+
+	memory  state.Memory
+	learned state.Memory // the part of it that is new
 
 	message string
 	isError bool
@@ -146,7 +150,6 @@ type Editor struct {
 func New(s Settings, clipboard Clipboard) *Editor {
 	e := &Editor{
 		Settings: s, clipboard: clipboard, width: 80, height: 24,
-		history:   map[string][]string{},
 		registers: map[string]Register{},
 		macros:    map[string][]Key{},
 		tasks:     make(chan func()),

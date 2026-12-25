@@ -174,6 +174,7 @@ func (e *Editor) showFile(f *File) {
 		return
 	}
 	old.parked = e.focus.view
+	e.note(old.parked)
 	e.focus.show(e.viewOf(f))
 }
 
@@ -192,8 +193,8 @@ func (e *Editor) reveal(f *File) {
 }
 
 // viewOf returns a view of a file for a window that isn't showing it yet. If
-// another window is, it starts at the same place; otherwise it picks up where
-// the file was last left.
+// another window is, it starts at the same place. Otherwise it picks up where
+// the file was last left, which may have been long ago.
 func (e *Editor) viewOf(f *File) *View {
 	for _, w := range e.windows() {
 		if w.view.File == f {
@@ -203,7 +204,10 @@ func (e *Editor) viewOf(f *File) *View {
 	if f.parked != nil {
 		return f.parked
 	}
-	return &View{File: f}
+	now := e.View() // as the new view is likely to be as large
+	v := &View{File: f, width: now.width, height: now.height, wrap: now.wrap}
+	e.resume(v)
+	return v
 }
 
 // visible reports whether any window is showing a file.
@@ -318,15 +322,18 @@ func (e *Editor) goTo(path string, p buffer.Pos) bool {
 		e.fail("Can't open " + path + ": " + err.Error())
 		return false
 	}
-	v := e.View()
-	v.moveTo(p)
-	v.cursorAtRow(v.height / 3)
+	e.View().arriveAt(p)
 	return true
 }
 
 // closeFile forgets a file. Windows showing it move on to the one before.
 func (e *Editor) closeFile(f *File) {
 	f.doc.closed(f)
+	for _, w := range e.windows() {
+		if w.view.File == f {
+			e.note(w.view)
+		}
+	}
 	i := slices.Index(e.files, f)
 	e.files = slices.Delete(e.files, i, i+1)
 	e.syncCopy(f)

@@ -16,6 +16,9 @@ type text in Insert mode.
 If you only need to get in and out: `i` starts typing, `Esc` stops, `:w` saves, and `:q` quits. `:help`
 finds everything else.
 
+These pages describe the newest commit, which has [a few things](install.md#what-isnt-released-yet) that the latest
+release doesn't.
+
 ## How the Modes Work
 
 ```mermaid

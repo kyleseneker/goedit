@@ -25,6 +25,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `:help` | It [lists what matches](finding.md#finding-help) and shows these docs, not Vim's |
 | `K` | It asks the language server instead of opening a manual page |
 | Indentation | Taken from the file when you open it, ahead of your settings |
+| Your last place in a file | goedit [goes back to it](files-and-windows.md#picking-up-where-you-left-off) without any setup |
 | Swap files | goedit keeps [copies of unsaved text](saving.md#after-a-power-cut) in a folder of its own, not beside the file. [`:recover`](saving.md#after-a-crash) brings one back |
 
 ## What Isn't There

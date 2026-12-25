@@ -39,6 +39,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.SmartIndent
 	case "recovery":
 		return &e.Recovery
+	case "remember":
+		return &e.Remember
 	}
 	return nil
 }

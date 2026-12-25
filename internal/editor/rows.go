@@ -166,6 +166,15 @@ func (v *View) cursorAtRow(n int) {
 	v.setTop(v.step(at, -n))
 }
 
+// arriveAt goes to a position from elsewhere, with a good part of what comes
+// before it in view, and most of what comes after.
+func (v *View) arriveAt(p buffer.Pos) {
+	v.moveTo(p)
+	v.cursorAtRow(v.height / 3)
+	last := v.step(v.top(), v.height-1)
+	v.setTop(v.step(last, 1-v.height)) // further up if the file ends before the window
+}
+
 // scrollBy moves the window and the cursor by the same number of rows.
 func (e *Editor) scrollBy(v *View, n int) {
 	at, _ := v.cursorRow()

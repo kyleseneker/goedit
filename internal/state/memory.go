@@ -1,0 +1,106 @@
+package state
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+// Memory is what goedit remembers from one time to the next.
+type Memory struct {
+	Files   []Place             `json:"files"`   // the one used last is at the end
+	History map[string][]string `json:"history"` // by what it was typed after, the latest at the end
+}
+
+// Place is where the cursor was in a file, counting lines from 0 and bytes
+// within the line.
+type Place struct {
+	Path string `json:"path"` // in full, with symlinks followed
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+}
+
+// There is a limit to how far back anyone wants to go.
+const (
+	maxFiles   = 500
+	maxHistory = 200
+)
+
+// Place returns where the cursor was in a file.
+func (m *Memory) Place(path string) (Place, bool) {
+	i := slices.IndexFunc(m.Files, func(p Place) bool { return p.Path == path })
+	if i < 0 {
+		return Place{}, false
+	}
+	return m.Files[i], true
+}
+
+// Visit makes a place the latest one, instead of any other in the same file.
+func (m *Memory) Visit(p Place) {
+	m.Files = latest(m.Files, p, maxFiles, func(q Place) bool { return q.Path == p.Path })
+}
+
+// Type adds a line to a history, or moves it to the end if it is in there.
+func (m *Memory) Type(after, line string) {
+	if m.History == nil {
+		m.History = map[string][]string{}
+	}
+	m.History[after] = latest(m.History[after], line, maxHistory, func(s string) bool { return s == line })
+}
+
+func latest[T any](all []T, one T, most int, same func(T) bool) []T {
+	all = append(slices.DeleteFunc(slices.Clone(all), same), one)
+	return all[max(0, len(all)-most):]
+}
+
+// Add puts what happened later on top.
+func (m *Memory) Add(later Memory) {
+	for _, p := range later.Files {
+		m.Visit(p)
+	}
+	for after, lines := range later.History {
+		for _, line := range lines {
+			m.Type(after, line)
+		}
+	}
+}
+
+func (s *Store) memory() string { return filepath.Join(s.dir, "memory.json") }
+
+// Recall returns what is remembered, which is nothing if it can't be read.
+func (s *Store) Recall() Memory {
+	var m Memory
+	if data, err := os.ReadFile(s.memory()); err != nil || json.Unmarshal(data, &m) != nil {
+		return Memory{}
+	}
+	return m
+}
+
+// Remember adds to what is remembered, except for temporary files.
+func (s *Store) Remember(m Memory) error {
+	m.Files = slices.DeleteFunc(slices.Clone(m.Files), func(p Place) bool { return s.temporary(p.Path) })
+	if s.off || len(m.Files) == 0 && len(m.History) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		return err
+	}
+	// Several may be at it when their terminal closes, so they take turns.
+	turn, err := os.OpenFile(s.memory()+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = turn.Close() }()
+	for range 100 {
+		if lock(turn, true) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	all := s.Recall()
+	all.Add(m)
+	data, _ := json.MarshalIndent(all, "", "\t") // which works for any text
+	return replace(s.memory(), s.memory()+".tmp", append(data, '\n'))
+}

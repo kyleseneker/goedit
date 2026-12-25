@@ -331,6 +331,52 @@ func TestRecoverOwnCopy(t *testing.T) {
 	}
 }
 
+// What goedit remembers was written by an earlier one, maybe of another version.
+func TestRememberedPlace(t *testing.T) {
+	tests := []struct {
+		name, config, want string
+	}{
+		{"remembered", "", "one\nto\n"},
+		{"not wanted", "noremember", "ne\ntwo\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(dir)
+			state := t.TempDir()
+			memory := filepath.Join(state, "goedit", "memory.json")
+			if err := os.Mkdir(filepath.Dir(memory), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			before := fmt.Sprintf(`{"files": [{"path": %q, "line": 1, "col": 1}], "history": {":": ["earlier"]}}`, filepath.Join(dir, "a"))
+			for name, s := range map[string]string{"a": "one\ntwo\n", memory: before} {
+				if err := os.WriteFile(name, []byte(s), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			session{args: "a", send: "x:wq\r", config: tt.config, state: state}.run(t)
+			if got, err := os.ReadFile("a"); err != nil || string(got) != tt.want {
+				t.Errorf("the file holds %q (%v), want %q", got, err, tt.want)
+			}
+			after, err := os.ReadFile(memory)
+			if err != nil || !strings.Contains(string(after), "earlier") || strings.Contains(string(after), `"wq"`) != (tt.config == "") {
+				t.Errorf("now it remembers %s (%v)", after, err)
+			}
+		})
+	}
+}
+
+func TestRememberFails(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	session{send: ":q\r", state: file, err: "goedit: can't remember where you were: "}.run(t)
+}
+
 func TestSystemClipboard(t *testing.T) {
 	if got := systemClipboard(nil); got != nil {
 		t.Error("a missing clipboard must compare equal to nil")

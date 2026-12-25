@@ -151,6 +151,7 @@ These open a [list to choose from](finding.md#using-the-list).
 | Keys | Does |
 |------|------|
 | `Space` `f`, `Ctrl-P` | Find a file in the project |
+| `Space` `o` | Open a recent file |
 | `Space` `b` | Switch to an open file |
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |

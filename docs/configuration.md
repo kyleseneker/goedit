@@ -17,6 +17,7 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `shiftwidth=4` | `sw` | 4 | How far `>` and `<` move text, from 1 to 32 |
 | `smartindent` | `si` | on | [Indent new lines](#indentation) by the brackets around them |
 | `recovery` | | on | [Keep copies of unsaved text](saving.md#after-a-power-cut) in case goedit is killed |
+| `remember` | | on | [Pick up where you left off](files-and-windows.md#picking-up-where-you-left-off) in a file |
 | `git` | | on | Mark lines that [differ from Git's copy](files-and-windows.md#what-youve-changed) |
 | `lsp` | | on | Use [language servers](code.md) |
 | `suggest` | | on | Suggest ways to finish a word as you type |

@@ -1,4 +1,4 @@
-package recovery
+package state
 
 import (
 	"bufio"
@@ -12,46 +12,7 @@ import (
 	"time"
 )
 
-// store returns a store that copies files from anywhere, as the ones in tests
-// are in a temporary folder.
-func store(t *testing.T, dir string) *Store {
-	t.Helper()
-	s := New(dir)
-	s.temps = nil
-	t.Cleanup(s.Leave) // Windows won't delete a file that is open
-	return s
-}
-
-func keep(t *testing.T, s *Store, id int, path, text string) {
-	t.Helper()
-	if err := s.Write(id, path, []byte(text)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func mkdir(t *testing.T, path ...string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Join(path...), 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// names returns the ends of the names in a folder, after the last "-" or ".".
-func names(t *testing.T, dir string) string {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	var all []string
-	for _, e := range entries {
-		all = append(all, e.Name()[strings.LastIndexAny(e.Name(), "-.")+1:])
-	}
-	slices.Sort(all)
-	return strings.Join(all, " ")
-}
-
-func TestStore(t *testing.T) {
+func TestCopies(t *testing.T) {
 	tests := []struct {
 		name  string
 		do    func(t *testing.T, s *Store)
@@ -108,8 +69,8 @@ func TestStore(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "state", "recovery")
-			s, next := store(t, dir), store(t, dir)
+			home := filepath.Join(t.TempDir(), "state", "goedit")
+			s, next, dir := store(t, home), store(t, home), filepath.Join(home, "recovery")
 			tt.do(t, s)
 			if got := names(t, dir); got != tt.files {
 				t.Errorf("the folder has %q, want %q", got, tt.files)
@@ -146,9 +107,10 @@ func TestKilled(t *testing.T) {
 		time.Sleep(time.Minute) // far longer than it has
 		return
 	}
-	dir := t.TempDir()
+	home := t.TempDir()
+	dir := filepath.Join(home, "recovery")
 	other := exec.Command(os.Args[0], "-test.run=^TestKilled$")
-	other.Env = append(os.Environ(), variable+"="+dir)
+	other.Env = append(os.Environ(), variable+"="+home)
 	out, err := other.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +119,7 @@ func TestKilled(t *testing.T) {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(out).ReadString('\n')
-	s := store(t, dir)
+	s := store(t, home)
 	running := s.Find("/f")
 	if err := other.Process.Kill(); err != nil {
 		t.Error(err)
@@ -171,86 +133,6 @@ func TestKilled(t *testing.T) {
 	}
 	if got := s.Find("/f"); len(got) != 1 {
 		t.Errorf("found %q once it was killed", got)
-	}
-}
-
-func TestPrivate(t *testing.T) {
-	if os.PathSeparator != '/' {
-		t.Skip("Windows has other ways")
-	}
-	dir := filepath.Join(t.TempDir(), "recovery")
-	s := store(t, dir)
-	keep(t, s, 1, "/f", "a")
-	for path, want := range map[string]os.FileMode{dir: 0o700, s.kept[1]: 0o600, s.lock.Name(): 0o600} {
-		info, err := os.Stat(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := info.Mode().Perm(); got != want {
-			t.Errorf("%s has mode %o, want %o", path, got, want)
-		}
-	}
-}
-
-func TestTemporary(t *testing.T) {
-	s := &Store{temps: []string{filepath.FromSlash("/tmp"), filepath.FromSlash("/run/me")}}
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"/tmp/f", true},
-		{"/tmp/sub/f", true},
-		{"/tmp", true},
-		{"/tmp2/f", false},
-		{"/run/me/f", true},
-		{"/run/f", false},
-		{"/home/tmp/f", false},
-	}
-	for _, tt := range tests {
-		if got := s.temporary(filepath.FromSlash(tt.path)); got != tt.want {
-			t.Errorf("temporary(%q) = %v, want %v", tt.path, got, tt.want)
-		}
-	}
-}
-
-func TestTemps(t *testing.T) {
-	shared, own := t.TempDir(), t.TempDir()
-	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(v, shared)
-	}
-	t.Setenv("XDG_RUNTIME_DIR", own)
-	dir := filepath.Join(t.TempDir(), "recovery")
-	s := New(dir)
-	for _, temp := range []string{shared, own} {
-		real, err := filepath.EvalSymlinks(temp)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if keep(t, s, 1, filepath.Join(real, "f"), "secret"); names(t, dir) != "" {
-			t.Errorf("a file in %s was copied", temp)
-		}
-	}
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	if got := temps(); slices.Contains(got, "") || slices.Contains(got, ".") {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestOwnerOf(t *testing.T) {
-	dir := t.TempDir()
-	mine := ownerOf(dir)
-	for _, sub := range []string{"new", "new/newer"} {
-		if got := ownerOf(filepath.Join(dir, sub)); got != mine {
-			t.Errorf("%s would belong to %d, want %d", sub, got, mine)
-		}
-	}
-	if mine == 0 {
-		t.Skip("everything here belongs to root")
-	}
-	s := store(t, dir)
-	s.user = 0
-	if keep(t, s, 1, "/f", "a"); names(t, dir) != "" {
-		t.Errorf("root wrote %q in someone else's folder", names(t, dir))
 	}
 }
 
@@ -286,8 +168,8 @@ func TestWriteFails(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "recovery")
-			s := store(t, dir)
+			home := t.TempDir()
+			s, dir := store(t, home), filepath.Join(home, "recovery")
 			tt.do(t, dir, s)
 			if err := s.Write(1, "/f", []byte("b")); err == nil {
 				t.Error("no error")
@@ -322,7 +204,9 @@ func TestSweep(t *testing.T) {
 		{"notes.lock", 100 * day, true}, // not from here
 		{"my-own-1-notes", 100 * day, true},
 	}
-	dir := t.TempDir()
+	home := t.TempDir()
+	dir := filepath.Join(home, "recovery")
+	mkdir(t, dir)
 	for _, tt := range tests {
 		name := filepath.Join(dir, tt.name)
 		at := time.Now().Add(-tt.age)
@@ -341,7 +225,7 @@ func TestSweep(t *testing.T) {
 	if !lock(other, true) {
 		t.Fatal("can't lock a file that nobody uses")
 	}
-	keep(t, store(t, dir), 1, "/f", "a")
+	keep(t, store(t, home), 1, "/f", "a")
 	for _, tt := range tests {
 		if _, err := os.Stat(filepath.Join(dir, tt.name)); (err == nil) != tt.left {
 			t.Errorf("%s from %v ago: %v", tt.name, tt.age, err)
