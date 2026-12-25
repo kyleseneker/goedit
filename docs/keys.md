@@ -93,6 +93,7 @@ These work after an operator and in Visual mode. `i` takes the inside, and `a` t
 | `i` `a` | Before or after the cursor |
 | `I` `A` | At the start or end of the line |
 | `o` `O` | On a new line below or above |
+| `R` | Over what's there, in Replace mode; `Backspace` brings it back |
 
 ### Change Text
 
@@ -104,6 +105,7 @@ These work after an operator and in Visual mode. `i` takes the inside, and `a` t
 | `Y` | Copy this line |
 | `r` and a character | Replace the character under the cursor |
 | `~` | Swap the case of a character |
+| `Ctrl-A` `Ctrl-X` | Add 1 to the next number in the line, or take 1 away; `5` `Ctrl-A` adds 5 |
 | `J` `gJ` | Join the next line onto this one, with or without tidying the space between |
 | `p` `P` | Put back what was copied or deleted, after or before the cursor |
 | `u` `Ctrl-R` | Undo, redo |
@@ -184,7 +186,7 @@ These work on [what you've changed](files-and-windows.md#what-youve-changed) sin
 | `Space` `c` | Show what was here before |
 | `Space` `z` | Take back the change here |
 
-After [`:diff`](files-and-windows.md#comparing), they work on the differences from another version of the file instead.
+After [`:diff`](files-and-windows.md#comparing), they work on the differences from another version of the file.
 
 ### Everything Else
 
@@ -208,10 +210,12 @@ Motions stretch the selection, and operators act on it.
 | `o` | Go to the other end of the selection |
 | `O` | Go to the other corner of a block, on the same line |
 | `x` `s` | Delete or change the selection |
-| `X` `S` `Y` | Delete, change, or copy the lines it touches; with a block, `Y` copies only the block |
+| `X` `S` `Y` | Delete, change, or copy the lines it touches; with a block, `Y` copies only the block. `R` is the same as `S` |
 | `D` `C` | The same as `X` and `S`; with a block, delete or change from its left edge to the end of each line |
 | `u` `U` `~` | Lower case, upper case, swap case |
 | `r` and a character | Replace every character with it |
+| `Ctrl-A` `Ctrl-X` | Add 1 to the first number selected in each line, or take 1 away |
+| `g` `Ctrl-A`, `g` `Ctrl-X` | The same, but by 1 more in each line, so that a list [counts up](editing.md#changing-numbers) |
 | `J` `gJ` | Join the lines |
 | `p` `P` | Swap the selection with what was copied |
 | `I` `A` | With a block, type before or after it on every line |

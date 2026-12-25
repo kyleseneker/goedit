@@ -107,6 +107,9 @@ func TestScreen(t *testing.T) {
 		{"question", "aXbX\n", ":s/X/Y/gc<Enter>", 70, 4, []string{
 			"  1 aXbX", "~", " NORMAL  f 1/1:2", "Replace with Y? (y)es (n)o (a)ll (l)ast (q)uit",
 		}, 47, 3},
+		{"typing over", "one\n", "Ra", 30, 3, []string{
+			"  1 ane", " REPLACE  f +          1/1:2", "",
+		}, 5, 0},
 		{"compared", "one\n", ":diff tui.go<Enter>", 45, 3, []string{
 			"  1▎one", " NORMAL  f  [compared with tui.go]      1/1:1", "1 difference from tui.go (]c goes to the next",
 		}, 4, 0},

@@ -15,6 +15,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `:w name` | It refuses if `name` exists, and `!` overwrites it |
 | Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
+| `Ctrl-A` and dashes | In `2026-01-05`, the dashes aren't minus signs, so `Ctrl-A` on the `05` gives `06` |
 | Marks | Capital letters are marks in the current file like any other, and don't jump between files |
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
 | Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
@@ -30,7 +31,8 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 
 - Vimscript, plugins, key mappings, and abbreviations. The config file holds settings and nothing else.
 - Folds, tabs, and spell checking.
-- Replace mode (`R`), `Ctrl-A` and `Ctrl-X` for numbers, and `=` to reindent.
+- `=` to reindent. New lines are [indented as you type](configuration.md#indentation), and `Space` `=` has the language
+  server format the file.
 - Sentence and tag objects (`is`, `it`), and the `(` and `)` motions.
 - `:g`, `:!`, `:r`, and `:w` with a range.
 - Undo history after you close a file.

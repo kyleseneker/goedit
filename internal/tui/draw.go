@@ -87,8 +87,11 @@ func draw(s tcell.Screen, e *editor.Editor) {
 	drawSuggestions(s, e, w, h-1)
 
 	shape := tcell.CursorStyleSteadyBlock
-	if e.Mode() == editor.Insert {
+	switch e.Mode() {
+	case editor.Insert:
 		shape = tcell.CursorStyleSteadyBar
+	case editor.Replace:
+		shape = tcell.CursorStyleSteadyUnderline
 	}
 	s.SetCursorStyle(shape)
 }
@@ -137,7 +140,7 @@ func drawWindow(s tcell.Screen, e *editor.Editor, win editor.Window) {
 		left := win.X + v.Gutter
 		end := l.draw(s, rows[i].Row, left, y, right)
 		// While typing in a line, what it looks like halfway is of no interest.
-		if typing := e.Mode() == editor.Insert && win.Focused && l.n == v.Cursor.Line; rows[i].End == len(l.text) && !typing {
+		if typing := (e.Mode() == editor.Insert || e.Mode() == editor.Replace) && win.Focused && l.n == v.Cursor.Line; rows[i].End == len(l.text) && !typing {
 			l.drawProblem(s, max(left, end+2), y, right)
 		}
 	}

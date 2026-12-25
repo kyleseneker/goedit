@@ -90,6 +90,16 @@ however long they are.
 
 If your terminal uses `Ctrl-V` to paste, `Ctrl-Q` also starts a block.
 
+## Changing Numbers
+
+`Ctrl-A` adds 1 to the number at the cursor, or the next one in the line, and `Ctrl-X` takes 1 away. A count adds or
+takes away that much: `10` `Ctrl-A`.
+
+With text selected, they change the first number in each line. `g` `Ctrl-A` adds 1 to the first line's, 2 to the second
+line's, and so on. To number a list, start every line with `0.`, select the lines, and press `g` `Ctrl-A`.
+
+They keep zeros at the start, and also work on hexadecimal numbers such as `0xff` and binary ones such as `0b101`.
+
 ## Copying and Pasting
 
 What you delete or copy goes into a register, and `p` puts it back after the cursor, or `P` before it. Lines go below or

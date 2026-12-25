@@ -70,6 +70,10 @@ func init() {
 			v.Cursor.Col = len(v.line())
 			e.startInsert(c.times(), nil)
 		}, visual: appendToBlock},
+		"R": {run: func(e *Editor, _ *View, c command) {
+			e.startInsert(c.times(), nil)
+			e.insert.over = true
+		}, visual: as("c", wholeLines, "c", toLines).visual},
 		"o": {run: openLine, visual: otherEnd},
 		"O": {run: openLine, visual: otherCorner},
 
@@ -129,6 +133,7 @@ func init() {
 	maps.Copy(actions, menuActions())
 	maps.Copy(actions, codeActions())
 	maps.Copy(actions, gitActions())
+	maps.Copy(actions, numberActions())
 }
 
 // commandKey handles a key in Normal and Visual mode.

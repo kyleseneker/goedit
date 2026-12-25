@@ -87,6 +87,7 @@ func TestVisual(t *testing.T) {
 		{"without $ it doesn't", "a|b\nc", "vld", "|a\nc"},
 		{"", "a|bc", "vcx<Esc>", "a|xc"},
 		{"", "a|bc", "vsx<Esc>", "a|xc"},
+		{"R takes whole lines", "a\nb|c\nd", "vRx<Esc>", "a\n|x\nd"},
 		{"", "a|bc", "vyP", "a|bbc"},
 		{"", "a\n|b\nc", "Vd", "a\n|c"},
 		{"", "a\n|b\nc", "vD", "a\n|c"},

@@ -21,10 +21,11 @@ const (
 	Visual
 	VisualLine
 	VisualBlock
+	Replace // which is Insert to the editor itself
 )
 
 func (m Mode) String() string {
-	return [...]string{"NORMAL", "INSERT", "VISUAL", "V-LINE", "V-BLOCK"}[m]
+	return [...]string{"NORMAL", "INSERT", "VISUAL", "V-LINE", "V-BLOCK", "REPLACE"}[m]
 }
 
 // Settings are the options changed with ":set".
@@ -151,7 +152,12 @@ func (e *Editor) reset(b *buffer.Buffer) {
 func (e *Editor) View() *View { return e.focus.view }
 
 // Mode returns the current mode.
-func (e *Editor) Mode() Mode { return e.mode }
+func (e *Editor) Mode() Mode {
+	if e.mode == Insert && e.insert.over {
+		return Replace
+	}
+	return e.mode
+}
 
 // Quitting reports whether the user has asked to leave.
 func (e *Editor) Quitting() bool { return e.quit }

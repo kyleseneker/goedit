@@ -14,11 +14,20 @@ type insertion struct {
 	keys   []Key
 	indent bool // the line so far is only automatic indentation
 
+	over    bool      // typing replaces what is there
+	covered []covered // what it has replaced, up to the cursor
+
 	// For typing on every line of a block: where it goes, and enough about the
 	// first line to tell afterwards what was typed there.
 	across        []place
 	before, after string
 	lines         int
+}
+
+// covered is something typed over other text, which Backspace brings back.
+type covered struct {
+	from, to buffer.Pos // where it was typed
+	was      string
 }
 
 // maxRepeat limits how many times a count repeats an insertion.
@@ -35,7 +44,7 @@ func (e *Editor) startInsert(count int, again func()) {
 func (e *Editor) stopInsert() {
 	v := e.View()
 	count := e.insert.count
-	if s, ok := plainText(e.insert.keys); ok && e.insert.again == nil && count > 1 {
+	if s, ok := plainText(e.insert.keys); ok && e.insert.again == nil && !e.insert.over && count > 1 {
 		v.moveTo(v.Insert(v.Cursor, strings.Repeat(s, count-1)))
 		count = 1
 	}
@@ -74,12 +83,13 @@ func (e *Editor) insertKey(k Key) {
 		e.stopInsert()
 		return
 	}
-	if e.suggestKey(k) {
+	if !e.insert.over && e.suggestKey(k) {
 		return
 	}
 	e.insert.keys = append(e.insert.keys, k)
-	e.typeKey(k)
-	e.suggestAfter(k)
+	if e.typeKey(k); !e.insert.over {
+		e.suggestAfter(k)
+	}
 }
 
 // typeKey carries out one key press in Insert mode.
@@ -91,26 +101,49 @@ func (e *Editor) typeKey(k Key) {
 	case Char:
 		if k.Ctrl {
 			e.insertCtrl(v, k.Text)
+		} else if e.insert.over {
+			e.typeOver(v, k.Text)
 		} else {
 			v.moveTo(v.Insert(v.Cursor, k.Text))
 			e.alignBracket(v, k.Text)
 		}
 	case Paste:
-		v.moveTo(v.Insert(v.Cursor, normalizeBreaks(k.Text)))
+		s := normalizeBreaks(k.Text)
+		if e.insert.over {
+			e.typeOver(v, s)
+		} else {
+			v.moveTo(v.Insert(v.Cursor, s))
+		}
 	case Enter:
+		from := v.Cursor
 		in := e.indentAfter(v, v.Cursor)
 		e.insert.indent = indent
 		e.dropAutoIndent()
 		v.moveTo(v.Insert(v.Cursor, "\n"+in))
 		e.insert.indent = in != ""
+		if e.insert.over {
+			e.insert.covered = append(e.insert.covered, covered{from: from, to: v.Cursor})
+		}
 	case Tab:
-		v.moveTo(v.Insert(v.Cursor, v.tab()))
+		if e.insert.over {
+			e.typeOver(v, "\t")
+		} else {
+			v.moveTo(v.Insert(v.Cursor, v.tab()))
+		}
 	case Backspace:
-		v.eraseTo(v.backspaceFrom(v.Cursor))
+		e.eraseTo(v, v.backspaceFrom(v.Cursor))
 	case Delete:
 		if next, ok := v.forward(v.Cursor); ok {
 			v.Replace(v.Cursor, next, "")
 		}
+	case Left, Right, PageUp, PageDown, Up, Down, Home, End:
+		e.insert.covered = nil
+		e.moveWhileTyping(v, k)
+	}
+}
+
+func (e *Editor) moveWhileTyping(v *View, k Key) {
+	switch k.Code {
 	case Left: // unlike "h", the arrows carry on into the next line
 		p, _ := v.backward(v.Cursor)
 		v.moveTo(p)
@@ -119,23 +152,39 @@ func (e *Editor) typeKey(k Key) {
 		v.moveTo(p)
 	case PageUp, PageDown:
 		e.page(v, k.Code == PageDown, 1)
-	case Up, Down, Home, End:
+	default:
 		e.moveBy(command{name: k.String()})
+	}
+}
+
+// typeOver replaces a character for every one in s. At the end of a line, there
+// are none left to replace.
+func (e *Editor) typeOver(v *View, s string) {
+	for i := 0; i < len(s); {
+		next := text.Next(s, i)
+		from, to := v.Cursor, v.Cursor
+		if s[i] != '\n' {
+			to.Col = text.Next(v.line(), to.Col)
+		}
+		was := v.Slice(from, to)
+		v.moveTo(v.Replace(from, to, s[i:next]))
+		e.insert.covered = append(e.insert.covered, covered{from, v.Cursor, was})
+		i = next
 	}
 }
 
 func (e *Editor) insertCtrl(v *View, key string) {
 	switch key {
 	case "h":
-		v.eraseTo(v.backspaceFrom(v.Cursor))
+		e.eraseTo(v, v.backspaceFrom(v.Cursor))
 	case "w":
-		v.eraseTo(v.wordBefore(v.Cursor))
+		e.eraseTo(v, v.wordBefore(v.Cursor))
 	case "u":
 		p := v.Cursor
 		if p.Col = len(text.Indent(v.line()[:p.Col])); p == v.Cursor {
 			p.Col = 0
 		}
-		v.eraseTo(p)
+		e.eraseTo(v, p)
 	}
 }
 
@@ -184,7 +233,23 @@ func (v *View) wordBefore(p buffer.Pos) buffer.Pos {
 	return buffer.Pos{Line: p.Line}
 }
 
-func (v *View) eraseTo(p buffer.Pos) {
-	v.Replace(p, v.Cursor, "")
-	v.moveTo(p)
+// eraseTo deletes from the cursor back to p. While typing over text, it brings
+// back what was there instead, and only moves through what was there already.
+func (e *Editor) eraseTo(v *View, p buffer.Pos) {
+	if !e.insert.over {
+		v.Replace(p, v.Cursor, "")
+		v.moveTo(p)
+		return
+	}
+	for p.Before(v.Cursor) {
+		n := len(e.insert.covered) - 1
+		if n < 0 {
+			v.moveTo(p)
+			return
+		}
+		last := e.insert.covered[n]
+		v.Replace(last.from, last.to, last.was)
+		v.moveTo(last.from)
+		e.insert.covered = e.insert.covered[:n]
+	}
 }

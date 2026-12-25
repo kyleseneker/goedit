@@ -47,6 +47,55 @@ func TestInsert(t *testing.T) {
 	})
 }
 
+func TestReplaceMode(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "a|bcd", "Rxy<Esc>", "ax|yd"},
+		{"past the end", "a|b", "Rxyz<Esc>", "axy|z"},
+		{"other widths", "|世b", "Raé<Esc>", "a|é"},
+		{"a tab", "|abc", "R<Tab><Esc>", "|\tbc"},
+		{"over a tab", "|\tb", "Ra<Esc>", "|ab"},
+		{"Enter replaces nothing", "\ta|bc", "Rx<Enter>y<Esc>", "\tax\n\t|y"},
+		{"nothing typed", "a|b", "R<Esc>", "|ab"},
+		{"with a count", "|abcdef", "2Rxy<Esc>", "xyx|yef"},
+		{"repeated", "|abcdef", "Rxy<Esc>l.", "xyx|yef"},
+
+		{"BS brings back", "a|bcd", "Rxy<BS><Esc>", "a|xcd"},
+		{"BS brings back everything", "a|bcd", "Rxy<BS><BS><Esc>", "|abcd"},
+		{"BS goes on", "ab|cd", "Rx<BS><BS>y<Esc>", "a|ycd"},
+		{"BS past the end", "a|b", "Rxyz<BS><BS><Esc>", "a|x"},
+		{"BS after Enter", "a|bc", "Rx<Enter>y<BS><BS><BS>z<Esc>", "a|zc"},
+		{"C-h", "a|bcd", "Rxy<C-h><Esc>", "a|xcd"},
+		{"C-w", "a |bcd efg", "Rxyz uvw<C-w><Esc>", "a xyz| efg"},
+		{"C-u", "a |bcd", "Rxy<C-u><Esc>", "|a bcd"},
+		{"BS after moving away", "|abcd", "Rxy<Right><Left><BS><Esc>", "|xycd"},
+		{"typing on after moving", "|abcd", "Rx<Right>y<Esc>", "xb|yd"},
+		{"Del", "|abcd", "Rx<Del>y<Esc>", "x|yd"},
+	})
+
+	e := open(t, "|abcdef")
+	typeKeys(e, "R")
+	if got := e.Mode(); got != Replace || got.String() != "REPLACE" {
+		t.Errorf("the mode is %v", got)
+	}
+	e.HandleKey(Key{Code: Paste, Text: "xy\r\nz"})
+	if typeKeys(e, "<BS>"); marked(e) != "xy\n|cdef" {
+		t.Errorf("pasting and BS gave %q", marked(e))
+	}
+	if typeKeys(e, "<Esc>i"); e.Mode() != Insert {
+		t.Errorf("the mode is %v after that", e.Mode())
+	}
+
+	// A closing bracket stays where it is put, and there are no suggestions.
+	e = open(t, "if x {\n\ta|b")
+	if typeKeys(e, ":set ft=go<Enter>0R}<Esc>"); marked(e) != "if x {\n|}ab" {
+		t.Errorf("got %q", marked(e))
+	}
+	e, _ = coding(t, "fmt.\n", answers{"textDocument/completion": printers})
+	if typeSlowly(e, "$RP"); offered(e) != "" {
+		t.Errorf("offered %q", offered(e))
+	}
+}
+
 func TestInsertPaste(t *testing.T) {
 	e := open(t, "\t|z")
 	typeKeys(e, "i")

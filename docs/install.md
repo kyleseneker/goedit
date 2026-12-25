@@ -54,6 +54,7 @@ These pages describe the newest commit. It has a few things that v0.2.0 doesn't:
 - [`:recover`](saving.md#after-a-crash), which brings back what a crash left unsaved.
 - `u` after `:e!`, which brings back the changes you dropped.
 - [Indentation](configuration.md#indentation) that follows brackets as you type.
+- `Ctrl-A` and `Ctrl-X` to [change numbers](editing.md#changing-numbers), and `R` to type over text.
 
 To get them now, install `@main` or build from source.
 
