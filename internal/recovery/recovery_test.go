@@ -1,7 +1,10 @@
 package recovery
 
 import (
+	"bufio"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -130,6 +133,44 @@ func TestStore(t *testing.T) {
 				t.Errorf("the next one finds %q, want %q", got, tt.left)
 			}
 		})
+	}
+}
+
+// The system has to let go of what a run has locked when it is killed. This
+// starts another process to do that to, which runs this same test.
+func TestKilled(t *testing.T) {
+	const variable = "GOEDIT_TEST_RECOVERY"
+	if dir := os.Getenv(variable); dir != "" {
+		keep(t, store(t, dir), 1, "/f", "a")
+		fmt.Println("ready")
+		time.Sleep(time.Minute) // far longer than it has
+		return
+	}
+	dir := t.TempDir()
+	other := exec.Command(os.Args[0], "-test.run=^TestKilled$")
+	other.Env = append(os.Environ(), variable+"="+dir)
+	out, err := other.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(out).ReadString('\n')
+	s := store(t, dir)
+	running := s.Find("/f")
+	if err := other.Process.Kill(); err != nil {
+		t.Error(err)
+	}
+	_ = other.Wait() // which says that it was killed
+	if strings.TrimSpace(line) != "ready" || err != nil || names(t, dir) != "f lock" {
+		t.Fatalf("the other process says %q (%v) and leaves %q", line, err, names(t, dir))
+	}
+	if running != nil {
+		t.Errorf("found %q while the other process was running", running)
+	}
+	if got := s.Find("/f"); len(got) != 1 {
+		t.Errorf("found %q once it was killed", got)
 	}
 }
 
