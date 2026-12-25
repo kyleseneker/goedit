@@ -45,11 +45,46 @@ clipboard
 expandtab shiftwidth=2   # for new files
 ```
 
+It can also hold [key mappings](#key-mappings).
+
 If `$XDG_CONFIG_HOME` is set, goedit looks for `goedit/config` in there instead. `#` starts a comment, and lines may
 begin with `set`.
 
 A line with a mistake doesn't stop the others. goedit starts, and the bottom of the screen says what was wrong with the
 first one: `Config file: line 2: Unknown setting: relativenumbers`.
+
+## Key Mappings
+
+A mapping makes some keys stand for others. Put mappings in the config file, or type them after `:` to try them out:
+
+```vim
+imap jk <Esc>
+nmap Y y$
+nmap <Space>w :w<Enter>
+vmap > >gv
+```
+
+These leave Insert mode with `jk`, copy to the end of the line with `Y`, save with `Space` `w`, and keep the selection
+when you indent it.
+
+| Command | Where It Works |
+|---------|----------------|
+| `nmap` | Normal mode |
+| `vmap` | Visual mode |
+| `imap` | Insert mode |
+| `map` | Normal and Visual mode, and after an operator such as `d` |
+
+`:map` lists your mappings, or `:imap` only those for Insert mode, and `:map Y` shows one. `:unmap Y` drops it, and `nmap Q <Nop>` makes a key do nothing.
+
+Write special keys as `<Esc>`, `<Enter>`, `<Tab>`, `<Space>`, `<BS>`, `<Del>`, `<Up>`, `<PageUp>`, or `<C-s>` for
+`Ctrl-S`. `<lt>` is a plain `<`. `<Leader>` is the same as `<Space>`, and mappings that begin with it show up in the
+[`Space` menu](finding.md). Function keys, `Alt`, `Shift` with a special key, `Ctrl-C`, and `Ctrl-Z` can't be mapped.
+
+When goedit gets a key that a longer mapping starts with, it waits a second for the rest. The bottom of the screen shows
+what it's waiting with.
+
+The keys on the right do what they always do, even if you've mapped them too. That's what Vim's `nnoremap` is for, and
+goedit takes that name as well. A comment can't follow a mapping on the same line.
 
 ## Indentation
 

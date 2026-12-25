@@ -81,6 +81,7 @@ the cursor. They also check that undo restores the original.
 | What goedit remembers until the next time | `internal/editor/memory.go`, `internal/state/memory.go` |
 | Which language servers there are | `internal/editor/server.go` |
 | A setting | `internal/editor/settings.go` |
+| Key mappings | `internal/editor/mapping.go` |
 | A language's colors | `internal/syntax/languages.go` |
 | How something looks | `internal/tui/draw.go` |
 

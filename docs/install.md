@@ -51,6 +51,7 @@ These pages describe the newest commit. It has a few things that v0.3.0 doesn't:
 - goedit [picks up where you left off](files-and-windows.md#picking-up-where-you-left-off) in a file, and remembers your
   commands and searches.
 - `Space` `o`, which lists your [recent files](finding.md#recent-files).
+- [Key mappings](configuration.md#key-mappings), such as `imap jk <Esc>`.
 
 To get them now, install `@main` or build from source.
 

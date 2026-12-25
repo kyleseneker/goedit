@@ -78,6 +78,10 @@ func TestConfigure(t *testing.T) {
 		{"Windows line endings", "et\r\nsw=2\r\n", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), ""},
 		{"mistakes don't stop the rest", "et\nzap\nts=0 sw=2", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), "line 2: Unknown setting: zap"},
 		{"set alone", "set", usual, "line 1: Unknown setting: set"},
+		{"mappings", "nmap Y y$\net", with(func(s *Settings) { s.ExpandTab = true }), ""},
+		{"mistakes in mappings", "et\nnmap <F5> x\nnmap <F6> x", with(func(s *Settings) { s.ExpandTab = true }), "line 2: Can't map <F5>"},
+		{"half a mapping", "nmap Y", usual, "line 1: Y isn't mapped"},
+		{"mappings to list", "nmap Y y$\nnmap", usual, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -88,8 +92,8 @@ func TestConfigure(t *testing.T) {
 			if got != tt.err || e.Settings != tt.want {
 				t.Errorf("got %+v and error %q", e.Settings, got)
 			}
-			if msg, _ := e.Message(); msg != "" {
-				t.Errorf("left the message %q", msg)
+			if msg, _ := e.Message(); msg != "" || e.Picker() != nil {
+				t.Errorf("left the message %q, or a list", msg)
 			}
 		})
 	}

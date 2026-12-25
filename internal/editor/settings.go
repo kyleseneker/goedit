@@ -68,15 +68,24 @@ func set(e *Editor, v *View, x exCommand) {
 	}
 }
 
-// Configure applies a configuration file, in which each line holds settings
-// written as they are for ":set" and "#" starts a comment. A line with a
-// mistake doesn't stop the others; the first mistake is returned.
+// Configure applies a configuration file. Each line holds settings, written as
+// they are for ":set", or a command that maps keys. "#" starts a comment, but
+// not after a mapping, which may be about that key. A line with a mistake
+// doesn't stop the others; the first mistake is returned.
 func (e *Editor) Configure(config string) error {
 	defer e.info("")
 	var first error
 	n := 0
 	for line := range strings.Lines(config) {
 		n++
+		if words := strings.Fields(line); len(words) > 0 && mapCommands[words[0]].modes != "" {
+			e.failed = false
+			if e.execute(strings.TrimSpace(line)); e.failed && first == nil {
+				first = fmt.Errorf("line %d: %s", n, e.message)
+			}
+			e.picker = nil // a list of them is of no use yet
+			continue
+		}
 		line, _, _ = strings.Cut(line, "#")
 		args := strings.Fields(line)
 		if len(args) > 1 && args[0] == "set" {

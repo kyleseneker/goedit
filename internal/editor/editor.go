@@ -89,6 +89,12 @@ type Editor struct {
 	memory  state.Memory
 	learned state.Memory // the part of it that is new
 
+	maps     []mapping
+	mapped   bool  // the keys come from one
+	held     []Key // these may be the start of one
+	holds    int   // how often there were any
+	mapDelay time.Duration
+
 	message string
 	isError bool
 
@@ -154,6 +160,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		macros:    map[string][]Key{},
 		tasks:     make(chan func()),
 		copyDelay: copyDelay,
+		mapDelay:  mapDelay,
 	}
 	e.reset(buffer.New(""))
 	return e
@@ -188,7 +195,7 @@ func (e *Editor) Message() (msg string, isError bool) { return e.message, e.isEr
 // Pending returns the unfinished command, such as "2d".
 func (e *Editor) Pending() string {
 	s := ""
-	for _, k := range e.pending {
+	for _, k := range slices.Concat(e.pending, e.held) {
 		s += k.String()
 	}
 	return s
@@ -213,10 +220,7 @@ func (e *Editor) HandleKey(k Key) {
 		}
 		k = Key{Code: Esc}
 	}
-	if e.recording != "" {
-		e.recorded = append(e.recorded, k)
-	}
-	e.press(k)
+	e.resolve(append(clone(e.held), k), false)
 	e.catchUp()
 }
 

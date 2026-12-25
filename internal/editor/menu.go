@@ -1,5 +1,7 @@
 package editor
 
+import "slices"
+
 // Hint describes a key that could come next.
 type Hint struct{ Key, Text string }
 
@@ -37,12 +39,23 @@ func menuActions() map[string]action {
 // Hints returns what can follow the keys typed so far, if that needs
 // explaining.
 func (e *Editor) Hints() []Hint {
-	if n := len(e.pending); n == 0 || e.pending[n-1].String() != " " {
+	keys := slices.Concat(e.pending, e.held)
+	if n := len(keys); e.mode == Insert || n == 0 || keys[n-1].String() != " " {
 		return nil
 	}
 	var all []Hint
+	taken := map[string]bool{}
+	for _, m := range e.maps {
+		if m.mode == e.awaited() && len(m.from) > 1 && m.from[0].String() == " " {
+			key := notation(m.from[1:])
+			all = append(all, Hint{key, notation(m.to)})
+			taken[key] = true
+		}
+	}
 	for _, m := range menu {
-		all = append(all, m.Hint)
+		if !taken[m.Key] {
+			all = append(all, m.Hint)
+		}
 	}
 	return all
 }

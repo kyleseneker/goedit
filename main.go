@@ -36,7 +36,8 @@ const usage = `Usage: goedit [+line] [file ...]
   --version    show the version
 
 Settings are read from ~/.config/goedit/config. Each line is one that :set
-would take, such as "relativenumber" or "tabstop=8".
+would take, such as "relativenumber" or "tabstop=8", or maps keys, such as
+"imap jk <Esc>".
 
 Inside the editor, press i to type and Esc to stop. Then :w saves and :q quits.
 :help finds the key or command for anything else.

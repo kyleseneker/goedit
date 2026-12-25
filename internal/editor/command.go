@@ -99,6 +99,9 @@ func init() {
 	add(func(e *Editor, v *View, _ exCommand) { redo(e, v, command{}) }, "red", "redo")
 	add(substitute, "s", "substitute")
 	add(set, "se", "set")
+	for name := range mapCommands {
+		add(mapCommand(name), name)
+	}
 	add(serverCommand, "lsp")
 	add(func(e *Editor, _ *View, x exCommand) { e.findHelp(x.arg) }, "h", "help")
 	add(func(e *Editor, _ *View, _ exCommand) { e.search.hidden = true }, "noh", "nohlsearch")

@@ -53,7 +53,7 @@ func (e *Editor) promptKey(k Key) {
 		return
 	case Enter:
 		e.closePrompt()
-		if p.text != "" {
+		if p.text != "" && !e.mapped {
 			e.typedAt(p)
 		}
 		p.submit(p.text)

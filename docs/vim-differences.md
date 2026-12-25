@@ -13,6 +13,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `u` | It undoes a change to several files, such as a rename, only in the one you're in. [`Space` `u`](code.md#changing-code) undoes it in all of them |
 | Unsaved files | You can switch away from one without saving it, as with Vim's `hidden` |
 | `:w name` | It refuses if `name` exists, and `!` overwrites it |
+| Key mappings | `map` and `noremap` are [the same](configuration.md#key-mappings): what a mapping stands for is never mapped again. `<Leader>` is `Space` |
 | Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
 | `Ctrl-A` and dashes | In `2026-01-05`, the dashes aren't minus signs, so `Ctrl-A` on the `05` gives `06` |
@@ -30,7 +31,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 
 ## What Isn't There
 
-- Vimscript, plugins, key mappings, and abbreviations. The config file holds settings and nothing else.
+- Vimscript, plugins, and abbreviations. The config file holds settings and key mappings, and nothing else.
 - Folds, tabs, and spell checking.
 - `=` to reindent. New lines are [indented as you type](configuration.md#indentation), and `Space` `=` has the language
   server format the file.
