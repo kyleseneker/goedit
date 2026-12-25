@@ -159,3 +159,15 @@ func TestLine(t *testing.T) {
 		{"at sign", "java", []string{`@Test void a()`, `CCCCC.tttt.f..`}},
 	})
 }
+
+func TestBlocks(t *testing.T) {
+	tests := []struct {
+		language         string
+		brackets, colons bool
+	}{{"go", true, false}, {"python", true, true}, {"yaml", true, true}, {"markdown", false, false}, {"text", false, false}}
+	for _, tt := range tests {
+		if brackets, colons := Named(tt.language).Blocks(); brackets != tt.brackets || colons != tt.colons {
+			t.Errorf("%s: got %v, %v", tt.language, brackets, colons)
+		}
+	}
+}

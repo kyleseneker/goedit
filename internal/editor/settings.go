@@ -35,6 +35,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.Clipboard
 	case "expandtab", "et":
 		return &e.ExpandTab
+	case "smartindent", "si":
+		return &e.SmartIndent
 	}
 	return nil
 }

@@ -93,11 +93,12 @@ func (e *Editor) typeKey(k Key) {
 			e.insertCtrl(v, k.Text)
 		} else {
 			v.moveTo(v.Insert(v.Cursor, k.Text))
+			e.alignBracket(v, k.Text)
 		}
 	case Paste:
 		v.moveTo(v.Insert(v.Cursor, normalizeBreaks(k.Text)))
 	case Enter:
-		in := text.Indent(v.line()[:v.Cursor.Col])
+		in := e.indentAfter(v, v.Cursor)
 		e.insert.indent = indent
 		e.dropAutoIndent()
 		v.moveTo(v.Insert(v.Cursor, "\n"+in))

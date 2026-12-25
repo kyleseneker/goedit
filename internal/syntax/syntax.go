@@ -82,6 +82,7 @@ type Language struct {
 	spaced     bool   // comments only start after a space
 	ignoreCase bool
 	calls      bool // a name followed by "(" is a function
+	colons     bool // a line that ends in ":" starts a block
 
 	// custom reads a line of a language that doesn't fit this description.
 	custom func(l *Language, line string, st State) ([]Span, State)
@@ -98,6 +99,10 @@ func (l *Language) Comment() (open, end string) {
 	}
 	return "", ""
 }
+
+// Blocks says what makes the lines that follow go further in: brackets, and in
+// some languages a colon at the end of a line.
+func (l *Language) Blocks() (brackets, colons bool) { return l.custom == nil, l.colons }
 
 // maxLine is the longest line worth coloring. Beyond this it is almost always
 // data or generated code, and reading it for every key press would be slow.

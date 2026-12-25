@@ -15,6 +15,7 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `expandtab` | `et` | off | Indent with spaces instead of tabs |
 | `tabstop=4` | `ts` | 4 | How wide a tab looks, from 1 to 32 |
 | `shiftwidth=4` | `sw` | 4 | How far `>` and `<` move text, from 1 to 32 |
+| `smartindent` | `si` | on | [Indent new lines](#indentation) by the brackets around them |
 | `git` | | on | Mark lines that [differ from Git's copy](files-and-windows.md#what-youve-changed) |
 | `lsp` | | on | Use [language servers](code.md) |
 | `suggest` | | on | Suggest ways to finish a word as you type |
@@ -68,8 +69,11 @@ tabs regardless, and YAML gets spaces, because the language needs them or everyo
 
 If it guesses wrong, `:set` changes the current file, and files you open after it that have no indentation of their own.
 
-A new line starts with the same indentation as the one before. With `expandtab` on, `Backspace` at the start of a line
-removes a whole step of indentation.
+A new line starts with the same indentation as the one before. If that one leaves a bracket open, or ends in a colon in
+Python or YAML, the new line goes a step further in. A closing bracket at the start of a line moves back under the line
+that it belongs to. `:set nosmartindent` leaves only the first part.
+
+With `expandtab` on, `Backspace` at the start of a line removes a whole step of indentation.
 
 ## Colors
 

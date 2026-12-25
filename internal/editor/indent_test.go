@@ -91,3 +91,89 @@ func TestDetectIndent(t *testing.T) {
 		})
 	}
 }
+
+func TestSmartIndent(t *testing.T) {
+	far := strings.Repeat("a\n", maxLook+1)
+	tests := []struct{ name, language, text, keys, want string }{
+		{"after an open brace", "go", "if x |{", "A<Enter>y<Esc>", "if x {\n\t|y"},
+		{"further in", "go", "\tif x |{", "A<Enter>y<Esc>", "\tif x {\n\t\t|y"},
+		{"o", "go", "|if x {", "oy<Esc>", "if x {\n\t|y"},
+		{"o with a count", "go", "|if x {", "2oy<Esc>", "if x {\n\ty\n\t|y"},
+		{"O above a closing brace", "go", "if x {\n|}", "Oy<Esc>", "if x {\n\t|y\n}"},
+		{"O above anything else", "go", "\t|a", "Oy<Esc>", "\t|y\n\ta"},
+		{"O above an empty line", "go", "\ta\n|\nb", "Oy<Esc>", "\ta\n|y\n\nb"},
+		{"only one step for several", "go", "f(func() |{", "A<Enter>y<Esc>", "f(func() {\n\t|y"},
+		{"everything closed", "go", "\tf(a[1]|)", "A<Enter>y<Esc>", "\tf(a[1])\n\t|y"},
+		{"closed and opened", "go", "if x {\n\ty\n} else |{", "A<Enter>z<Esc>", "if x {\n\ty\n} else {\n\t|z"},
+		{"arguments on several lines", "go", "x := f(a,\n\tb|)", "A<Enter>y<Esc>", "x := f(a,\n\tb)\n|y"},
+		{"parameters on several lines", "go", "func f(a int,\n\tb int) |{", "A<Enter>y<Esc>", "func f(a int,\n\tb int) {\n\t|y"},
+		{"in the middle of a line", "go", "f(|a)", "i<Enter><Esc>", "f(\n|\ta)"},
+		{"between brackets", "go", "\tf{|}", "i<Enter><Esc>", "\tf{\n|\t}"},
+		{"before the bracket that closes a block", "go", "f(\n\ta|)", "i<Enter><Esc>", "f(\n\ta\n|)"},
+		{"before a bracket that closes nothing", "go", "\ta|)", "i<Enter><Esc>", "\ta\n|\t)"},
+		{"nothing but indentation", "go", "{\n\t|", "a<Enter>y<Esc>", "{\n\t\n\t|y"},
+
+		{"a bracket in a string", "go", "\tx := \"{|\"", "A<Enter>y<Esc>", "\tx := \"{\"\n\t|y"},
+		{"a bracket in a comment", "go", "x // |{", "A<Enter>y<Esc>", "x // {\n|y"},
+		{"a comment after a bracket", "go", "if x { // }|", "A<Enter>y<Esc>", "if x { // }\n\t|y"},
+		{"a bracket in a key", "json", "{\n  \"a}\": |{", "A<Enter>1<Esc>", "{\n  \"a}\": {\n    |1"},
+
+		{"closing a block", "go", "|if x {", "oy<Enter>}<Esc>", "if x {\n\ty\n|}"},
+		{"closing an empty block", "go", "|if x {", "o}<Esc>", "if x {\n|}"},
+		{"closing and going on", "go", "|f(func() {", "oy<Enter>})<Enter>z<Esc>", "f(func() {\n\ty\n})\n|z"},
+		{"closing arguments", "go", "\t|f(", "oa,<Enter>)<Esc>", "\tf(\n\t\ta,\n\t|)"},
+		{"closing from further out", "go", "\tif x {\n\t\ty\n|\nz", "i}<Esc>", "\tif x {\n\t\ty\n\t|}\nz"},
+		{"closing around others", "go", "f(func() {\n\ta(b[1])\n\tc{}\n|\nz", "i}<Esc>", "f(func() {\n\ta(b[1])\n\tc{}\n|}\nz"},
+		{"before other text", "go", "if x {\n\t|else", "i} <Esc>", "if x {\n}| else"},
+		{"closing what isn't open", "go", "\t|a", "o}<Esc>", "\ta\n\t|}"},
+		{"closing something else", "go", "|if x {", "o)<Esc>", "if x {\n\t|)"},
+		{"closing after text", "go", "|if x {", "oy}<Esc>", "if x {\n\ty|}"},
+		{"closing in a string", "go", "{\nx := `{\n\t|`", "i}<Esc>", "{\nx := `{\n\t|}`"},
+		{"too far to look", "go", "{\n" + far + "\t|x", "i}<Esc>", "{\n" + far + "\t|}x"},
+		{"repeated", "go", "|a", "of {<Enter>b<Enter>}<Esc>.", "a\nf {\n\tb\n}\nf {\n\tb\n|}"},
+		{"in a block of columns", "go", "{\n|\ta\n\tb", "<C-v>jI}<Esc>", "{\n|}\ta\n}\tb"},
+
+		{"a case in a shell script", "shell", "f() {\n\ta|)", "A<Enter>b<Esc>", "f() {\n\ta)\n\t|b"},
+		{"two spaces", "javascript", "a {\n  b\n}\nc |{", "A<Enter>d<Esc>", "a {\n  b\n}\nc {\n  |d"},
+		{"python", "python", "if x|:", "A<Enter>y<Esc>", "if x:\n    |y"},
+		{"python, with a comment", "python", "if x:  # why|:", "A<Enter>y<Esc>", "if x:  # why:\n    |y"},
+		{"python, a colon in a string", "python", "x = 'a|:'", "A<Enter>y<Esc>", "x = 'a:'\n|y"},
+		{"python, a colon in brackets", "python", "x[1|:", "A<Enter>y<Esc>", "x[1:\n    |y"},
+		{"python, a colon elsewhere", "python", "x: in|t", "A<Enter>y<Esc>", "x: int\n|y"},
+		{"a colon where that means nothing", "go", "case x|:", "A<Enter>y<Esc>", "case x:\n|y"},
+		{"yaml", "yaml", "a|:", "A<Enter>b<Esc>", "a:\n  |b"},
+		{"yaml, with a value", "yaml", "a: b|", "A<Enter>c<Esc>", "a: b\n|c"},
+		{"yaml, in a list", "yaml", "  - a|:", "A<Enter>b<Esc>", "  - a:\n      |b"},
+
+		{"prose", "markdown", "\ta |(", "A<Enter>b)<Esc>", "\ta (\n\tb|)"},
+		{"text", "text", "a |{", "A<Enter>}<Esc>", "a {\n|}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			typeKeys(e, ":set ft="+tt.language+"<Enter>")
+			before := string(e.View().Bytes())
+			typeKeys(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if typeKeys(e, strings.Repeat("u", strings.Count(tt.keys, ".")+1)); string(e.View().Bytes()) != before {
+				t.Errorf("undo gave %q, want %q", e.View().Bytes(), before)
+			}
+		})
+	}
+}
+
+func TestSmartIndentOff(t *testing.T) {
+	tests := []struct{ setup, want string }{
+		{":set ft=go nosmartindent<Enter>", "\tif x {\n\ty\n\t|}"},
+		{"", "\tif x {\n\ty\n\t|}"}, // no language
+		{":set ft=go nosi si<Enter>", "\tif x {\n\t\ty\n\t|}"},
+	}
+	for _, tt := range tests {
+		e := open(t, "\t|if x {")
+		if typeKeys(e, tt.setup+"oy<Enter>}<Esc>"); marked(e) != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.setup, marked(e), tt.want)
+		}
+	}
+}

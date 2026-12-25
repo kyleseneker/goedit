@@ -225,8 +225,10 @@ func (e *Editor) moveBy(c command) {
 
 func openLine(e *Editor, v *View, c command) {
 	open := func() {
-		in, n := text.Indent(v.line()), v.Cursor.Line
+		n := v.Cursor.Line
+		in := e.indentBefore(v, n)
 		if c.name == "o" {
+			in = e.indentAfter(v, v.lineEnd(n))
 			n++
 		}
 		v.InsertLines(n, in)

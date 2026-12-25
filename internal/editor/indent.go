@@ -1,6 +1,12 @@
 package editor
 
-import "github.com/kyleseneker/goedit/internal/text"
+import (
+	"strings"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/syntax"
+	"github.com/kyleseneker/goedit/internal/text"
+)
 
 // habit is how code in some language is usually indented.
 type habit struct {
@@ -70,4 +76,127 @@ func (f *File) detectIndent() {
 			f.ShiftWidth = smallest
 		}
 	}
+}
+
+const (
+	openers = "([{"
+	closers = ")]}"
+)
+
+// bracketsCount reports whether to go by the brackets in a file.
+func (e *Editor) bracketsCount(v *View) bool {
+	if !e.SmartIndent || v.language == nil {
+		return false
+	}
+	brackets, _ := v.language.Blocks()
+	return brackets
+}
+
+// indentAfter returns how to indent a line that is about to start at p. That is
+// like the line that p is in, or a step further if it leaves something open.
+func (e *Editor) indentAfter(v *View, p buffer.Pos) string {
+	in := text.Indent(v.Line(p.Line)[:p.Col])
+	if !e.bracketsCount(v) || len(in) == p.Col {
+		return in
+	}
+	code := v.code(p.Line)
+	if p.Col < len(code) && strings.IndexByte(closers, code[p.Col]) >= 0 {
+		if open, ok := v.openAt(p, code[p.Col]); ok {
+			return text.Indent(v.Line(open.Line))
+		}
+	}
+	depth, leading := 0, true
+	for i, c := range []byte(code[:p.Col]) {
+		switch {
+		case strings.IndexByte(openers, c) >= 0:
+			depth++
+			leading = false
+		case strings.IndexByte(closers, c) < 0:
+			leading = leading && (c == ' ' || c == '\t')
+		case depth > 0:
+			depth--
+		case !leading: // or else the line is where it should be already
+			if open, ok := v.openAt(buffer.Pos{Line: p.Line, Col: i}, c); ok {
+				in = text.Indent(v.Line(open.Line))
+			}
+		}
+	}
+	width := text.Column(in, len(in), v.TabWidth)
+	if _, colons := v.language.Blocks(); depth == 0 {
+		if !colons || !strings.HasSuffix(strings.TrimRight(code[:p.Col], " \t"), ":") {
+			return in
+		}
+		for rest := code[len(in):]; strings.HasPrefix(rest, "- "); rest = rest[2:] {
+			width += 2 // what belongs to an item of a list goes further in than its dash
+		}
+	}
+	return v.indentOf(width + v.ShiftWidth)
+}
+
+// indentBefore returns how to indent a line that goes above line n.
+func (e *Editor) indentBefore(v *View, n int) string {
+	in := text.Indent(v.Line(n))
+	if !e.bracketsCount(v) || len(in) == len(v.Line(n)) || strings.IndexByte(closers, v.code(n)[len(in)]) < 0 {
+		return in
+	}
+	return v.indentOf(text.Column(in, len(in), v.TabWidth) + v.ShiftWidth)
+}
+
+// alignBracket follows up on something having been typed. If that is a closing
+// bracket at the start of a line, it goes below the line with the opening one.
+func (e *Editor) alignBracket(v *View, typed string) {
+	at := buffer.Pos{Line: v.Cursor.Line, Col: v.Cursor.Col - len(typed)}
+	if !strings.Contains(closers, typed) || !text.Blank(v.line()[:at.Col]) || e.insert.across != nil || !e.bracketsCount(v) {
+		return
+	}
+	if open, ok := v.openAt(at, v.code(at.Line)[at.Col]); ok {
+		v.moveTo(v.Replace(buffer.Pos{Line: at.Line}, at, text.Indent(v.Line(open.Line))))
+		v.moveTo(buffer.Pos{Line: at.Line, Col: v.Cursor.Col + len(typed)})
+	}
+}
+
+// maxLook is how many lines to go back for the start of a block.
+const maxLook = 2000
+
+// openAt finds the bracket that is closed by one at p.
+func (v *View) openAt(p buffer.Pos, closing byte) (buffer.Pos, bool) {
+	kind := strings.IndexByte(closers, closing)
+	if kind < 0 {
+		return p, false
+	}
+	code, depth := v.code(p.Line)[:p.Col], 0
+	for n := p.Line; ; code = v.code(n) {
+		for i := len(code) - 1; i >= 0; i-- {
+			if strings.IndexByte(closers, code[i]) >= 0 {
+				depth++
+			} else if strings.IndexByte(openers, code[i]) >= 0 {
+				if depth--; depth < 0 {
+					return buffer.Pos{Line: n, Col: i}, code[i] == openers[kind]
+				}
+			}
+		}
+		if n--; n < 0 || n < p.Line-maxLook {
+			return p, false
+		}
+	}
+}
+
+// code returns a line with its comments and strings covered up, so that what is
+// in there isn't taken for code.
+func (f *File) code(n int) string {
+	line := []byte(f.Line(n))
+	for _, s := range f.colors.Line(n) {
+		cover := byte('x')
+		switch s.Kind {
+		case syntax.Comment:
+			cover = ' '
+		case syntax.String, syntax.Key:
+		default:
+			continue
+		}
+		for i := s.Start; i < s.End; i++ {
+			line[i] = cover
+		}
+	}
+	return string(line)
 }

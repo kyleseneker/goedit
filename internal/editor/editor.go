@@ -32,6 +32,7 @@ type Settings struct {
 	TabWidth       int
 	ShiftWidth     int
 	ExpandTab      bool
+	SmartIndent    bool // indent by what the code says, not only like the line before
 	Number         bool
 	RelativeNumber bool
 	HighlightFound bool
@@ -46,7 +47,7 @@ type Settings struct {
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, SmartIndent: true, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true}
 }
 
 // Clipboard gives access to the system clipboard.

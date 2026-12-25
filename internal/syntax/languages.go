@@ -72,7 +72,7 @@ var languages = []*Language{
 		constants: words("true false null undefined NaN Infinity"),
 	},
 	{
-		Name: "python", comments: []string{"#"}, calls: true, sigil: '@',
+		Name: "python", comments: []string{"#"}, calls: true, sigil: '@', colons: true,
 		quotes: []quote{triple, tripleSingle, double, single},
 		keywords: words(`and as assert async await break case class continue def del elif else except finally for from
 			global if import in is lambda match nonlocal not or pass raise return try while with yield`),
@@ -130,7 +130,7 @@ var languages = []*Language{
 		quotes: []quote{double}, constants: words("true false null"),
 	},
 	{
-		Name: "yaml", comments: []string{"#"}, spaced: true, separator: ':', letters: "-",
+		Name: "yaml", comments: []string{"#"}, spaced: true, separator: ':', letters: "-", colons: true,
 		quotes: []quote{double, singleRaw}, constants: words("true false null yes no on off"),
 	},
 	{
