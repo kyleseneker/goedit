@@ -235,17 +235,6 @@ func TestShowAndExecute(t *testing.T) {
 	}
 }
 
-func TestOpenMentionsRecoveredChanges(t *testing.T) {
-	e := workspace(t)
-	if err := os.WriteFile("a.goedit-save", nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	typeKeys(e, ":e a<Enter>")
-	if msg, _ := e.Message(); !strings.Contains(msg, "a.goedit-save") {
-		t.Errorf("got message %q", msg)
-	}
-}
-
 func TestReloadOfUnreadableFile(t *testing.T) {
 	e := workspace(t)
 	typeKeys(e, ":e a<Enter>")

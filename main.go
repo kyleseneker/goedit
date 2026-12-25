@@ -20,6 +20,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/editor"
 	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/recovery"
 	"github.com/kyleseneker/goedit/internal/tui"
 )
 
@@ -100,6 +101,12 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed.GitCopy = project.GitCopy
 	ed.Docs, _ = fs.Sub(docs, "docs") // which can't fail for a name like that
 	defer ed.Close()
+	state, err := userDir("XDG_STATE_HOME", ".local/state")
+	copies := recovery.New(filepath.Join(state, "recovery"))
+	defer copies.Close()
+	if err == nil {
+		ed.Copies = copies
+	}
 	misconfigured := configure(ed)
 	if len(o.files) == 1 && os.Chdir(o.files[0]) == nil {
 		o.files[0] = "." // so that everything else is about the project in there
@@ -133,23 +140,35 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	}
 	if err := edit(screen, ed, signals); err != nil {
 		say(stderr, "goedit: %v\n", err)
-		rescue(ed, stderr)
+		if !rescue(ed, stderr) {
+			copies.Leave() // which is better than nothing
+		}
 		return 1
 	}
 	return 0
 }
 
-// configure applies the user's configuration file, if there is one.
-func configure(ed *editor.Editor) error {
-	dir := os.Getenv("XDG_CONFIG_HOME")
+// userDir returns goedit's folder in the one that a variable names, or in the
+// usual one if it isn't set.
+func userDir(variable, usual string) (string, error) {
+	dir := os.Getenv(variable)
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return err
+			return "", err
 		}
-		dir = filepath.Join(home, ".config")
+		dir = filepath.Join(home, usual)
 	}
-	config, err := os.ReadFile(filepath.Join(dir, "goedit", "config"))
+	return filepath.Abs(filepath.Join(dir, "goedit"))
+}
+
+// configure applies the user's configuration file, if there is one.
+func configure(ed *editor.Editor) error {
+	dir, err := userDir("XDG_CONFIG_HOME", ".config")
+	if err != nil {
+		return err
+	}
+	config, err := os.ReadFile(filepath.Join(dir, "config"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -172,8 +191,9 @@ func edit(s tcell.Screen, ed *editor.Editor, signals <-chan os.Signal) (err erro
 	return tui.Run(s, ed, signals)
 }
 
-// rescue saves unsaved work beside the original files.
-func rescue(ed *editor.Editor, stderr io.Writer) {
+// rescue saves unsaved work beside the original files. It reports whether all
+// of it is safe.
+func rescue(ed *editor.Editor, stderr io.Writer) bool {
 	paths, err := ed.Recover()
 	for _, p := range paths {
 		say(stderr, "goedit: unsaved changes are in %s\n", p)
@@ -181,6 +201,7 @@ func rescue(ed *editor.Editor, stderr io.Writer) {
 	if err != nil {
 		say(stderr, "goedit: some changes could not be rescued: %v\n", err)
 	}
+	return err == nil
 }
 
 // systemClipboard avoids handing the editor a nil pointer that doesn't look

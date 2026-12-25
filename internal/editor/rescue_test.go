@@ -7,15 +7,16 @@ import (
 )
 
 func TestMentionRescued(t *testing.T) {
+	const one = "There are unsaved changes from a crash (:recover brings them back)"
 	tests := []struct {
 		name   string
 		copies []string
 		want   string
 	}{
 		{"none", nil, `"a" 1 line`},
-		{"one", []string{"a.goedit-save"}, "Unsaved changes from a crash are in a.goedit-save (:recover brings them back)"},
-		{"numbered", []string{"a.goedit-save.4"}, "Unsaved changes from a crash are in a.goedit-save.4 (:recover brings them back)"},
-		{"several", []string{"a.goedit-save", "a.goedit-save.1"}, "Unsaved changes from 2 crashes are in a.goedit-save"},
+		{"one", []string{"a.goedit-save"}, one},
+		{"numbered", []string{"a.goedit-save.4"}, one},
+		{"several", []string{"a.goedit-save", "a.goedit-save.1"}, "There are unsaved changes from 2 crashes (:recover lists them)"},
 		{"of another file", []string{"b.goedit-save"}, `"a" 1 line`},
 	}
 	for _, tt := range tests {
@@ -25,7 +26,7 @@ func TestMentionRescued(t *testing.T) {
 				write(t, name, "x\n")
 			}
 			typeKeys(e, ":e a<Enter>")
-			if msg, _ := e.Message(); msg != tt.want && (len(tt.copies) < 2 || !strings.HasPrefix(msg, "Unsaved changes from 2 crashes are in a.goedit-save")) {
+			if msg, _ := e.Message(); msg != tt.want {
 				t.Errorf("got message %q, want %q", msg, tt.want)
 			}
 		})

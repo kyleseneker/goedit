@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -54,7 +57,8 @@ type session struct {
 	args     string
 	send     string
 	config   string
-	signal   bool // send SIGTERM instead of waiting for the program to quit
+	state    string // where goedit keeps its copies, if it matters
+	signal   bool   // send SIGTERM instead of waiting for the program to quit
 	open     func() (tcell.Screen, error)
 	code     int
 	out, err string // text expected in the output
@@ -63,7 +67,8 @@ type session struct {
 func (s session) run(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir) // never the real one
+	t.Setenv("XDG_CONFIG_HOME", dir) // never the real ones
+	t.Setenv("XDG_STATE_HOME", cmp.Or(s.state, dir))
 	if s.config != "" {
 		if err := os.Mkdir(filepath.Join(dir, "goedit"), 0o755); err != nil {
 			t.Fatal(err)
@@ -284,6 +289,46 @@ func TestRescueReportsFailure(t *testing.T) {
 		args: filepath.Join(missing, "f"), send: "ix", signal: true,
 		code: 1, err: "could not be rescued",
 	}.run(t)
+}
+
+// A copy that was left by a goedit that was killed, maybe one of another
+// version, so its name is spelled out here.
+func TestRecoverOwnCopy(t *testing.T) {
+	tests := []struct {
+		name, send, want string
+		left             bool // whether the copy is still there
+	}{
+		{"not looked at", ":q\r", "one\n", true},
+		{"brought back", ":recover\r:wq\ry", "lost\n", false},
+		{"brought back and kept", ":recover\r:wq\rn", "lost\n", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(dir)
+			state := t.TempDir()
+			sum := sha256.Sum256([]byte(filepath.Join(dir, "a")))
+			left := filepath.Join(state, "goedit", "recovery", fmt.Sprintf("%x-123-1-a", sum[:8]))
+			if err := os.MkdirAll(filepath.Dir(left), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, s := range map[string]string{"a": "one\n", left: "lost\n"} {
+				if err := os.WriteFile(name, []byte(s), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			session{args: "a", send: tt.send, state: state}.run(t)
+			if got, err := os.ReadFile("a"); err != nil || string(got) != tt.want {
+				t.Errorf("the file holds %q (%v), want %q", got, err, tt.want)
+			}
+			if _, err := os.Stat(left); (err == nil) != tt.left {
+				t.Errorf("the copy: %v", err)
+			}
+		})
+	}
 }
 
 func TestSystemClipboard(t *testing.T) {

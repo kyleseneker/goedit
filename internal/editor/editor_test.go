@@ -240,7 +240,7 @@ func TestWelcomeAndWarn(t *testing.T) {
 
 	write(t, "untitled.goedit-save", "from a crash\n")
 	e.Welcome("hi")
-	if msg, _ := e.Message(); msg != "Unsaved changes from a crash are in untitled.goedit-save (:recover brings them back)" {
+	if msg, _ := e.Message(); msg != "There are unsaved changes from a crash (:recover brings them back)" {
 		t.Errorf("got message %q", msg)
 	}
 }

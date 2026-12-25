@@ -117,8 +117,11 @@ func (b *Buffer) Line(n int) string { return b.lines[n] }
 // next change and not to be modified.
 func (b *Buffer) Lines() []string { return b.lines }
 
-// Copy returns a buffer with the same path and text, and nothing to undo.
-func (b *Buffer) Copy() *Buffer { return &Buffer{Path: b.Path, lines: slices.Clone(b.lines)} }
+// Copy returns a buffer that saves the same text to the same path, and has
+// nothing to undo.
+func (b *Buffer) Copy() *Buffer {
+	return &Buffer{Path: b.Path, lines: slices.Clone(b.lines), format: b.format}
+}
 
 // End returns the position after the last character.
 func (b *Buffer) End() Pos {

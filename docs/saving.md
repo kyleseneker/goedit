@@ -70,7 +70,7 @@ If goedit crashes, its terminal closes, or it's told to stop, it writes unsaved 
 original. It never replaces an earlier one, so there may also be a `name.goedit-save.1`. If it can't write there, it uses
 the system's temporary folder. A file with no name becomes `untitled.goedit-save`.
 
-The next time you open the file, goedit tells you that `name.goedit-save` is there. To recover from it:
+The next time you open the file, goedit tells you that there are unsaved changes. To recover them:
 
 1. Type `:recover`. The text from the crash takes the place of what you see, but nothing is saved yet. If there are
    several copies, you get a list, with the latest first.
@@ -82,4 +82,20 @@ If the copy has nothing that the file doesn't, `:recover` says so and offers to 
 `:recover` in the folder you started goedit in, before opening anything. `:recover name` takes the text from any other
 file, such as one in the temporary folder.
 
-There's no swap file, so a power cut or `kill -9` loses whatever you hadn't saved.
+## After a Power Cut
+
+A power cut or `kill -9` gives goedit no time to write anything. So it also keeps a copy of any text you haven't saved,
+usually only a few seconds old. `:recover` finds it like one from a crash, and calls it "goedit's copy".
+
+These copies are in `~/.local/state/goedit/recovery`, or in `$XDG_STATE_HOME/goedit/recovery` if that's set. Only you can
+read them. goedit deletes a copy when you save the file, undo your changes, or close it. Copies left by a power cut stay
+for 90 days.
+
+Some files aren't copied:
+
+- Files in the system's temporary folders. Password managers and tools such as `kubectl edit` put secrets there for you to
+  edit.
+- Anything you edit with `sudo` if that keeps your own home folder. The copies would belong to root.
+
+`:set norecovery` keeps no copies at all. If you edit secrets elsewhere, put `norecovery` in your
+[config file](configuration.md#config-file).

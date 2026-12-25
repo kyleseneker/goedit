@@ -43,7 +43,8 @@
 - **Careful with files.** It notices when
   [another program changes a file](docs/files-and-windows.md#when-another-program-changes-a-file) you have open, and won't
   save over that unless you say so. Most saves swap a finished file into place, so a crash can't leave you with half of
-  one. [How Saving Works](docs/saving.md) has the details, and the exceptions.
+  one. Text you haven't saved [survives a power cut](docs/saving.md#after-a-power-cut).
+  [How Saving Works](docs/saving.md) has the details, and the exceptions.
 
 ## Quick Start
 

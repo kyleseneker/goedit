@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"slices"
+	"time"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/text"
@@ -44,17 +45,26 @@ type Settings struct {
 	FormatOnSave   bool
 	Git            bool // show how files differ from Git's copy
 	Clipboard      bool // yank to and put from the system clipboard by default
+	Recovery       bool // keep copies of unsaved text
 }
 
 // DefaultSettings returns the settings in effect at startup.
 func DefaultSettings() Settings {
-	return Settings{TabWidth: 4, ShiftWidth: 4, SmartIndent: true, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true}
+	return Settings{TabWidth: 4, ShiftWidth: 4, SmartIndent: true, Number: true, HighlightFound: true, Syntax: true, Wrap: true, Servers: true, Suggest: true, Git: true, Recovery: true}
 }
 
 // Clipboard gives access to the system clipboard.
 type Clipboard interface {
 	Read() (string, error)
 	Write(string) error
+}
+
+// Copies keeps copies of unsaved text where a later run can find them. Writing
+// and dropping happen in the background.
+type Copies interface {
+	Write(id int, path string, data []byte) error // replaces the last one with this id
+	Drop(id int)
+	Find(path string) []string // the ones that nobody is using any more
 }
 
 // Editor is the complete state of the program.
@@ -117,6 +127,12 @@ type Editor struct {
 	// the background, and may be nil.
 	GitCopy func(path string) (data []byte, ok bool)
 
+	// Copies may be nil, and then there aren't any.
+	Copies    Copies
+	copyDelay time.Duration
+	copyIDs   int
+	copyFails bool // the user knows
+
 	// Docs holds the documentation, for ":help". It may be nil.
 	Docs fs.FS
 
@@ -134,6 +150,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		registers: map[string]Register{},
 		macros:    map[string][]Key{},
 		tasks:     make(chan func()),
+		copyDelay: copyDelay,
 	}
 	e.reset(buffer.New(""))
 	return e
@@ -207,6 +224,9 @@ func (e *Editor) catchUp() {
 	e.arrange()
 	e.syncServers()
 	e.syncGit()
+	for _, f := range e.files {
+		e.syncCopy(f)
+	}
 }
 
 // idle reports whether the next key starts a new command.

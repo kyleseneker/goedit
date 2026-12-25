@@ -219,7 +219,7 @@ func nextResult(dir int) func(*Editor, *View, command) {
 		to := p.all[p.found[p.chosen]]
 		opened := e.opened(to.path) != nil
 		e.choose(to, "<Enter>")
-		if !e.failed && (opened || len(e.View().Recovered()) == 0) { // or else there is something more important to say
+		if !e.failed && (opened || len(e.rescues(e.View().File)) == 0) { // or else there is something more important to say
 			e.info(fmt.Sprintf("%d of %d: %s", p.chosen+1, n, strings.TrimSpace(to.text)))
 		}
 	}

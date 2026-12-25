@@ -479,35 +479,29 @@ func TestNewer(t *testing.T) {
 }
 
 func TestRecovered(t *testing.T) {
-	const ago = -time.Minute
 	tests := []struct {
 		name, path string
-		files      map[string]time.Duration // since when
+		files      []string
 		want       string
 	}{
-		{"none", "f", map[string]time.Duration{"f": 0, "g.goedit-save": 0, "f.goedit": 0}, "[]"},
-		{"one", "f", map[string]time.Duration{"f.goedit-save": 0}, "[f.goedit-save]"},
-		{"only a later one is left", "f", map[string]time.Duration{"f.goedit-save.3": 0}, "[f.goedit-save.3]"},
-		{"the latest first", "f", map[string]time.Duration{"f.goedit-save": 3 * ago, "f.goedit-save.1": ago, "f.goedit-save.2": 2 * ago},
-			"[f.goedit-save.1 f.goedit-save.2 f.goedit-save]"},
-		{"names that only look like it", "f", map[string]time.Duration{"f.goedit-save.old": 0, "f.goedit-save1": 0, "af.goedit-save": 0, "f.goedit-save.1~": 0}, "[]"},
-		{"a directory", "f", map[string]time.Duration{"f.goedit-save/x": 0}, "[]"},
-		{"in another directory", "sub/f", map[string]time.Duration{"f.goedit-save": 0, "sub/f.goedit-save.12": 0}, "[sub/f.goedit-save.12]"},
+		{"none", "f", []string{"f", "g.goedit-save", "f.goedit"}, "[]"},
+		{"one", "f", []string{"f.goedit-save"}, "[f.goedit-save]"},
+		{"only a later one is left", "f", []string{"f.goedit-save.3"}, "[f.goedit-save.3]"},
+		{"several", "f", []string{"f.goedit-save", "f.goedit-save.1", "f.goedit-save.2"}, "[f.goedit-save f.goedit-save.1 f.goedit-save.2]"},
+		{"names that only look like it", "f", []string{"f.goedit-save.old", "f.goedit-save1", "af.goedit-save", "f.goedit-save.1~"}, "[]"},
+		{"a directory", "f", []string{"f.goedit-save/x"}, "[]"},
+		{"in another directory", "sub/f", []string{"f.goedit-save", "sub/f.goedit-save.12"}, "[sub/f.goedit-save.12]"},
 		{"no such directory", "nowhere/f", nil, "[]"},
-		{"without a name", "", map[string]time.Duration{"untitled.goedit-save": 0}, "[untitled.goedit-save]"},
+		{"without a name", "", []string{"untitled.goedit-save"}, "[untitled.goedit-save]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
-			for name, since := range tt.files {
+			for _, name := range tt.files {
 				if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 					t.Fatal(err)
 				}
 				write(t, name, "x\n", 0o600)
-				at := time.Now().Add(since)
-				if err := os.Chtimes(name, at, at); err != nil {
-					t.Fatal(err)
-				}
 			}
 			if got := fmt.Sprint(New(tt.path).Recovered()); got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)

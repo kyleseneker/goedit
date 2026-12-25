@@ -3,19 +3,49 @@ package editor
 import (
 	"fmt"
 	"os"
+	"slices"
+	"time"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/diff"
 )
 
+// rescue is a copy of a file's text that was made when goedit crashed, or
+// before that.
+type rescue struct {
+	path string
+	name string // for the user
+	time time.Time
+}
+
+// rescues returns the copies there are of a file, the latest first.
+func (e *Editor) rescues(f *File) []rescue {
+	var all []rescue
+	add := func(path, name string) {
+		if info, err := os.Stat(path); err == nil {
+			all = append(all, rescue{path, name, info.ModTime()})
+		}
+	}
+	for _, path := range f.Recovered() {
+		add(path, path)
+	}
+	if e.Copies != nil {
+		for _, path := range e.Copies.Find(f.rescueName()) {
+			add(path, "goedit's copy") // it is in a place that nobody need know about
+		}
+	}
+	slices.SortStableFunc(all, func(a, b rescue) int { return b.time.Compare(a.time) })
+	return all
+}
+
 // mentionRescued says so if there is text from a crash to go back to.
 func (e *Editor) mentionRescued(f *File) {
-	switch all := f.Recovered(); len(all) {
+	switch n := len(e.rescues(f)); n {
 	case 0:
 	case 1:
-		e.info("Unsaved changes from a crash are in " + all[0] + " (:recover brings them back)")
+		e.info("There are unsaved changes from a crash (:recover brings them back)")
 	default:
-		e.info(fmt.Sprintf("Unsaved changes from %d crashes are in %s and others (:recover lists them)", len(all), all[0]))
+		e.info(fmt.Sprintf("There are unsaved changes from %d crashes (:recover lists them)", n))
 	}
 }
 
@@ -23,40 +53,38 @@ func (e *Editor) mentionRescued(f *File) {
 // copies, it asks which.
 func restore(e *Editor, v *View, x exCommand) {
 	if x.arg != "" {
-		e.restore(v.File, tidy(expandHome(x.arg)))
+		path := tidy(expandHome(x.arg))
+		e.restore(v.File, rescue{path: path, name: path})
 		return
 	}
-	switch all := v.Recovered(); len(all) {
+	switch all := e.rescues(v.File); len(all) {
 	case 0:
 		e.fail("There is nothing from a crash for this file")
 	case 1:
 		e.restore(v.File, all[0])
 	default:
 		var choices []choice
-		for _, path := range all {
-			when := ""
-			if info, err := os.Stat(path); err == nil {
-				when = info.ModTime().Format("  2 Jan 2006 15:04")
-			}
-			choices = append(choices, choice{text: path + when, path: path, run: func() { e.restore(v.File, path) }})
+		for _, r := range all {
+			text := r.name + r.time.Format("  2 Jan 2006 15:04")
+			choices = append(choices, choice{text: text, path: r.path, run: func() { e.restore(v.File, r) }})
 		}
 		e.pick("Rescued from a crash", choices).ordered = true // the latest first
 	}
 }
 
-func (e *Editor) restore(f *File, path string) {
-	b, err := e.existing(path, true)
+func (e *Editor) restore(f *File, r rescue) {
+	b, err := e.existing(r.path, true)
 	if err != nil {
-		e.fail("Can't open " + path + ": " + err.Error())
+		e.fail("Can't open " + r.name + ": " + err.Error())
 		return
 	}
 	if !e.finishSaving(f) {
 		return
 	}
-	f.rescued = b
+	f.rescued = &r
 	if f.Same(b) {
 		if f.Modified() {
-			e.info(path + " holds the same as this")
+			e.info(r.name + " holds the same as this")
 			return
 		}
 		e.askToDelete(f, "Nothing is missing from this file.", nil)
@@ -68,7 +96,7 @@ func (e *Editor) restore(f *File, path string) {
 		f.compare(diskCopy(now))
 		how = "(]c shows what it changes, :w saves it, u takes it back)"
 	}
-	e.info("Brought back " + path + " " + how)
+	e.info("Brought back " + r.name + " " + how)
 }
 
 // afterSaving goes on to what comes after a file was saved, if anything. Before
@@ -84,7 +112,7 @@ func (e *Editor) afterSaving(f *File, then func()) {
 // askToDelete offers to delete the copy that the text of a file came from, and
 // then goes on to something else, which may be nil.
 func (e *Editor) askToDelete(f *File, why string, then func()) {
-	path := f.rescued.Path
+	r := f.rescued
 	done := func(msg string) {
 		e.prompt, f.rescued = nil, nil
 		if e.info(msg); then != nil {
@@ -92,17 +120,17 @@ func (e *Editor) askToDelete(f *File, why string, then func()) {
 		}
 	}
 	e.prompt = &prompt{
-		label: why + " Delete " + path + "? (y)es (n)o ",
+		label: why + " Delete " + r.name + "? (y)es (n)o ",
 		answer: func(k Key) {
 			switch k.String() {
 			case "y":
-				if err := os.Remove(path); err != nil {
-					done("Can't delete " + path + ": " + err.Error())
+				if err := os.Remove(r.path); err != nil {
+					done("Can't delete " + r.name + ": " + err.Error())
 					return
 				}
-				done("Deleted " + path)
+				done("Deleted " + r.name)
 			case "n", "<Esc>":
-				done("Kept " + path)
+				done("Kept " + r.name)
 			}
 		},
 	}

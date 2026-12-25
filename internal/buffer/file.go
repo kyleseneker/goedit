@@ -9,9 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/kyleseneker/goedit/internal/diff"
 )
@@ -160,35 +158,23 @@ func (b *Buffer) SaveAs(path string, force bool) error {
 	return writeFile(path, b.Bytes(), stamp{}, force)
 }
 
-const (
-	recoverySuffix = ".goedit-save"
-	untitled       = "untitled" // what a file without a name is rescued as
-)
+const recoverySuffix = ".goedit-save"
+
+// Untitled is what a file without a name is rescued as.
+const Untitled = "untitled"
 
 // Recovered returns the paths of what was rescued from earlier crashes while
-// editing this file, the latest first.
+// editing this file.
 func (b *Buffer) Recovered() []string {
-	base := cmp.Or(b.Path, untitled) + recoverySuffix
+	base := cmp.Or(b.Path, Untitled) + recoverySuffix
 	dir, name := filepath.Split(base)
 	entries, _ := os.ReadDir(cmp.Or(dir, ".")) // if this fails, there is nothing to offer
-	type rescued struct {
-		path string
-		time time.Time
-	}
-	var all []rescued
+	var paths []string
 	for _, entry := range entries {
 		rest, ok := strings.CutPrefix(entry.Name(), name)
-		if !ok || rest != "" && (rest[0] != '.' || strings.Trim(rest[1:], "0123456789") != "") {
-			continue
+		if ok && entry.Type().IsRegular() && (rest == "" || rest[0] == '.' && strings.Trim(rest[1:], "0123456789") == "") {
+			paths = append(paths, base+rest)
 		}
-		if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
-			all = append(all, rescued{base + rest, info.ModTime()})
-		}
-	}
-	slices.SortStableFunc(all, func(a, b rescued) int { return b.time.Compare(a.time) })
-	var paths []string
-	for _, r := range all {
-		paths = append(paths, r.path)
 	}
 	return paths
 }
@@ -196,7 +182,7 @@ func (b *Buffer) Recovered() []string {
 // WriteRecovery saves the text beside its file after a crash, never replacing
 // anything, and returns the path used.
 func (b *Buffer) WriteRecovery() (string, error) {
-	base := cmp.Or(b.Path, untitled)
+	base := cmp.Or(b.Path, Untitled)
 	var err error
 	for _, dir := range []string{filepath.Dir(base), os.TempDir()} {
 		for i := range 100 {

@@ -37,6 +37,8 @@ func (e *Editor) flag(name string) *bool {
 		return &e.ExpandTab
 	case "smartindent", "si":
 		return &e.SmartIndent
+	case "recovery":
+		return &e.Recovery
 	}
 	return nil
 }

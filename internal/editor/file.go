@@ -30,9 +30,10 @@ type File struct {
 	git      tracked
 	other    *other // what the user asked to compare it with, if anything
 	disk     disk
-	rescued  *buffer.Buffer // the copy from a crash that its text came from, until that is saved
-	help     string         // the title, if this is a page of the documentation
-	waiting  *exCommand     // to save once the language server has formatted the text
+	kept     kept
+	rescued  *rescue    // what its text came from, until that is saved
+	help     string     // the title, if this is a page of the documentation
+	waiting  *exCommand // to save once the language server has formatted the text
 
 	real struct{ of, path string } // see File.realPath
 
@@ -41,7 +42,8 @@ type File struct {
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
-	f := &File{Buffer: b, marks: map[string]buffer.Pos{}}
+	e.copyIDs++
+	f := &File{Buffer: b, marks: map[string]buffer.Pos{}, kept: kept{id: e.copyIDs, version: noVersion}}
 	b.OnChange = func(c buffer.Change) { e.changed(f, c) }
 	b.BeforeChange = func() { e.finishSaving(f) }
 	f.detectLanguage()
@@ -327,6 +329,7 @@ func (e *Editor) closeFile(f *File) {
 	f.doc.closed(f)
 	i := slices.Index(e.files, f)
 	e.files = slices.Delete(e.files, i, i+1)
+	e.syncCopy(f)
 	if len(e.files) == 0 {
 		e.files = []*File{e.newFile(buffer.New(""))}
 	}

@@ -21,6 +21,7 @@ func TestSettings(t *testing.T) {
 		{"ft=go", "", false, func(e *Editor) bool { return e.View().language.Name == "go" }},
 		{"clipboard", "", false, func(e *Editor) bool { return e.Clipboard }},
 		{"nosmartindent", "", false, func(e *Editor) bool { return !e.SmartIndent }},
+		{"norecovery", "", false, func(e *Editor) bool { return !e.Recovery }},
 		{"expandtab", "", false, func(e *Editor) bool { return e.ExpandTab && e.View().ExpandTab }},
 		{"ts=8", "", false, func(e *Editor) bool { return e.TabWidth == 8 && e.View().TabWidth == 8 }},
 		{"sw=2", "", false, func(e *Editor) bool { return e.ShiftWidth == 2 && e.View().ShiftWidth == 2 }},

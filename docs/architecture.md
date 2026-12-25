@@ -28,6 +28,7 @@ flowchart LR
 | `internal/buffer` | A file's text, undo history, loading, and saving |
 | `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
 | `internal/project` | Listing the files in a project, searching them, and reading Git's copy of one |
+| `internal/recovery` | Keeping copies of unsaved text for after a power cut |
 | `internal/diff` | Finding the lines that differ between two texts |
 | `internal/help` | Laying out these docs for the terminal, and finding topics in them |
 | `internal/fuzzy` | Matching a few typed letters against a path |
@@ -75,7 +76,8 @@ the cursor. They also check that undo restores the original.
 | A `:` command | `internal/editor/command.go` |
 | Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
 | The marks for Git | `internal/editor/git.go` |
-| What happens when files change on disk, `:diff`, or `:recover` | `internal/editor/disk.go`, `compare.go`, `rescue.go` |
+| What happens when files change on disk, or `:diff` | `internal/editor/disk.go`, `compare.go` |
+| The copies of unsaved text, or `:recover` | `internal/editor/copies.go`, `rescue.go` |
 | Which language servers there are | `internal/editor/server.go` |
 | A setting | `internal/editor/settings.go` |
 | A language's colors | `internal/syntax/languages.go` |
