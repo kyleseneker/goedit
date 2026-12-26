@@ -87,7 +87,7 @@ func TestListRegisters(t *testing.T) {
 		}
 	}
 	runMessages(t, "a", []messageTest{{":reg %<Enter>", "There's nothing in them", false}}) // as the file has no name
-	e := workspace(t) // which has no clipboard
+	e := workspace(t)                                                                       // which has no clipboard
 	typeKeys(e, start+":reg<Enter>q<Enter>")
 	if got := marked(e); got != "aaa\n\nthreeA!<Esc|>" && got != "aaa\n\ntA!<Esc|>hree" {
 		t.Errorf("choosing one gives %q", got)

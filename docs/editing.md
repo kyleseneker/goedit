@@ -68,9 +68,11 @@ After an operator, `i` (inside) or `a` (around) names the thing the cursor is in
 | Keys | Acts On |
 |------|---------|
 | `iw` `aw` | A word; with `a`, the space beside it too |
+| `is` `as` | A sentence; with `a`, the space after it too |
 | `ip` `ap` | A paragraph; with `a`, the blank lines after it too |
 | `i"` `a"` | What's between quotes; with `a`, the quotes and the space after them too |
 | `i(` `a(` | What's in brackets; with `a`, the brackets too |
+| `it` `at` | What's in an HTML tag; with `a`, the tags too |
 
 `ciw` changes a word, `di"` empties a string, and `da(` deletes brackets and everything in them. `'`, `` ` ``, `[`, `{`,
 and `<` work the same way. A count goes further out: `d2i(` works on the second pair of brackets around the cursor.

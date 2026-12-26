@@ -42,6 +42,14 @@ func TestTextObjects(t *testing.T) {
 		{"unclosed bracket", "(a|b", "di(", "(a|b"},
 		{"unknown object", "a|b", "diz", "a|b"},
 
+		{"repeated", "f(a, (b |cd), e)", "vi(i(d", "f(|)"},
+		{"repeated again", "(((|abc)))", "vi(i(i(d", "(|)"},
+		{"repeated with the brackets", "(((|abc)))", "va(a(d", "(|)"},
+		{"repeated as far as they go", "((|abc))", "vi(i(i(d", "(|)"},
+		{"after selecting by hand", "((a|b c) d)", "vlllli(d", "(|)"},
+		{"repeated on whole lines", "a {\n\tb {\n\t\t|c\n\t\td\n\t}\n}", "vi{i{d", "a {\n|}"},
+		{"repeated from there to brackets in a line", "f(g{\n\t|c\n\td\n})", "vi{i(d", "f(|)"},
+
 		{"", "a\n\nb\n|c\n\nd", "dip", "a\n\n|\nd"},
 		{"", "a\n\nb\n|c\n\nd", "dap", "a\n\n|d"},
 		{"dap at the end", "a\n\nb\n|c", "dap", "|a"},

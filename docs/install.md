@@ -53,6 +53,7 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 - [Marks](editing.md#marks) with capital letters go from one file to another, and `:marks` lists them.
 - [Macros](editing.md#changing-a-macro) are text in registers, so you can change them. `@:` repeats a command.
 - `Ctrl-R` puts in a register while you type, and `:reg` lists them.
+- `(` and `)` move by sentences, and `is` and `it` are [text objects](editing.md#text-objects) for sentences and tags.
 - `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
   the one before.
 

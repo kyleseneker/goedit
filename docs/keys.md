@@ -21,7 +21,7 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 | `t` `T` and a character | Just before the next one, or just after the previous one |
 | `;` `,` | Repeat the last `f`, `F`, `t`, or `T`, the same way or the other way |
 
-### Words and Paragraphs
+### Words, Sentences, and Paragraphs
 
 | Keys | Moves To |
 |------|----------|
@@ -30,9 +30,11 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 | `e` `E` | The end of this word or the next one |
 | `ge` `gE` | The end of the word before |
 | `{` `}` | The blank line before or after the paragraph |
+| `(` `)` | The start of this sentence or the one before, or of the next one |
 | `%` | The matching bracket |
 
-The capitals only count spaces as the end of a word.
+The capitals only count spaces as the end of a word. A sentence ends at `.`, `!`, or `?` with a space after it, and at
+the end of a paragraph.
 
 ### Lines and the Screen
 
@@ -77,12 +79,16 @@ These work after an operator and in Visual mode. `i` takes the inside, and `a` t
 | Keys | Means |
 |------|-------|
 | `iw` `aw`, `iW` `aW` | A word |
+| `is` `as` | A sentence |
 | `ip` `ap` | A paragraph |
 | `i"` `a"`, `i'` `a'`, `` i` `` `` a` `` | Quotes |
 | `i(` `a(` | Round brackets; `)` and `b` also work |
 | `i[` `a[` | Square brackets; `]` also works |
 | `i{` `a{` | Curly brackets; `}` and `B` also work |
 | `i<` `a<` | Angle brackets; `>` also works |
+| `it` `at` | An HTML, XML, or JSX tag and the one that closes it |
+
+With a selection, the ones for brackets and tags select further out each time: `vi(`, then `i(` again.
 
 ## Normal Mode
 

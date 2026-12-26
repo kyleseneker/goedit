@@ -183,9 +183,14 @@ func AtColumn(s string, col, tab int) int {
 	return len(s)
 }
 
-// Indent returns the leading spaces and tabs of s.
+// Indent returns the leading spaces and tabs of s. A space with an accent on it
+// isn't one of them.
 func Indent(s string) string {
-	return s[:len(s)-len(strings.TrimLeft(s, " \t"))]
+	n := len(s) - len(strings.TrimLeft(s, " \t"))
+	if n > 0 && n < len(s) && s[n] >= utf8.RuneSelf {
+		n = Snap(s, n)
+	}
+	return s[:n]
 }
 
 // Blank reports whether s has nothing but whitespace.

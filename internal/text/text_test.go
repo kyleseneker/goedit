@@ -98,6 +98,8 @@ func TestWhitespace(t *testing.T) {
 		{"a b", "", false},
 		{"\t  a ", "\t  ", false},
 		{" \t", " \t", true},
+		{"  é", "  ", false},
+		{"  \u0301a", " ", false}, // an accent on the second space
 	}
 	for _, tt := range tests {
 		if got := Indent(tt.s); got != tt.indent {

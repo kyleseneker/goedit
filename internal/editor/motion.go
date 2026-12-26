@@ -87,6 +87,8 @@ func init() {
 		"gE": {shape: inclusive, move: repeat((*View).prevWordEnd, true)},
 		"}":  {move: repeat((*View).paragraphDown, false), jump: true, lazy: true},
 		"{":  {move: repeat((*View).paragraphUp, false), jump: true},
+		")":  {move: repeat((*View).nextSentence, false), jump: true, lazy: true},
+		"(":  {move: repeat((*View).prevSentence, false), jump: true},
 
 		"gg": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 			return v.firstNonBlank(min(c.times(), v.Len()) - 1), true

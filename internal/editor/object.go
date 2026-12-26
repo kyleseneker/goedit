@@ -16,6 +16,16 @@ type span struct {
 
 func (s span) empty() bool { return !s.lines && s.from == s.to }
 
+// wider reports whether a covers everything that b does, and more.
+func (v *View) wider(a, b span) bool {
+	for _, s := range []*span{&a, &b} {
+		if s.lines {
+			s.from.Col, s.to, s.lines = 0, v.lineEnd(s.to.Line), false
+		}
+	}
+	return a != b && !b.from.Before(a.from) && !a.to.Before(b.to)
+}
+
 // textObject finds the text that "iw", "a(" and the like refer to. around is
 // true for the "a" forms.
 func (v *View) textObject(around bool, what string, count int) (span, bool) {
@@ -24,6 +34,10 @@ func (v *View) textObject(around bool, what string, count int) (span, bool) {
 		return v.wordObject(around, what == "W", count), true
 	case "p":
 		return v.paragraphObject(around, count), true
+	case "s":
+		return v.sentenceObject(around, count), true
+	case "t":
+		return v.tagObject(around, count)
 	case `"`, "'", "`":
 		return v.quoteObject(around, what[0])
 	case "(", ")", "b":

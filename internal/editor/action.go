@@ -494,7 +494,13 @@ func reselect(e *Editor, v *View, _ command) {
 // selectObject extends the selection to a text object.
 func (e *Editor) selectObject(v *View, c command) {
 	s, ok := v.textObject(c.name == "a", c.arg, c.times())
-	if !ok || !s.lines && s.from == s.to {
+	if v.anchor != v.Cursor && strings.Contains("()b[]{}B<>t", c.arg) { // these go further out each time
+		selected := e.selected()
+		for level := c.times() + 1; ok && !v.wider(s, selected); level++ {
+			s, ok = v.textObject(c.name == "a", c.arg, level)
+		}
+	}
+	if !ok || s.empty() {
 		e.fail("")
 		return
 	}

@@ -39,6 +39,5 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Folds, tabs, and spell checking.
 - `=` to reindent. New lines are [indented as you type](configuration.md#indentation), and `Space` `=` has the language
   server format the file.
-- Sentence and tag objects (`is`, `it`), and the `(` and `)` motions.
 - `:!`, and anything else that runs another program.
 - Undo history after you close a file.
