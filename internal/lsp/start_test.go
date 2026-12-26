@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 			}
 		}
 	case "broken":
-		fmt.Fprint(os.Stderr, strings.Repeat("noise ", 1000), "\nno such toolchain\n\n")
+		fmt.Fprint(os.Stderr, "no such toolchain\n\n")
 		os.Exit(1)
 	case "crashed":
 		fmt.Fprint(os.Stderr, "panic: oh no\n\n  at main\n")
@@ -171,6 +171,42 @@ func TestIntroduction(t *testing.T) {
 				if !strings.Contains(got, want) {
 					t.Errorf("it said %s, without %s", got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestComplaint(t *testing.T) {
+	lines := func(from, to int) string {
+		var all []string
+		for i := from; i <= to; i++ {
+			all = append(all, fmt.Sprintf("line %d", i))
+		}
+		return strings.Join(all, "\n")
+	}
+	tests := []struct {
+		name    string
+		written []string
+		want    string
+	}{
+		{"nothing", nil, ""},
+		{"blank", []string{"\n", " \n"}, ""},
+		{"a line", []string{"no ", "way\n"}, "no way"},
+		{"eight lines", []string{lines(1, 8), "\n"}, lines(1, 8)},
+		{"nine lines", []string{lines(1, 9)}, lines(1, 4) + "\n…\n" + lines(7, 9)},
+		{"a great many", []string{lines(1, 5000), "\n", lines(5001, 9999)}, lines(1, 4) + "\n…\n" + lines(9997, 9999)},
+		{"one long line", []string{strings.Repeat("a", 5000), strings.Repeat("b", 5000)}, strings.Repeat("a", 2000) + "\n…\n" + strings.Repeat("b", 2000)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var c complaint
+			for _, s := range tt.written {
+				if n, err := c.Write([]byte(s)); n != len(s) || err != nil {
+					t.Fatal(n, err)
+				}
+			}
+			if got := c.String(); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
 	}

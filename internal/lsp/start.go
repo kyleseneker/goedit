@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -71,7 +72,7 @@ type process struct {
 	io.WriteCloser // the program's input
 	out            io.Reader
 	cmd            *exec.Cmd
-	complaint      tail
+	complaint      complaint
 	wait           sync.Once
 }
 
@@ -79,7 +80,7 @@ func (p *process) Read(b []byte) (int, error) {
 	n, err := p.out.Read(b)
 	if err != nil {
 		p.wait.Do(func() { _ = p.cmd.Wait() })
-		if s := p.complaint.end(); s != "" {
+		if s := p.complaint.String(); s != "" {
 			err = errors.New(s)
 		}
 	}
@@ -92,32 +93,39 @@ func (p *process) Close() error {
 	return p.WriteCloser.Close()
 }
 
-// tail keeps the end of what is written to it.
-type tail struct {
-	mu   sync.Mutex
-	data []byte
-	cut  bool // there was more
+// complaint keeps the beginning and the end of what is written to it. Which of
+// them says what went wrong depends on the language a program is written in.
+type complaint struct {
+	mu         sync.Mutex
+	start, end []byte
+	cut        bool // there was more in between
 }
 
-func (t *tail) Write(b []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.data = append(t.data, b...)
-	if n := len(t.data) - 2000; n > 0 {
-		t.data, t.cut = t.data[n:], true
+func (c *complaint) Write(b []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	const most = 2000
+	n := min(len(b), most-len(c.start))
+	c.start, c.end = append(c.start, b[:n]...), append(c.end, b[n:]...)
+	if n := len(c.end) - most; n > 0 {
+		c.end, c.cut = c.end[n:], true
 	}
 	return len(b), nil
 }
 
-// end returns the last few whole lines.
-func (t *tail) end() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	lines := strings.Split(strings.TrimSpace(string(t.data)), "\n")
-	if t.cut && len(lines) > 1 {
-		lines = lines[1:]
+// String returns the first few lines and the last few.
+func (c *complaint) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	between := ""
+	if c.cut {
+		between = "\n…\n"
 	}
-	return strings.TrimSpace(strings.Join(lines[max(0, len(lines)-8):], "\n"))
+	lines := strings.Split(strings.TrimSpace(string(c.start)+between+string(c.end)), "\n")
+	if n := len(lines); n > 8 {
+		lines = slices.Concat(lines[:4], []string{"…"}, lines[n-3:])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Connect introduces the editor to the server at the other end of a stream.
