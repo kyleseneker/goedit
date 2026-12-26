@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -21,10 +22,21 @@ var (
 	singleRaw    = quote{pair: pair{"'", "'"}, raw: true}
 	singleMulti  = quote{pair: pair{"'", "'"}, raw: true, multi: true}
 	backquoteRaw = quote{pair: pair{"`", "`"}, raw: true, multi: true}
-	backquote    = quote{pair: pair{"`", "`"}, multi: true}
+	backquote    = quote{pair: pair{"`", "`"}, multi: true, holes: true}
 	triple       = quote{pair: pair{`"""`, `"""`}, multi: true}
 	tripleSingle = quote{pair: pair{"'''", "'''"}, multi: true}
 )
+
+// hashed returns the kinds of raw string that Rust has, which can hold quotes if
+// there are more "#" around them than in them.
+func hashed(prefix string) []quote {
+	var all []quote
+	for n := range 5 {
+		marks := strings.Repeat("#", n)
+		all = append(all, quote{pair: pair{prefix + marks + `"`, `"` + marks}, raw: true, multi: true})
+	}
+	return all
+}
 
 var (
 	slashStar = []pair{{"/*", "*/"}}
@@ -81,7 +93,7 @@ var languages = []*Language{
 	},
 	{
 		Name: "rust", comments: []string{"//"}, blocks: slashStar, nest: true, calls: true,
-		quotes: []quote{doubleMulti, {pair: pair{"'", "'"}, short: true}},
+		quotes: slices.Concat([]quote{doubleMulti, {pair: pair{"'", "'"}, short: true}}, hashed("r"), hashed("br")),
 		keywords: words(`as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod
 			move mut pub ref return static struct super trait type unsafe use where while`),
 		types: words(`bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize Self String Vec Option

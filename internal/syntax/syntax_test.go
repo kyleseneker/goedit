@@ -98,6 +98,10 @@ func TestLine(t *testing.T) {
 			`/* a /* b */ c`, `cccccccccccccc`,
 			`*/ let`, `cc.kkk`,
 		}},
+		{"raw strings", "rust", []string{
+			`r"\" br##"a"#b`, `ssss.sssssssss`,
+			`"## for r#x`, `sss.kkk....`,
+		}},
 		{"lifetimes aren't strings", "rust", []string{
 			`&'a str 'x' '\n' '`,
 			`....ttt.sss.ssss..`,
@@ -107,6 +111,18 @@ func TestLine(t *testing.T) {
 			`....sssssssssss.......n....`,
 		}},
 		{"slash that starts nothing", "javascript", []string{`(/ab`, `....`}},
+		{"template in a template", "javascript", []string{
+			"`${a ? `b` : {c: '`'}}` + 1", `sssssssssssssssssssssss...n`,
+			"`${a ? `\\``}` x", `sssssssssssss..`,
+			"`${`${'\\''}`}` 1", `ssssssssssssss.n`,
+			"`${/\\}/}` 1", `sssssssss.n`,
+			"`${a", `ssss`, // the rest is on the next line
+			"}` 1", `ss.n`,
+			"`${`${a", `ssss...`,
+		}},
+		{"tags that end after code", "javascript", []string{
+			"<A b={c} />} / 1", `...............n`,
+		}},
 		{"template over lines", "javascript", []string{
 			"$x = `a", ".....ss",
 			"${b}` ", "sssss.",

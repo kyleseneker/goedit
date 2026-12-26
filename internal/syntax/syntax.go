@@ -61,6 +61,7 @@ type quote struct {
 	raw   bool // a backslash means nothing special
 	multi bool // can continue on the next line
 	short bool // holds one character; otherwise the mark means something else
+	holes bool // can hold code in "${" and "}", with strings of its own
 }
 
 // Language describes how to read one language.
@@ -252,6 +253,8 @@ func (s *scanner) str(start int) {
 			s.add(start, s.i, s.stringKind())
 			s.prev = '"'
 			return
+		case q.holes && s.at("${"):
+			s.i += max(2, hole(s.line[s.i:]))
 		default:
 			s.i++
 		}
@@ -260,6 +263,37 @@ func (s *scanner) str(start int) {
 	if !q.multi && !strings.HasSuffix(s.line, `\`) {
 		s.st = State{} // it was never closed; don't let that color the whole file
 	}
+}
+
+// hole returns the length of the "${...}" that text starts with, or 0 if that
+// goes on in the next line.
+func hole(text string) int {
+	depth := 0
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case '\\':
+			i++
+		case '{':
+			depth++
+		case '}':
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		case '"', '\'', '`':
+			for i++; i < len(text) && text[i] != c; i++ {
+				if text[i] == '\\' {
+					i++
+				} else if c == '`' && strings.HasPrefix(text[i:], "${") {
+					n := hole(text[i:])
+					if n == 0 {
+						return 0
+					}
+					i += n - 1
+				}
+			}
+		}
+	}
+	return 0
 }
 
 func (s *scanner) stringKind() Kind {
@@ -349,6 +383,9 @@ func (s *scanner) name() {
 // be. After a value it would be a division.
 func (s *scanner) regex() bool {
 	if s.prev != 0 && strings.IndexByte("(,=:[!&|?{};+", s.prev) < 0 {
+		return false
+	}
+	if s.prev == '}' && s.at("/>") { // the end of a tag in JSX
 		return false
 	}
 	set := false // inside [ ], where a slash is ordinary
