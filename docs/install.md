@@ -39,7 +39,7 @@ Swap the file's name for the one that fits:
 | FreeBSD | `goedit_freebsd_amd64.tar.gz` or `goedit_freebsd_arm64.tar.gz` |
 | Windows | `goedit_windows_amd64.zip` or `goedit_windows_arm64.zip` |
 
-`amd64` is for Intel and AMD processors. `checksums.txt` has the SHA-256 of each file.
+`amd64` is for Intel and AMD processors. macOS has to be version 13 or later. `checksums.txt` has the SHA-256 of each file.
 
 To update, run the same commands again.
 
@@ -48,7 +48,7 @@ browser. `xattr -d com.apple.quarantine goedit` allows it. Downloading with `cur
 
 ## With Go
 
-goedit needs [Go](https://go.dev/dl/) 1.26 or later to build:
+You need [Go](https://go.dev/dl/) 1.21 or later, which downloads the newer one that goedit is built with if it has to:
 
 ```bash
 go install github.com/kyleseneker/goedit@latest
