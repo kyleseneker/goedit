@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -19,6 +20,10 @@ type unixProcess struct {
 // start runs a program in a new terminal.
 func start(dir string, env []string, w, h int, program string, args ...string) (process, error) {
 	ours, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+	for n := 0; err != nil && n < 20; n++ { // macOS refuses at times if several are asked for at once
+		time.Sleep(50 * time.Millisecond)
+		ours, err = os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+	}
 	if err != nil {
 		return nil, err
 	}
