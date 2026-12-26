@@ -291,7 +291,7 @@ func TestFormat(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			e, s := coding(t, "abc\n", answers{"textDocument/formatting": tt.answer})
+			e, _ := coding(t, "abc\n", answers{"textDocument/formatting": tt.answer})
 			typeSlowly(e, tt.keys)
 			if got := marked(e); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
@@ -302,12 +302,29 @@ func TestFormat(t *testing.T) {
 			if msg, _ := e.Message(); !strings.HasPrefix(msg, tt.message) {
 				t.Errorf("got message %q, want %q", msg, tt.message)
 			}
-			if got := s.last("textDocument/formatting"); tt.name == "asked" && !strings.Contains(got, `"options":{"insertSpaces":false,"tabSize":4}`) {
-				t.Errorf("it was asked %s", got)
-			}
 		})
 	}
 	runMessages(t, "one", []messageTest{{" =", noServer, true}})
+}
+
+// A server has to be told how a file is indented, or it changes that too.
+func TestFormatIndent(t *testing.T) {
+	tests := []struct{ name, text, keys, want string }{
+		{"tabs", "a\n\tb\n", "", `"options":{"insertSpaces":false,"tabSize":4}`},
+		{"wide tabs", "a\n\tb\n", ":set ts=8<Enter>", `"options":{"insertSpaces":false,"tabSize":8}`},
+		{"two spaces", "a\n  b\n", "", `"options":{"insertSpaces":true,"tabSize":2}`},
+		{"three spaces", "a\n   b\n", "", `"options":{"insertSpaces":true,"tabSize":3}`},
+		{"as asked", "a\n  b\n", ":set sw=8<Enter>", `"options":{"insertSpaces":true,"tabSize":8}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, tt.text, answers{"textDocument/formatting": "[]"})
+			typeSlowly(e, tt.keys+" =")
+			if got := s.last("textDocument/formatting"); !strings.Contains(got, tt.want) {
+				t.Errorf("it was asked %s, want %s", got, tt.want)
+			}
+		})
+	}
 }
 
 // Saving goes on by itself, so what comes after it must fit what the user has

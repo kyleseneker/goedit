@@ -294,8 +294,12 @@ func (e *Editor) formatFile() {
 // format asks a file's server, which must offer that, how to lay it out.
 func (e *Editor) format(f *File, limit time.Duration, then func([]lsp.TextEdit, error)) {
 	e.sync(f)
+	step := f.TabWidth
+	if f.ExpandTab { // servers take this to be how far to indent
+		step = f.ShiftWidth
+	}
 	e.call(f.doc.server, limit, "textDocument/formatting", map[string]any{
-		"textDocument": f.id(), "options": map[string]any{"tabSize": f.TabWidth, "insertSpaces": f.ExpandTab},
+		"textDocument": f.id(), "options": map[string]any{"tabSize": step, "insertSpaces": f.ExpandTab},
 	}, func(answer json.RawMessage, err error) {
 		var edits []lsp.TextEdit
 		if err == nil {
