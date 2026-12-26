@@ -20,7 +20,7 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `remember` | | on | [Pick up where you left off](files-and-windows.md#picking-up-where-you-left-off) in a file |
 | `git` | | on | Mark lines that [differ from Git's copy](files-and-windows.md#what-youve-changed) |
 | `lsp` | | on | Use [language servers](code.md) |
-| `suggest` | | on | Suggest ways to finish a word as you type |
+| `suggest` | | on | Suggest ways to finish a word as you type, and show what a function takes |
 | `formatonsave` | `fos` | off | Have the language server format a file when you save it |
 | `filetype=go` | `ft` | detected | The file's language, for colors and language servers |
 

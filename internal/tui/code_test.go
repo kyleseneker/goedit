@@ -31,7 +31,7 @@ func showCode(t *testing.T, w, h int, content, problems, keys string, answers ma
 	if err != nil {
 		t.Fatal(err)
 	}
-	answers["initialize"] = `{"capabilities":{"hoverProvider":true,"completionProvider":{}}}`
+	answers["initialize"] = `{"capabilities":{"hoverProvider":true,"completionProvider":{},"signatureHelpProvider":{"triggerCharacters":["("]}}}`
 	term := newTerminal(t, w, h, "")
 	var server *lsp.Conn
 	term.ed.StartServer = func([]string, string) (io.ReadWriteCloser, error) {
@@ -62,7 +62,14 @@ func showCode(t *testing.T, w, h int, content, problems, keys string, answers ma
 	}
 	settle(func() bool {
 		all, _ := term.ed.Suggestions(1)
-		return len(answers) == 1 || len(all) > 0 || len(term.ed.Popup()) > 0
+		call, _, _ := term.ed.Signature()
+		there := map[string]bool{"completion": len(all) > 0, "hover": len(term.ed.Popup()) > 0, "signatureHelp": call != ""}
+		for method, there := range there {
+			if answers["textDocument/"+method] != "" && !there {
+				return false
+			}
+		}
+		return true
 	})
 	draw(term.screen, term.ed)
 	term.screen.Show()
@@ -87,6 +94,12 @@ func TestCodeScreens(t *testing.T) {
 		}
 		return map[string]string{"textDocument/hover": string(data)}
 	}
+	calls := func(label, argument string) map[string]string {
+		return map[string]string{"textDocument/signatureHelp": fmt.Sprintf(`{"signatures":[{"label":%q,"parameters":[{"label":%q}]}]}`, label, argument)}
+	}
+	both := calls("f(a int)", "a int")
+	both["textDocument/completion"] = prints["textDocument/completion"]
+	long := "f(one int, two int, three int, four int, five int)"
 	tests := []struct {
 		name, content, problems, keys string
 		answers                       map[string]string
@@ -126,6 +139,34 @@ func TestCodeScreens(t *testing.T) {
 			"  1 P", "~", status(" INSERT  f.go +", "1/1:2", 40), "",
 		}},
 		{"too narrow for suggestions", "\n", "", "iP", prints, 4, 8, []string{"P", "~", "~", "~", "~", "~", " INS", ""}},
+		{"call", "\n\n\n\n\n", "", "Gif(", calls("f(a int)", "a int"), 40, 8, []string{
+			"  1", "  2 ╭──────────╮", "  3 │ f(a int) │", "  4 ╰──────────╯", "  5 f(", "~", status(" INSERT  f.go +", "5/5:3", 40), "",
+		}},
+		{"call on the first line", "\n", "", "if(", calls("f(a int)", "a int"), 40, 8, []string{
+			"  1 f(", "~   ╭──────────╮", "~   │ f(a int) │", "~   ╰──────────╯", "~", "~", status(" INSERT  f.go +", "1/1:3", 40), "",
+		}},
+		{"no room for a call", "\n", "", "if(", calls("f(a int)", "a int"), 40, 5, []string{
+			"  1 f(", "~", "~", status(" INSERT  f.go +", "1/1:3", 40), "",
+		}},
+		{"too narrow for a call", "\n", "", "if(", calls("f(a int)", "a int"), 11, 8, []string{"f(", "~", "~", "~", "~", "~", " INSERT  f.", ""}},
+		{"call and suggestions", "\n\n\n\n", "", "Gif(P", both, 40, 10, []string{
+			"  1  ╭──────────╮", "  2  │ f(a int) │", "  3  ╰──────────╯", "  4 f(P", "~    ╭───────────────────────╮", "~    │Printf  function       │",
+			"~    │Println  func(a ...any)│", "~    ╰───────────────────────╯", status(" INSERT  f.go +", "4/4:4", 40), "",
+		}},
+		{"suggestions where the call would be", "\n", "", "if(P", both, 40, 8, []string{
+			"  1 f(P", "~    ╭───────────────────────╮", "~    │Printf  function       │", "~    │Println  func(a ...any)│", "~    ╰───────────────────────╯",
+			"~", status(" INSERT  f.go +", "1/1:4", 40), "",
+		}},
+		{"suggestions above and the call below", "\n\n\n\n\n", "", "Gif(P", both, 40, 10, []string{
+			"  1  ╭───────────────────────╮", "  2  │Printf  function       │", "  3  │Println  func(a ...any)│", "  4  ╰───────────────────────╯",
+			"  5 f(P", "~    ╭──────────╮", "~    │ f(a int) │", "~    ╰──────────╯", status(" INSERT  f.go +", "5/5:4", 40), "",
+		}},
+		{"call that has to wrap", "\n", "", "if(", calls("f(one int, two int)", "one int"), 18, 8, []string{
+			"  1 f(", "╭────────────────╮", "│ f(one int, two │", "│ int)           │", "╰────────────────╯", "~", " INSERT  f.go +", "",
+		}},
+		{"part of a long call", "\n", "", "if(", calls(long, "four int"), 18, 8, []string{
+			"  1 f(", "╭────────────────╮", "│ int, three     │", "│ int, four int, │", "│ five int)      │", "╰────────────────╯", " INSERT  f.go +", "",
+		}},
 		{"note", "one\n", "", "llK", hover("func f()\n\nIt does."), 40, 9, []string{
 			"  1 one", "~   ╭──────────╮", "~   │ func f() │", "~   │          │", "~   │ It does. │", "~   ╰──────────╯", "~",
 			status(" NORMAL  f.go", "1/1:3", 40), "",
@@ -153,6 +194,16 @@ func TestCodeScreens(t *testing.T) {
 			if !ok() {
 				t.Errorf("screen shows\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.want, "\n"))
 			}
+		})
+	}
+}
+
+// The argument being typed stands out.
+func TestCallColors(t *testing.T) {
+	term := showCode(t, 40, 8, "\n", "", "if(", map[string]string{"textDocument/signatureHelp": `{"signatures":[{"label":"f(a, b)","parameters":[{"label":"a"}]}]}`})
+	for x, want := range map[int]bool{6: false, 7: false, 8: true, 9: false, 11: false} { // in "f(a, b)"
+		eventually(t, fmt.Sprintf("column %d", x), func() bool {
+			return (term.GetCell(vt.Coord{X: vt.Col(x), Y: 2}).S.Attr()&vt.Reverse != 0) == want
 		})
 	}
 }

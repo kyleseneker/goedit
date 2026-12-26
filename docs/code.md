@@ -79,6 +79,8 @@ Ways to finish a word come up as you type it:
 Taking a name from a package you haven't imported adds the import too, if the server can do that. If a suggestion has a
 place to go on typing, as in `color: ;`, the cursor goes there.
 
+After the `(` of a call, goedit shows what the function takes, with the argument you're typing highlighted.
+
 `Ctrl-N` also works without a language server. It suggests words from the files you have open.
 
 `.` and macros repeat the word you took, without looking it up again.
@@ -107,4 +109,5 @@ as it is if there's a syntax error, or if you carry on typing before the server 
 
 ## Turning It Off
 
-`:set nolsp` stops the language servers, and `:set nosuggest` stops suggestions from coming up until you press `Ctrl-N`.
+`:set nolsp` stops the language servers. `:set nosuggest` stops what comes up as you type: suggestions, unless you press
+`Ctrl-N`, and what a function takes.

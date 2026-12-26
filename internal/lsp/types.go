@@ -304,6 +304,56 @@ func ParseCompletion(data json.RawMessage) (Completion, error) {
 	return c.Completion, nil
 }
 
+// Signature is how to call a function.
+type Signature struct {
+	Label    string // such as "add(a int, b int)"
+	From, To int    // where the argument being typed is in that, if it is known
+}
+
+// ParseSignature reads what a server says about a call. If there are several
+// functions of that name, it is about the one that fits best. The label is
+// empty if there is no call.
+func ParseSignature(data json.RawMessage) (Signature, error) {
+	var help struct {
+		Signatures []struct {
+			Label      string
+			Parameters []struct{ Label json.RawMessage }
+			Active     *int `json:"activeParameter"`
+		}
+		Best   int  `json:"activeSignature"`
+		Active *int `json:"activeParameter"`
+	}
+	if err := json.Unmarshal(data, &help); err != nil || len(help.Signatures) == 0 {
+		return Signature{}, err
+	}
+	if help.Best < 0 || help.Best >= len(help.Signatures) {
+		help.Best = 0
+	}
+	s := help.Signatures[help.Best]
+	out := Signature{Label: strings.NewReplacer("\n", " ", "\t", " ").Replace(s.Label)}
+	active := 0
+	if n := cmp.Or(s.Active, help.Active); n != nil {
+		active = *n
+	}
+	at := strings.Index(s.Label, "(") + 1 // the name may look like an argument
+	for i, p := range s.Parameters {
+		var span []int
+		var name string
+		from, to := at, at
+		if json.Unmarshal(p.Label, &span) == nil && len(span) == 2 {
+			from, to = UTF16.Offset(s.Label, span[0]), UTF16.Offset(s.Label, span[1])
+		} else if json.Unmarshal(p.Label, &name) == nil && strings.Contains(s.Label[at:], name) {
+			from += strings.Index(s.Label[at:], name)
+			to = from + len(name)
+		}
+		if i == active && from < to {
+			out.From, out.To = from, to
+		}
+		at = max(at, to)
+	}
+	return out, nil
+}
+
 // WorkspaceEdit is a change to any number of files.
 type WorkspaceEdit struct {
 	Changes  map[string][]TextEdit `json:"changes"`

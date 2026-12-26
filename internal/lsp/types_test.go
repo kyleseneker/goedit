@@ -135,6 +135,31 @@ func TestCompletionText(t *testing.T) {
 	})
 }
 
+func TestParseSignature(t *testing.T) {
+	runParse(t, func(data json.RawMessage) (string, error) {
+		s, err := ParseSignature(data)
+		return s.Label[:s.From] + "<" + s.Label[s.From:s.To] + ">" + s.Label[s.To:], err
+	}, []parseTest{
+		{"null", `null`, "<>"},
+		{"none", `{"signatures":[]}`, "<>"},
+		{"no arguments", `{"signatures":[{"label":"f()"}]}`, "<>f()"},
+		{"the first by default", `{"signatures":[{"label":"f(a, b)","parameters":[{"label":"a"},{"label":"b"}]}]}`, "f(<a>, b)"},
+		{"the second", `{"signatures":[{"label":"f(a, b)","parameters":[{"label":"a"},{"label":"b"}]}],"activeParameter":1}`, "f(a, <b>)"},
+		{"as it says itself", `{"signatures":[{"label":"f(a, b)","parameters":[{"label":"a"},{"label":"b"}],"activeParameter":1}],"activeParameter":0}`, "f(a, <b>)"},
+		{"beyond the last", `{"signatures":[{"label":"f(a)","parameters":[{"label":"a"}]}],"activeParameter":1}`, "<>f(a)"},
+		{"none of them", `{"signatures":[{"label":"f(a)","parameters":[{"label":"a"}]}],"activeParameter":-1}`, "<>f(a)"},
+		{"by place", `{"signatures":[{"label":"é𝄞(a, b)","parameters":[{"label":[4,5]},{"label":[7,8]}]}],"activeParameter":1}`, "é𝄞(a, <b>)"},
+		{"named like the function", `{"signatures":[{"label":"a(a)","parameters":[{"label":"a"}]}]}`, "a(<a>)"},
+		{"named alike", `{"signatures":[{"label":"f(int, int)","parameters":[{"label":"int"},{"label":"int"}]}],"activeParameter":1}`, "f(int, <int>)"},
+		{"not in there", `{"signatures":[{"label":"f(a)","parameters":[{"label":"x"},{"label":3}]}]}`, "<>f(a)"},
+		{"place outside", `{"signatures":[{"label":"f(a)","parameters":[{"label":[9,12]}]}]}`, "<>f(a)"},
+		{"the best of several", `{"signatures":[{"label":"f()"},{"label":"f(a)","parameters":[{"label":"a"}]}],"activeSignature":1}`, "f(<a>)"},
+		{"best of none", `{"signatures":[{"label":"f()"}],"activeSignature":7}`, "<>f()"},
+		{"several lines", `{"signatures":[{"label":"f(\n\ta)","parameters":[{"label":"a"}]}]}`, "f(  <a>)"},
+		{"nonsense", `3`, "error"},
+	})
+}
+
 func TestBefore(t *testing.T) {
 	at := Position{Line: 2, Character: 3}
 	tests := []struct {

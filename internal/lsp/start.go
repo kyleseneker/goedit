@@ -23,6 +23,7 @@ type Server struct {
 	Incremental bool     // it accepts changes to part of a file
 	Related     bool     // a change to one file can put another right or wrong
 	Triggers    []string // characters after which it has suggestions
+	Calls       []string // characters that begin a call or its next argument
 
 	can map[string]json.RawMessage
 }
@@ -190,6 +191,10 @@ func (s *Server) read(can map[string]json.RawMessage) {
 	if json.Unmarshal(can["completionProvider"], &completion) == nil {
 		s.Triggers = completion.TriggerCharacters
 	}
+	var calls struct{ TriggerCharacters []string }
+	if json.Unmarshal(can["signatureHelpProvider"], &calls) == nil {
+		s.Calls = calls.TriggerCharacters
+	}
 }
 
 // Stop asks the server to finish.
@@ -218,7 +223,10 @@ func capabilities(snippets bool) map[string]any {
 			"diagnostic":         map[string]any{"relatedDocumentSupport": false},
 			"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 			"definition":         map[string]any{"linkSupport": true},
-			"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
+			"signatureHelp": map[string]any{"signatureInformation": map[string]any{
+				"parameterInformation": map[string]any{"labelOffsetSupport": true}, "activeParameterSupport": true,
+			}},
+			"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 			"completion": map[string]any{"completionItem": map[string]any{
 				"snippetSupport": snippets, "resolveSupport": map[string]any{"properties": []string{"additionalTextEdits"}},
 			}},

@@ -30,7 +30,10 @@ var programs = map[string][]lsp.Program{
 		{Command: []string{"typescript-language-server", "--stdio"}, Install: "npm install -g typescript-language-server typescript@6"},
 		{Command: []string{"tsc", "--lsp", "--stdio"}, Install: "npm install -g typescript"}, // from version 7, which the other can't use
 	},
-	"java": {{Command: []string{"jdtls"}, Install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls"}},
+	"java": {{
+		Command: []string{"jdtls"}, Install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
+		Options: json.RawMessage(`{"settings":{"java":{"signatureHelp":{"enabled":true}}}}`),
+	}},
 	"ruby": {
 		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp"},
 		{Command: []string{"solargraph", "stdio"}, Install: "gem install solargraph"},

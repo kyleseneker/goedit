@@ -507,6 +507,9 @@ func TestRealServers(t *testing.T) {
 	suggests := func(want string) func(*Editor) bool {
 		return func(e *Editor) bool { return slices.Contains(strings.Fields(offered(e)), want) }
 	}
+	takes := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { s, from, to := e.Signature(); return strings.Contains(s[from:to], want) }
+	}
 	explains := func(want string) func(*Editor) bool {
 		return func(e *Editor) bool {
 			return slices.ContainsFunc(e.Popup(), func(l PopupLine) bool { return strings.Contains(l.Text, want) })
@@ -534,7 +537,8 @@ func TestRealServers(t *testing.T) {
 		{"<Esc>gd", "the definition", on("export function greet")},
 		{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
 		{"<Enter>", "the new name", says("in 2 files")},
-		{`Gowelcome("x").toUpp`, "a suggestion", suggests("toUpperCase")},
+		{"Gowelcome(", "what it takes", takes("name: string")},
+		{`"x").toUpp`, "a suggestion", suggests("toUpperCase")},
 		{"<Tab>();<Esc> =", "a tidy file", holds("/** greet says hello. */\nexport function welcome(name: string) {\n  return \"hello \" + name;\n}\n\nif (true) {\n  welcome(\"you\");\n}\nwelcome(\"x\").toUpperCase();")},
 		{":wa<Enter>", "all to be saved", says("2 files saved")},
 	}
@@ -563,7 +567,8 @@ func TestRealServers(t *testing.T) {
 			{" u", "the old name", says("Took it back in 2 files")},
 			{"cwwelcome<Esc>u r<C-u>welcome<Enter>", "a look at another", listed("Println(welcome(")},
 			{"<Enter>", "the other name", says("in 2 files")},
-			{":set formatonsave<Enter>:w<Enter>", "it to be saved", says(`"main.go" saved, 12 lines`)},
+			{"11Gowelcome(", "what it takes", takes("name string")},
+			{"<Esc>u:set formatonsave<Enter>:w<Enter>", "it to be saved", says(`"main.go" saved, 12 lines`)},
 			{":wa<Enter>", "the other to be saved", says("1 file saved")},
 		}, map[string]string{
 			"main.go": "package main\n\nimport \"fmt\"\n\n// welcome says hello.\nfunc welcome(name string) string {\n\treturn \"hello \" + name\n}\n\nfunc main() {\n\tfmt.Println(welcome(\"you\"))\n}\n",
@@ -577,6 +582,8 @@ func TestRealServers(t *testing.T) {
 			{"<Enter>", "it to be fixed", fine},
 			{"gg/add<Enter>ngd", "the definition", on("int add")},
 			{" r<C-u>sum<Enter>", "a new name", says("Changed 2 places")},
+			{"2Gf{asum(1,", "what it takes next", takes("int b")},
+			{"<Esc>u", "nothing to be wrong", fine},
 			{":w<Enter>", "it to be saved", says("saved")},
 		}, map[string]string{
 			"a.c": "int sum(int a, int b) { return a + b; }\nint main(void) { return sum(1, 2); }\n",
@@ -592,7 +599,8 @@ func TestRealServers(t *testing.T) {
 			{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
 			{"<Enter>", "the new name", says("in 2 files")},
 			{"Gowel", "a suggestion", suggests("welcome")},
-			{"<Tab><Esc>u s", "the names", listed("welcome  function")},
+			{"<Tab>(", "what it takes", takes("name: str")},
+			{"<Esc>u s", "the names", listed("welcome  function")},
 			{"<Esc>:wa<Enter>", "all to be saved", says("2 files saved")},
 		}, map[string]string{
 			"a.py": "def welcome(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(welcome(\"you\"))\n",
@@ -668,6 +676,7 @@ func TestRealServers(t *testing.T) {
 				return strings.Contains(string(e.View().Bytes()), "\n        return \"hello \" + name;")
 			}},
 			{"9Gowel", "a suggestion", suggests("welcome(String")},
+			{"come(", "what it takes", takes("String name")},
 		}, nil},
 		{"ruby-lsp", map[string]string{
 			"a.rb": "# Greeter greets.\nclass Greeter\n  def greet(name)\n    \"hello #{name}\"\n  end\nend\n\nputs Greeter.new.greet(\"you\"\n",
@@ -688,6 +697,7 @@ func TestRealServers(t *testing.T) {
 			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
 			{":set sw=2<Enter> =", "a tidy file", holds("--- greet says hello.\nlocal function welcome(name)\n  return \"hello \" .. name\nend\n\nprint(welcome(\"you\"))")},
 			{"Gowel", "a suggestion", suggests("welcome(name)")},
+			{"come(", "what it takes", takes("name")},
 		}, nil},
 		{"rust-analyzer", map[string]string{
 			"Cargo.toml":  "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
@@ -700,6 +710,7 @@ func TestRealServers(t *testing.T) {
 			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
 			{" =", "a tidy file", holds("/// greet says hello.\nfn welcome(name: &str) -> String {\n    format!(\"hello {name}\")\n}\n\nfn main() {\n    println!(\"{}\", welcome(\"you\"));\n}")},
 			{"7Gowel", "a suggestion", suggests("welcome")},
+			{"come(", "what it takes", takes("name: &str")},
 		}, nil},
 	}
 	wanted := strings.Split(os.Getenv("GOEDIT_SERVERS"), ",")

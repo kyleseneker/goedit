@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -123,12 +124,13 @@ func drawPopup(s tcell.Screen, e *editor.Editor, w, h int) {
 const maxSuggestions = 10 // at a time
 
 // drawSuggestions lists ways to finish the word being typed, lined up with it.
-func drawSuggestions(s tcell.Screen, e *editor.Editor, w, h int) {
+// It returns the area that takes up.
+func drawSuggestions(s tcell.Screen, e *editor.Editor, w, h int) area {
 	x, y := cursorAt(focused(e))
 	n := min(maxSuggestions, max(h-2-y, y)-2)
 	all, back := e.Suggestions(max(1, n))
 	if n < 1 || len(all) == 0 {
-		return
+		return area{}
 	}
 	widest := 0
 	for _, g := range all {
@@ -136,7 +138,7 @@ func drawSuggestions(s tcell.Screen, e *editor.Editor, w, h int) {
 	}
 	a := beside(y, x-back-1, min(widest+2, 70), len(all)+2, w, h)
 	if a.w < 5 {
-		return
+		return area{}
 	}
 	in := drawBox(s, a, "")
 	for i, g := range all {
@@ -149,6 +151,41 @@ func drawSuggestions(s tcell.Screen, e *editor.Editor, w, h int) {
 		}
 		x := put(s, in.x, in.y+i, in.x+in.w, g.Text, style)
 		put(s, x+2, in.y+i, in.x+in.w, g.Detail, detail)
+	}
+	return a
+}
+
+const maxSignature = 3 // rows
+
+// drawSignature shows the function being called above the cursor, or below it
+// if there is no room. It stays out of the way of suggestions.
+func drawSignature(s tcell.Screen, e *editor.Editor, w, h int, taken area) {
+	label, from, to := e.Signature()
+	if label == "" || w < 12 {
+		return
+	}
+	rows := text.Rows(label, min(maxPopup, w)-4, 1)
+	if n := len(rows); n > maxSignature { // those around the argument
+		first := slices.IndexFunc(rows, func(r text.Row) bool { return from < r.End })
+		first = max(0, min(first-1, n-maxSignature))
+		rows = rows[first : first+maxSignature]
+	}
+	widest := 0
+	for _, r := range rows {
+		widest = max(widest, width(strings.TrimRight(label[r.Start:r.End], " ")))
+	}
+	x, y := cursorAt(focused(e))
+	a := area{max(0, min(x-2, w-widest-4)), y - len(rows) - 2, widest + 4, len(rows) + 2}
+	if a.y < 0 || taken.h > 0 && taken.y < y {
+		a.y = y + 1
+		if a.y+a.h > h-1 || taken.h > 0 && taken.y > y {
+			return
+		}
+	}
+	in := drawBox(s, a, "")
+	l := line{tab: 1, text: label, selected: from < to, from: from, to: to}
+	for i, r := range rows {
+		l.draw(s, r, in.x+1, in.y+i, in.x+in.w)
 	}
 }
 

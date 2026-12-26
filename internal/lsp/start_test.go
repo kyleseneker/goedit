@@ -117,12 +117,12 @@ func TestCapabilities(t *testing.T) {
 		name, capabilities string
 		want               string
 	}{
-		{"none", `{}`, "utf-16 false [] hover false resolve false related false"},
-		{"short forms", `{"textDocumentSync":2,"hoverProvider":true}`, "utf-16 true [] hover true resolve false related false"},
-		{"long forms", `{"positionEncoding":"utf-8","textDocumentSync":{"change":2},"hoverProvider":{},"completionProvider":{"triggerCharacters":["."],"resolveProvider":true},"diagnosticProvider":{"interFileDependencies":true}}`,
-			"utf-8 true [.] hover true resolve true related true"},
+		{"none", `{}`, "utf-16 false [] [] hover false resolve false related false"},
+		{"short forms", `{"textDocumentSync":2,"hoverProvider":true}`, "utf-16 true [] [] hover true resolve false related false"},
+		{"long forms", `{"positionEncoding":"utf-8","textDocumentSync":{"change":2},"hoverProvider":{},"completionProvider":{"triggerCharacters":["."],"resolveProvider":true},"diagnosticProvider":{"interFileDependencies":true},"signatureHelpProvider":{"triggerCharacters":["("]}}`,
+			"utf-8 true [.] [(] hover true resolve true related true"},
 		{"refusals", `{"textDocumentSync":1,"hoverProvider":false,"completionProvider":null,"diagnosticProvider":true}`,
-			"utf-16 false [] hover false resolve false related false"},
+			"utf-16 false [] [] hover false resolve false related false"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,7 +138,7 @@ func TestCapabilities(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Stop()
-			got := fmt.Sprintf("%s %v %v hover %v resolve %v related %v", s.Encoding, s.Incremental, s.Triggers,
+			got := fmt.Sprintf("%s %v %v %v hover %v resolve %v related %v", s.Encoding, s.Incremental, s.Triggers, s.Calls,
 				s.Can("hoverProvider"), s.CanResolve("completionProvider"), s.Related)
 			if got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)

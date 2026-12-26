@@ -124,8 +124,10 @@ type Editor struct {
 	// Whether the user asked for tabs or spaces, and for a width.
 	choseTabs, choseWidth bool
 
-	popup   []PopupLine
-	suggest *suggestions
+	popup      []PopupLine
+	suggest    *suggestions
+	signature  *signature
+	askingCall bool // an answer about the signature is on its way
 
 	// StartServer runs a language server in a directory and returns its input
 	// and output. If it is nil, there are no language servers.
@@ -220,7 +222,10 @@ func (e *Editor) HandleKey(k Key) {
 		}
 		k = Key{Code: Esc}
 	}
+	v := e.View()
+	version := v.Version()
 	e.resolve(append(clone(e.held), k), false)
+	e.followCall(e.View() == v && v.Version() != version)
 	e.catchUp()
 }
 

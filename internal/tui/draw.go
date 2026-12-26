@@ -84,7 +84,7 @@ func draw(s tcell.Screen, e *editor.Editor) {
 	}
 	drawMessage(s, e, w, h-1)
 	drawPopup(s, e, w, h-1)
-	drawSuggestions(s, e, w, h-1)
+	drawSignature(s, e, w, h-1, drawSuggestions(s, e, w, h-1))
 
 	shape := tcell.CursorStyleSteadyBlock
 	switch e.Mode() {
