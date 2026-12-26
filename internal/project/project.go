@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/kyleseneker/goedit/internal/diff"
 )
 
 // Root returns the directory that a project starts in: the nearest one holding
@@ -48,11 +50,7 @@ var skipped = []string{"node_modules", "vendor", "target", "dist", "build", "__p
 // Files lists the files in a project, relative to its root and with forward
 // slashes. In a Git repository those are the ones that aren't ignored.
 func Files(ctx context.Context, root string) []string {
-	// The option stops a repository from choosing a program for Git to run.
-	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false",
-		"ls-files", "-z", "--cached", "--others", "--exclude-standard")
-	cmd.Dir = root
-	if out, err := cmd.Output(); err == nil {
+	if out, err := command(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output(); err == nil {
 		files := strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
 		slices.Sort(files)
 		return slices.Compact(files)
@@ -82,12 +80,8 @@ func GitCopy(path string) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	// As above, nothing here may run a program that the repository chose. That
-	// goes for filters too, so files kept elsewhere can't be compared.
-	cmd := exec.Command("git", "-c", "core.fsmonitor=false", "cat-file", "blob", ":./"+filepath.Base(path))
-	cmd.Dir = filepath.Dir(path)
-	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1") // not from the network
-	data, err := cmd.Output()
+	// Filters could be anything too, so files kept elsewhere can't be compared.
+	data, err := git(filepath.Dir(path), nil, "cat-file", "blob", ":./"+filepath.Base(path))
 	return data, err == nil && !bytes.HasPrefix(data, []byte("version https://git-lfs."))
 }
 
@@ -133,24 +127,56 @@ func Blame(path string, text []byte, line int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir, at := filepath.Dir(path), strconv.Itoa(line+1)
-	out, err := git(dir, text, "blame", "--porcelain", "--no-textconv", "-L", at+","+at, "--contents", "-", "--", filepath.Base(path))
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	was, err := git(dir, nil, "cat-file", "blob", "HEAD:./"+name)
+	if err != nil {
+		return "", err
+	}
+	// Git could work out where the line was, but would put the text through a
+	// filter first, which the repository chooses.
+	line, ok := before(lines(was), lines(text), line)
+	if !ok {
+		return "", nil
+	}
+	at := strconv.Itoa(line + 1)
+	out, err := git(dir, nil, "blame", "--porcelain", "--no-textconv", "-L", at+","+at, "HEAD", "--", name)
 	if err != nil {
 		return "", err
 	}
 	commit, _, _ := strings.Cut(string(out), " ")
-	if strings.Trim(commit, "0") == "" {
-		return "", nil
-	}
 	out, err = git(dir, nil, "show", "-s", "--no-color", "--no-show-signature", "--date=short", "--format=%h by %an, %ar (%ad)%n%n%B", commit)
 	return string(out), err
 }
 
-// git runs Git for something that the user asked for, and returns what it prints.
-// If it fails, the error is what it says about that.
+// before returns where a line of the new text was in the old one, or false if it
+// wasn't there.
+func before(old, new []string, line int) (int, bool) {
+	was := line
+	for _, h := range diff.Lines(old, new) {
+		if line < h.NewFrom {
+			break
+		}
+		if line < h.NewTo {
+			return 0, false
+		}
+		was = line - h.NewTo + h.OldTo
+	}
+	return was, line < len(new)
+}
+
+func lines(data []byte) []string {
+	var all []string
+	for line := range bytes.Lines(data) {
+		all = append(all, string(bytes.TrimRight(line, "\r\n")))
+	}
+	return all
+}
+
+// git runs Git, and returns what it prints. If it fails, the error is what it says
+// about that.
 func git(dir string, input []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"--literal-pathspecs", "-c", "core.fsmonitor=false"}, args...)...)
-	cmd.Dir, cmd.Stdin = dir, bytes.NewReader(input)
+	cmd := command(context.Background(), dir, args...)
+	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.Output()
 	var failed *exec.ExitError
 	if errors.As(err, &failed) && len(failed.Stderr) > 0 {
@@ -158,6 +184,21 @@ func git(dir string, input []byte, args ...string) ([]byte, error) {
 		err = errors.New(strings.TrimPrefix(first, "fatal: "))
 	}
 	return out, err
+}
+
+// command returns one for Git to run in a folder. Anyone may have made the
+// repository, so nothing it says there gets to choose a program to run. Reading
+// a file that's missing would run one too, to fetch it.
+func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"--literal-pathspecs",
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "safe.bareRepository=explicit", // or else any folder in a project can pass for a repository
+	}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none")
+	return cmd
 }
 
 // Hit is a line that matches a search.
@@ -174,7 +215,15 @@ const maxSize = 4 << 20
 // Search looks for a pattern in files, which are relative to root. For those in
 // unsaved, it looks in the text given there instead. It returns the first hits
 // in order, up to a limit, or nil if ctx ends first.
+//
+// It leaves out links. What they lead to is either in the project under its own
+// name, or not in it, and nothing says so when someone replaces what was found.
 func Search(ctx context.Context, root string, files []string, unsaved map[string]string, re *regexp.Regexp, limit int) []Hit {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = dir.Close() }()
 	hits := make([][]Hit, len(files))
 	var next, total atomic.Int64
 	var wg sync.WaitGroup
@@ -190,7 +239,7 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 				if s, ok := unsaved[files[i]]; ok {
 					hits[i] = searchText(files[i], []byte(s), re, limit)
 				} else {
-					hits[i] = searchFile(root, files[i], re, limit)
+					hits[i] = searchFile(dir, files[i], re, limit)
 				}
 				total.Add(int64(len(hits[i])))
 			}
@@ -204,13 +253,12 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 	return all[:min(len(all), limit)]
 }
 
-func searchFile(root, path string, re *regexp.Regexp, limit int) []Hit {
-	full := filepath.Join(root, path)
-	info, err := os.Stat(full)
+func searchFile(root *os.Root, path string, re *regexp.Regexp, limit int) []Hit {
+	info, err := root.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
 		return nil
 	}
-	data, err := os.ReadFile(full)
+	data, err := root.ReadFile(path)
 	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil
 	}

@@ -115,6 +115,24 @@ func TestSearch(t *testing.T) {
 	if got := Search(ended, root, files, unsaved, regexp.MustCompile("one"), 10); got != nil {
 		t.Errorf("a cancelled search returned %v", got)
 	}
+	if got := Search(t.Context(), filepath.Join(root, "gone"), files, unsaved, regexp.MustCompile("one"), 10); got != nil {
+		t.Errorf("a search of a missing folder returned %v", got)
+	}
+}
+
+func TestSearchLeavesOutLinks(t *testing.T) {
+	outside := tree(t, map[string]string{"private": "one\n"})
+	root := tree(t, map[string]string{"a": "one\n"})
+	for name, to := range map[string]string{"file": filepath.Join(outside, "private"), "folder": outside, "inside": "a"} {
+		if err := os.Symlink(to, filepath.Join(root, name)); err != nil {
+			t.Skip(err) // it takes extra privileges on Windows
+		}
+	}
+	files := []string{"a", "file", "folder/private", "inside", "../" + filepath.Base(outside) + "/private"}
+	got := Search(t.Context(), root, files, nil, regexp.MustCompile("one"), 10)
+	if len(got) != 1 || got[0].Path != "a" {
+		t.Errorf("found %v, want only the one in a", got)
+	}
 }
 
 func TestGitCopy(t *testing.T) {
@@ -275,8 +293,11 @@ func TestBlame(t *testing.T) {
 		{"after lines that aren't saved", "a.txt", "new\nnewer\none\n2\nthree\n", 3, second, ""},
 		{"such a line", "a.txt", "new\nnewer\none\n2\nthree\n", 1, "^$", ""},
 		{"in a folder", "sub/b", "b\n", 0, first, ""},
-		{"past the end", "a.txt", "", 0, "^$", "has only 0 lines"},
-		{"not in Git", "new", "x\n", 0, "^$", "no such path"},
+		{"after lines that are gone", "a.txt", "2\r\nthree\r\n", 0, second, ""},
+		{"after a changed line", "a.txt", "1\n2\nthree\n", 1, second, ""},
+		{"before a changed line", "a.txt", "one\n2\n3\n", 0, first, ""},
+		{"past the end", "a.txt", "", 0, "^$", ""},
+		{"not in Git", "new", "x\n", 0, "^$", "not in 'HEAD'"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -288,6 +309,89 @@ func TestBlame(t *testing.T) {
 				t.Errorf("got the error %v, want %q", err, tt.err)
 			}
 		})
+	}
+}
+
+// Whatever a repository says, it doesn't get to run anything. One can come with
+// its own settings, or have another hidden in what looks like a folder.
+func TestHostileRepository(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hidden %v", hidden), func(t *testing.T) {
+			root, git := repository(t, map[string]string{"a.txt": "one\ntwo\n", "sub/.gitignore": "*.log\n", "sub/b": "b\n", ".gitattributes": "*.txt filter=evil diff=evil\n"})
+			marks := t.TempDir()
+			run := func(name string) string { return "echo >'" + filepath.ToSlash(marks) + "/" + name + "'; cat" }
+			for name, value := range map[string]string{
+				"core.fsmonitor": run("fsmonitor"), "core.sshCommand": run("ssh"), "filter.evil.clean": run("clean"),
+				"filter.evil.smudge": run("smudge"), "diff.evil.textconv": run("textconv"), "diff.external": run("diff"),
+				"log.showSignature": "true", "gpg.program": run("gpg"), "core.pager": run("pager"),
+				"core.repositoryFormatVersion": "1", "extensions.partialClone": "origin", "remote.origin.url": "ssh://x/y", "remote.origin.promisor": "true",
+			} {
+				git("config", name, value)
+			}
+			if err := os.WriteFile(filepath.Join(root, ".git", "hooks", "post-index-change"), []byte("#!/bin/sh\n"+run("hook")+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// Git wants to fetch this one, to know whether to leave out the new file.
+			if err := os.WriteFile(filepath.Join(root, "sub", "new"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			id := strings.TrimSpace(git("-c", "core.fsmonitor=false", "rev-parse", ":sub/.gitignore"))
+			git("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "update-index", "--skip-worktree", "sub/.gitignore")
+			if err := errors.Join(os.Remove(filepath.Join(root, "sub", ".gitignore")), os.Remove(filepath.Join(root, ".git", "objects", id[:2], id[2:]))); err != nil {
+				t.Fatal(err)
+			}
+			if hidden {
+				git("config", "core.bare", "false")
+				git("config", "core.worktree", ".")
+				inside, err := os.ReadDir(filepath.Join(root, ".git"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, f := range inside {
+					if err := os.Rename(filepath.Join(root, ".git", f.Name()), filepath.Join(root, f.Name())); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Remove(filepath.Join(root, ".git")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ran := func() []string {
+				all, _ := filepath.Glob(filepath.Join(marks, "*"))
+				for _, name := range all {
+					_ = os.Remove(name)
+				}
+				return all
+			}
+			ran() // for the steps so far
+			path := filepath.Join(root, "a.txt")
+			files := Files(t.Context(), root)
+			if !slices.Contains(files, "a.txt") {
+				t.Errorf("the files are %q", files)
+			}
+			_, known := GitCopy(path)
+			by, blameErr := Blame(path, []byte("one\ntwo\n"), 0)
+			stageErr := Stage(path, []byte("one\ntwo\n"), []byte("one\n2\n"))
+			if works := known && by != "" && blameErr == nil && stageErr == nil; works == hidden {
+				t.Errorf("Git has it: %v, by %q (%v), staging it: %v", known, by, blameErr, stageErr)
+			}
+			if all := ran(); len(all) > 0 {
+				t.Errorf("it ran %q", all)
+			}
+		})
+	}
+}
+
+func TestBlameWithoutHistory(t *testing.T) {
+	root, git := repository(t, map[string]string{"a.txt": "one\n", "b.txt": ""})
+	first := strings.TrimSpace(git("rev-parse", "HEAD^{tree}"))
+	git("rm", "-q", "b.txt")
+	git("commit", "-q", "-m", "Second")
+	if err := os.Remove(filepath.Join(root, ".git", "objects", first[:2], first[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Blame(filepath.Join(root, "a.txt"), []byte("one\n"), 0); err == nil {
+		t.Errorf("got %q", got)
 	}
 }
 
