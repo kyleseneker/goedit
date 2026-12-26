@@ -273,7 +273,7 @@ func TestPropose(t *testing.T) {
 		{"other keys do nothing", []string{inMain, inDeep}, "deep<C-u><C-v><C-s><BS>", all, "Enter changes 4 places in 2 files, Esc none", kept, "", 1},
 		{"not a list to go back to", []string{inMain, inDeep}, "<Esc> '", "", "", kept, "No list to go back to", 1},
 		{"only in another file", []string{inDeep}, "", "> sub/deep.txt:1: new\n  sub/deep.txt:3: needle uno", "Enter changes 2 places in 1 file, Esc none", kept, "", 1},
-		{"only in another file, accepted", []string{inDeep}, "<Enter>", "", "", kept, "Changed 2 places", 2},
+		{"only in another file, accepted", []string{inDeep}, "<Enter>", "", "", kept, "Changed 2 places in sub/deep.txt (:wa saves)", 2},
 		{"only in this file", []string{inMain}, "", "", "", made, "Changed 2 places", 1},
 		{"no different in another file", []string{inMain, change("sub/deep.txt", "null", textEdit(0, 0, 0, 1, "x"))}, "", "", "", made, "Changed 2 places", 1},
 		{"no different anywhere", []string{change("sub/deep.txt", "null", textEdit(0, 0, 0, 1, "x"))}, "", "", "", kept, "Nothing to change", 1},

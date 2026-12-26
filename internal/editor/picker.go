@@ -433,12 +433,18 @@ func (e *Editor) pickText(pattern string) {
 	}
 }
 
+// maxShown is how much of a line is kept to show. Some files are a single one.
+const maxShown = 2000
+
 // found returns a choice for something in a line of a file, which it picks out.
 func found(name string, n int, line string, s span) choice {
+	if len(line) > maxShown {
+		line = strings.ToValidUTF8(line[:maxShown], "")
+	}
 	where := fmt.Sprintf("%s:%d: ", name, n+1)
 	shift, end := len(where)-len(text.Indent(line)), len(line)
 	if s.to.Line == n {
-		end = s.to.Col
+		end = min(end, s.to.Col)
 	}
 	at := []int{}
 	for i := max(s.from.Col+shift, len(where)); i < end+shift; i++ {

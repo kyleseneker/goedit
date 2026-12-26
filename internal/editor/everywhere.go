@@ -57,6 +57,8 @@ func (e *Editor) applyEverywhere(rehearse rehearsal) error {
 	case len(made) > 1:
 		e.wide = made
 		e.info(fmt.Sprintf("Changed %s in %s (:wa saves, Space u takes it back)", plural(places, "place"), plural(len(made), "file")))
+	case made[0].file != v.File: // which nobody is looking at
+		e.info(fmt.Sprintf("Changed %s in %s (:wa saves)", plural(places, "place"), made[0].file.Name()))
 	default:
 		e.info("Changed " + plural(places, "place"))
 	}
