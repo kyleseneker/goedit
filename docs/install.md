@@ -44,30 +44,6 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
-## What Isn't Released Yet
-
-These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
-
-- Commands for lines: `:m`, `:t`, `:j`, `:pu`, `:sort`, `:g`, `:v`, and `:norm`. [They're listed here](commands.md#editing).
-- `:r name`, and `:2,5w name` to save part of a file.
-- `:sav` saves under another name, `:up` saves if there's a need, and `:cq` calls off a `git commit`.
-- [Marks](editing.md#marks) with capital letters go from one file to another, and `:marks` lists them.
-- [Macros](editing.md#changing-a-macro) are text in registers, so you can change them. `@:` repeats a command.
-- `Ctrl-R` puts in a register while you type, and `:reg` lists them.
-- While you type, `Ctrl-O` does one command, `Ctrl-T` and `Ctrl-D` indent, and `Ctrl-V` types a key as it is.
-- `(` and `)` move by sentences, and `is` and `it` are [text objects](editing.md#text-objects) for sentences and tags.
-- `=` [indents code](editing.md#indenting-code) by the brackets around it.
-- `gq` [fills paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth`.
-- [`cgn`](searching.md#changing-matches-one-by-one) and `.` change one match after another. `&` repeats the last `:s`.
-- `g;` goes back to [what you last changed](editing.md#going-back), and `gi` carries on typing there.
-- `[{`, `50%`, `g*`, and `Ctrl-]` work as in Vim.
-- Windows can [change size](files-and-windows.md#sizes-and-places) and move to an edge of the screen, and `:new` splits
-  off an empty one.
-- `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
-  the one before.
-
-To get them now, install `@main` or build from source.
-
 ## From Source
 
 ```bash
