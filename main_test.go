@@ -281,6 +281,49 @@ func TestNewScreen(t *testing.T) {
 	}
 }
 
+// Accents get to the terminal and back whatever the locale is.
+func TestLocales(t *testing.T) {
+	for _, locale := range []string{"", "C", "POSIX", "C.UTF-8", "en_US", "en_US.UTF-8", "de_DE.ISO8859-15@euro", "xx.nonsense"} {
+		t.Run(locale, func(t *testing.T) {
+			t.Setenv("LC_ALL", locale)
+			t.Setenv("LC_CTYPE", "")
+			t.Setenv("LANG", "")
+			term := vt.NewMockTerm()
+			s, err := tcell.NewTerminfoScreenFromTty(term)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tcell.ShimScreen(s)
+			if s, err = newScreen(); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer s.Fini()
+			s.Put(0, 0, "é", tcell.StyleDefault)
+			s.Show()
+			if got := term.GetCell(vt.Coord{}).C; got != "é" {
+				t.Errorf("the terminal shows %q", got)
+			}
+			term.SendRaw([]byte("ñ"))
+			for {
+				select {
+				case ev := <-s.EventQ():
+					if k, ok := ev.(*tcell.EventKey); ok {
+						if k.Str() != "ñ" {
+							t.Errorf("got %q from the keyboard", k.Str())
+						}
+						return
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("nothing came from the keyboard")
+				}
+			}
+		})
+	}
+}
+
 func TestRescueReportsFailure(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	for _, v := range []string{"TMPDIR", "TMP", "TEMP"} {

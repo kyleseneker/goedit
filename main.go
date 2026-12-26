@@ -50,7 +50,21 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, newScreen, signals))
 }
 
-func newScreen() (tcell.Screen, error) { return tcell.NewScreen() }
+// newScreen opens the terminal. It takes UTF-8, as all of them do now, even if the
+// locale says otherwise: that is often "C" on servers and in containers, and
+// accents that someone types would be dropped.
+func newScreen() (tcell.Screen, error) {
+	names := []string{"US-ASCII"}
+	for _, v := range []string{"LC_ALL", "LC_CTYPE", "LANG"} { // such as "de_DE.ISO8859-15@euro"
+		locale, _, _ := strings.Cut(os.Getenv(v), "@")
+		_, name, _ := strings.Cut(locale, ".")
+		names = append(names, name)
+	}
+	for _, name := range names {
+		tcell.RegisterEncoding(name, tcell.GetEncoding("UTF-8"))
+	}
+	return tcell.NewScreen()
+}
 
 type options struct {
 	files   []string
