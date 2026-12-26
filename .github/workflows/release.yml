@@ -8,21 +8,43 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  vulnerabilities:
+    uses: ./.github/workflows/vulnerabilities.yml
+
+  test:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the release notes come from the commits since the last tag
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: go vet ./... && go test -race ./...
+
+  release: # on its own, since it's the only one that may change anything
+    needs: [vulnerabilities, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # these two are for the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the release notes come from the commits since the last tag
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # nothing that another workflow has left there goes into a release
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "~> v2"
+          version: v2.20.7
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # Says where the files were built and from which commit: gh attestation verify <file> --repo kyleseneker/goedit
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt
