@@ -1,5 +1,15 @@
 # Install
 
+## Homebrew
+
+On macOS or Linux, if you have [Homebrew](https://brew.sh):
+
+```bash
+brew install kyleseneker/tap/goedit
+```
+
+`brew upgrade goedit` updates it.
+
 ## Download
 
 Each [release](https://github.com/kyleseneker/goedit/releases/latest) has a file for every system. On macOS or Linux, this

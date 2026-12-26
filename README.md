@@ -49,12 +49,15 @@
 
 ## Quick Start
 
-Download the [latest release](docs/install.md#download), or with [Go](https://go.dev/dl/) 1.26 or later:
+On macOS or Linux, with [Homebrew](https://brew.sh):
 
 ```bash
-go install github.com/kyleseneker/goedit@latest
+brew install kyleseneker/tap/goedit
 goedit notes.txt
 ```
+
+For Windows, or without Homebrew, there are [downloads](docs/install.md#download). `go install`
+[works too](docs/install.md#with-go).
 
 If you've never used a modal editor, four things will get you through: `i` starts typing, `Esc` stops, `:w` saves, and
 `:q` quits. The [Tutorial](docs/tutorial.md) goes on from there.
