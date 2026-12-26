@@ -824,7 +824,7 @@ func TestRealServers(t *testing.T) {
 			"src/main.rs": "/// greet says hello.\nfn greet(name: &str) -> String {\n        format!(\"hello {name}\")\n}\n\nfn main() {\n    println!(\"{}\", greet(1));\n}\n",
 		}, "src/main.rs", []step{
 			{"", "a problem", problem("expected &str, found i32")},
-			{`:7s/1/"you"/<Enter>`, "it to go away", fine},
+			{`:7s/1/"you"/<Enter>:w<Enter>`, "it to go away", fine}, // cargo only looks at what is saved
 			{"7GfgK", "an explanation", explains("greet says hello")},
 			{"<Esc>gd", "the definition", on("fn greet")},
 			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
