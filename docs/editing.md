@@ -53,6 +53,7 @@ An operator acts on whatever the motion after it covers:
 | `c` | Change: delete, then start typing |
 | `y` | Yank, which means copy |
 | `>` `<` | Indent, unindent |
+| `=` | [Indent by the brackets](#indenting-code) around the lines |
 | `gu` `gU` `g~` | Lower case, upper case, swap case |
 | `gc` | Turn lines into comments, or back if they all are already |
 
@@ -60,6 +61,18 @@ So `y}` copies to the end of the paragraph, `dt,` deletes up to the next comma, 
 up to the next `end`.
 
 Doubling an operator makes it act on whole lines: `dd`, `yy`, `>>`, `gcc`. `3dd` deletes three lines.
+
+## Indenting Code
+
+`=` puts code where the brackets around it say it goes. `==` does one line, `=i{` what's in a block, and `gg=G` the whole
+file. It's handy after pasting something from elsewhere.
+
+It goes by the lines above, so start at the first line that's wrong. Whatever is a matter of taste stays as it was if it
+makes sense, such as arguments that start below each other.
+
+This works in Go, Rust, C, C++, Java, JavaScript, TypeScript, CSS, and JSON, without a language server. Tags in JSX aren't
+laid out: they only move along with the code around them. In other languages, use `>` and `<`, or have the language server
+[format the file](code.md#changing-code) with `Space` `=`.
 
 ## Text Objects
 

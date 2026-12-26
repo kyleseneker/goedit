@@ -108,7 +108,8 @@ If it guesses wrong, `:set` changes the current file, and files you open after i
 
 A new line starts with the same indentation as the one before. If that one leaves a bracket open, or ends in a colon in
 Python or YAML, the new line goes a step further in. A closing bracket at the start of a line moves back under the line
-that it belongs to. `:set nosmartindent` leaves only the first part.
+that it belongs to. `:set nosmartindent` leaves only the first part. To indent lines that are already there, use
+[`=`](editing.md#indenting-code).
 
 With `expandtab` on, `Backspace` at the start of a line removes a whole step of indentation.
 

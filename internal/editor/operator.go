@@ -23,6 +23,7 @@ func init() {
 		"<": func(_ *Editor, v *View, s span, c command) { shiftSpan(v, s, -shiftBy(c)) },
 	}
 	operators["gc"] = toggleComments
+	operators["="] = reindent
 	for name, f := range cases {
 		operators[name] = func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, f) }
 	}
