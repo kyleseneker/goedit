@@ -153,6 +153,9 @@ func (e *Editor) indentBefore(v *View, n int) string {
 // bracket at the start of a line, it goes below the line with the opening one.
 func (e *Editor) alignBracket(v *View, typed string) {
 	at := buffer.Pos{Line: v.Cursor.Line, Col: v.Cursor.Col - len(typed)}
+	if at.Col < 0 { // it became one with an accent after it, which the cursor is still in front of
+		return
+	}
 	if !strings.Contains(closers, typed) || !text.Blank(v.line()[:at.Col]) || e.insert.across != nil || !e.bracketsCount(v) {
 		return
 	}

@@ -128,6 +128,7 @@ func TestSmartIndent(t *testing.T) {
 		{"closing from further out", "go", "\tif x {\n\t\ty\n|\nz", "i}<Esc>", "\tif x {\n\t\ty\n\t|}\nz"},
 		{"closing around others", "go", "f(func() {\n\ta(b[1])\n\tc{}\n|\nz", "i}<Esc>", "f(func() {\n\ta(b[1])\n\tc{}\n|}\nz"},
 		{"before other text", "go", "if x {\n\t|else", "i} <Esc>", "if x {\n}| else"},
+		{"closing before an accent", "go", "f(\n|\u0301", "i)<Esc>", "f(\n|)\u0301"},
 		{"closing what isn't open", "go", "\t|a", "o}<Esc>", "\ta\n\t|}"},
 		{"closing something else", "go", "|if x {", "o)<Esc>", "if x {\n\t|)"},
 		{"closing after text", "go", "|if x {", "oy}<Esc>", "if x {\n\ty|}"},
