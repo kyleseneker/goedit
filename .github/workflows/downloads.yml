@@ -1,0 +1,59 @@
+name: Downloads
+
+# Tries what a release has to offer on each system, as someone would who follows
+# docs/install.md, and going on from the release before.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, file: goedit_linux_amd64.tar.gz }
+          - { os: ubuntu-24.04-arm, file: goedit_linux_arm64.tar.gz }
+          - { os: macos-latest, file: goedit_darwin_arm64.tar.gz }
+          - { os: windows-latest, file: goedit_windows_amd64.zip }
+          - { os: windows-11-arm, file: goedit_windows_arm64.zip }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Download this release and the one before
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ matrix.file }}
+        run: |
+          releases=https://github.com/$GITHUB_REPOSITORY/releases
+          before=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName --jq '.[1].tagName')
+          get() {
+            mkdir "$1" && cd "$1"
+            curl -fsSL --retry 3 -o "$FILE" "$2/$FILE"
+            case $FILE in
+              *.zip) unzip -q "$FILE" ;;
+              *) tar -xzf "$FILE" goedit ;;
+            esac
+            cd ..
+          }
+          get now "$releases/latest/download"
+          get before "$releases/download/$before"
+          now/goedit --version
+          before/goedit --version
+      - run: go test -v -run TestInTerminal .
+        env:
+          GOEDIT_TO_TRY: ${{ github.workspace }}/now/goedit${{ runner.os == 'Windows' && '.exe' || '' }}
+          GOEDIT_BEFORE: ${{ github.workspace }}/before/goedit${{ runner.os == 'Windows' && '.exe' || '' }}
