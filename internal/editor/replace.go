@@ -10,7 +10,6 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/project"
-	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // maxReplaced is in how many lines something can be replaced at once.
@@ -127,22 +126,10 @@ func (e *Editor) rehearseReplacing(files []*File, re *regexp.Regexp, repl string
 func replacements(f *File, re *regexp.Regexp, repl string) []swap {
 	var all []swap
 	for n, line := range f.Lines() {
-		first := len(all)
-		whole := true // characters, that is
-		var sb strings.Builder
-		at := 0
 		for _, m := range re.FindAllStringSubmatchIndex(line, -1) {
-			with := expand(repl, line, m)
-			sb.WriteString(line[at:m[0]] + with)
-			at = m[1]
-			whole = whole && text.Snap(line, m[0]) == m[0] && text.Snap(line, m[1]) == m[1]
-			if with != line[m[0]:m[1]] {
+			if with := expand(repl, line, m); with != line[m[0]:m[1]] {
 				all = append(all, swap{buffer.Pos{Line: n, Col: m[0]}, buffer.Pos{Line: n, Col: m[1]}, with})
 			}
-		}
-		if len(all) > first && !whole { // a position can't be in the middle of one
-			sb.WriteString(line[at:])
-			all = append(all[:first], swap{buffer.Pos{Line: n}, f.lineEnd(n), sb.String()})
 		}
 	}
 	return all

@@ -323,7 +323,7 @@ func (e *Editor) swapAll(f *File, all []swap) {
 	defer f.Commit()
 	// From the end backwards, so that each leaves the places of the rest alone.
 	for _, t := range slices.Backward(all) {
-		for _, t := range slices.Backward(f.split(t)) {
+		for _, t := range slices.Backward(f.split(f.whole(t))) {
 			end := f.Replace(t.from, t.to, t.text)
 			if v.File == f {
 				cursor = buffer.Change{From: t.from, To: t.to, End: end}.Adjust(cursor)
@@ -339,6 +339,23 @@ func (e *Editor) swapAll(f *File, all []swap) {
 type swap struct {
 	from, to buffer.Pos
 	text     string
+}
+
+// whole widens a change that starts or ends inside a character to all of it, as
+// no position can be in there. The last change may have made two into one.
+func (f *File) whole(t swap) swap {
+	line := f.Line(t.from.Line)
+	if start := text.Snap(line, t.from.Col); start < t.from.Col {
+		t.text = line[start:t.from.Col] + t.text
+		t.from.Col = start
+	}
+	line = f.Line(t.to.Line)
+	if start := text.Snap(line, t.to.Col); start < t.to.Col {
+		end := text.Next(line, start)
+		t.text += line[t.to.Col:end]
+		t.to.Col = end
+	}
+	return t
 }
 
 // split narrows a change down to what is really different, in order. Some

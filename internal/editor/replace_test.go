@@ -5,6 +5,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/kyleseneker/goedit/internal/buffer"
 )
 
 func TestReplaceEverywhere(t *testing.T) {
@@ -147,9 +150,7 @@ func TestReplacements(t *testing.T) {
 		{"none", "a", "b", "x", ""},
 		{"nothing at the start", "a", "^", "x", "0-0 x"},
 		{"some that stay the same", "a A", "(?i)a", "a", "2-3 a"},
-		{"a part of a character", "a e\u0301 a", "a|e", "x", "0-7 x x\u0301 x"},
-		{"that ends in one", "xe\u0301", "xe", "y", "0-4 y\u0301"},
-		{"such a line where all stay the same", "e\u0301", "e", "e", ""},
+		{"a part of a character", "a e\u0301 a", "a|e", "x", "0-1 x,2-3 x,6-7 x"},
 	}
 	for _, tt := range tests {
 		var got []string
@@ -160,4 +161,36 @@ func TestReplacements(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", tt.name, s, tt.want)
 		}
 	}
+}
+
+// Replacing in the project does to a file what ":%s" with a "g" would.
+func FuzzReplacements(f *testing.F) {
+	for _, s := range [][3]string{
+		{"a b a\n\nA", "a", "x&"}, {"e\u0301e", "e", ""}, {"ab\ncd", "(.)(.)", `\2\n\1`}, {"a", "$|^", "-"}, {"a  ", " ", "\u0301b"}, {"🇩🇪🇫🇷🇩🇪", "🇪", "x"}, {"\ta", `\s*`, `\t`},
+	} {
+		f.Add(s[0], s[1], s[2])
+	}
+	f.Fuzz(func(t *testing.T, before, pattern, repl string) {
+		const apart = "\x01"
+		if !utf8.ValidString(before+pattern+repl) || strings.ContainsAny(before, "\r") || strings.ContainsAny(pattern+repl, "\r\n"+apart) || pattern == "" ||
+			strings.HasSuffix(pattern, `\`) || strings.HasSuffix(repl, `\`) { // which :s takes with what comes next
+			t.Skip()
+		}
+		re, err := compile(pattern)
+		if err != nil {
+			t.Skip()
+		}
+		result := func(change func(*Editor)) string {
+			e := New(DefaultSettings(), nil)
+			file := e.View().File
+			file.Insert(buffer.Pos{}, before)
+			change(e)
+			return file.Slice(buffer.Pos{}, file.End())
+		}
+		got := result(func(e *Editor) { e.swapAll(e.View().File, replacements(e.View().File, re, repl)) })
+		want := result(func(e *Editor) { e.Execute("%s" + apart + pattern + apart + repl + apart + "g") })
+		if got != want {
+			t.Errorf("replacing %q with %q in %q gave %q, but :s gives %q", pattern, repl, before, got, want)
+		}
+	})
 }

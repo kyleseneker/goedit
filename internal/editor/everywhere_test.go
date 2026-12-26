@@ -147,6 +147,8 @@ func TestApplyEdits(t *testing.T) {
 		{"one", "a|bc\n", textEdit(0, 1, 0, 2, "X"), "a|Xc"},
 		{"before the cursor", "abc|d\n", textEdit(0, 0, 0, 1, "XYZ"), "XYZbc|d"},
 		{"in the order given", "|a\n", textEdit(0, 1, 0, 1, "1") + "," + textEdit(0, 1, 0, 1, "2"), "|a12"},
+		{"in the middle of a character", "|xe\u0301y\n", textEdit(0, 1, 0, 2, "a"), "|xa\u0301y"},
+		{"to the middle of the next one", "|xe\u0301y\n", textEdit(0, 0, 0, 2, "a"), "|a\u0301y"},
 		{"in any order", "|abc\n", textEdit(0, 2, 0, 3, "3") + "," + textEdit(0, 0, 0, 1, "1"), "|1b3"},
 		{"a new line above", "one\nt|wo\n", textEdit(0, 0, 0, 0, "zero\n"), "zero\none\nt|wo"},
 		{"line breaks from elsewhere", "|a\n", textEdit(0, 1, 0, 1, "\r\nb"), "|a\nb"},
