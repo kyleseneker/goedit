@@ -15,7 +15,7 @@ needs it, so there's nothing to configure.
 | C and C++ | `clangd` | It comes with Apple's command line tools; elsewhere, [see here](https://clangd.llvm.org/installation) |
 | Python | `pyright-langserver` | `npm install -g pyright` |
 | | `basedpyright-langserver` | `pip install basedpyright` |
-| | `pylsp` | `pip install python-lsp-server` |
+| | `pylsp` | `pip install "python-lsp-server[all]"` |
 | JavaScript and TypeScript | `typescript-language-server` | `npm install -g typescript-language-server typescript@6` |
 | | `tsc`, from TypeScript 7 | `npm install -g typescript` |
 | Java | `jdtls` | [See here](https://github.com/eclipse-jdtls/eclipse.jdt.ls) |

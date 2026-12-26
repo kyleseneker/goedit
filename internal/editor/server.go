@@ -24,7 +24,7 @@ var programs = map[string][]lsp.Program{
 	"python": {
 		{Command: []string{"pyright-langserver", "--stdio"}, Install: "npm install -g pyright"},
 		{Command: []string{"basedpyright-langserver", "--stdio"}, Install: "pip install basedpyright"},
-		{Command: []string{"pylsp"}, Install: "pip install python-lsp-server"},
+		{Command: []string{"pylsp"}, Install: `pip install "python-lsp-server[all]"`},
 	},
 	"javascript": {
 		{Command: []string{"typescript-language-server", "--stdio"}, Install: "npm install -g typescript-language-server typescript@6"},
