@@ -88,7 +88,7 @@ These work on the current line unless you give a [range](#ranges). `:u` and `:re
 | `:map` `:nmap` `:vmap` `:imap` | `:noremap`, `:nnoremap`, `:vnoremap`, `:inoremap` | [Map keys](configuration.md#key-mappings) to others, or list the ones that are |
 | `:unmap` `:nunmap` `:vunmap` `:iunmap` | | Drop a mapping |
 | `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
-| `:lsp` | | Say which [language server](code.md) this file has; `:lsp restart` starts it again |
+| `:lsp` | | Say which [language server](code.md) this file has, or why it has none; `:lsp restart` starts it again |
 
 ## Help
 

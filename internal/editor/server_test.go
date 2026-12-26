@@ -289,21 +289,29 @@ func TestServerFiles(t *testing.T) {
 }
 
 func TestLaunch(t *testing.T) {
-	missing := &exec.Error{Name: "x", Err: exec.ErrNotFound}
+	const starting = " didn't start (:lsp says more)"
+	denied := map[string]string{"rust-analyzer": "permission denied"}
 	tests := []struct {
 		name, file string
-		installed  string // the only program there is
-		fails      error  // what starting that does
-		hello      string
-		want       string // what ":lsp" says, or the message if that isn't empty
+		installed  string            // the programs there are
+		fails      map[string]string // what starting some of those does
+		hello      string            // what each says when it has started, in turn
+		message    string            // the start of it, which is empty if all is well
+		says       string            // what ":lsp" says after that, or part of it
 	}{
-		{"go", "x.go", "gopls", nil, "", "gopls is running in "},
-		{"second choice", "x.py", "pylsp", nil, "", "pylsp is running in "},
-		{"none installed", "x.py", "gopls", nil, "", noServer},
-		{"none known", "x.sql", "gopls", nil, "", noServer},
-		{"no language", "x", "gopls", nil, "", noServer},
-		{"can't run", "x.rs", "rust-analyzer", errors.New("permission denied"), "", "rust-analyzer didn't start: permission denied"},
-		{"refuses", "x.rs", "rust-analyzer", nil, "!wrong version", "rust-analyzer didn't start: wrong version"},
+		{"go", "x.go", "gopls", nil, "", "", "gopls is running in "},
+		{"best of several", "x.py", "pylsp pyright-langserver", nil, "", "", "pyright-langserver is running in "},
+		{"second choice", "x.py", "pylsp", nil, "", "", "pylsp is running in "},
+		{"none installed", "x.rs", "gopls", nil, "", "",
+			"No language server is installed for this file.||To install one:|  rust-analyzer: rustup component add rust-analyzer||:lsp restart tries again."},
+		{"none of several", "x.rb", "gopls", nil, "", "", "|  ruby-lsp: gem install ruby-lsp|  solargraph: gem install solargraph|"},
+		{"none known", "x.sql", "gopls", nil, "", "", noServer},
+		{"no language", "x", "gopls", nil, "", "", noServer},
+		{"can't run", "x.rs", "rust-analyzer", denied, "", "rust-analyzer" + starting,
+			"rust-analyzer didn't start.||permission denied||To install one:|"},
+		{"refuses", "x.rs", "rust-analyzer", nil, "!wrong version\n  of rust", "rust-analyzer" + starting, "|wrong version|of rust|"},
+		{"another instead", "x.ts", "typescript-language-server tsc", nil, "!no tsserver.js||" + everything, "", "tsc is running in "},
+		{"neither works", "x.ts", "typescript-language-server tsc", nil, "!no tsserver.js||!too old", "typescript-language-server" + starting, "|no tsserver.js|"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -311,25 +319,59 @@ func TestLaunch(t *testing.T) {
 			serve(t, e, answers{"initialize": tt.hello})
 			start := e.StartServer
 			e.StartServer = func(command []string, dir string) (io.ReadWriteCloser, error) {
-				switch {
-				case command[0] != tt.installed:
-					return nil, missing
-				case tt.fails != nil:
-					return nil, tt.fails
+				if !slices.Contains(strings.Fields(tt.installed), command[0]) {
+					return nil, &exec.Error{Name: "x", Err: exec.ErrNotFound}
+				}
+				if why := tt.fails[command[0]]; why != "" {
+					return nil, errors.New(why)
 				}
 				return start(command, dir)
 			}
 			if err := e.Open(tt.file); err != nil {
 				t.Fatal(err)
 			}
+			e.info("")
 			e.Do(func() {})
 			settle(e)
-			msg, isError := e.Message()
-			if !isError {
-				typeKeys(e, ":lsp<Enter>")
-				msg, _ = e.Message()
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("got message %q, want %q", msg, tt.message)
 			}
-			if !strings.HasPrefix(msg, tt.want) {
+			typeKeys(e, ":lsp<Enter>")
+			got, _ := e.Message()
+			for i, l := range e.Popup() {
+				if i > 0 {
+					got += "|"
+				}
+				got += l.Text
+			}
+			if !strings.Contains(got, tt.says) {
+				t.Errorf(":lsp says %q, want %q", got, tt.says)
+			}
+		})
+	}
+}
+
+// Without a server, whatever needs one says what to do about that.
+func TestUnserved(t *testing.T) {
+	tests := []struct{ name, file, keys, want string }{
+		{"not installed", "x.rs", "gd", "No language server is installed for this file (:lsp says more)"},
+		{"none known", "x.sql", "gd", noServer},
+		{"turned off", "x.rs", ":set nolsp<Enter>gd", "Language servers are off (:set lsp)"},
+		{"turned off, and asked", "x.rs", ":set nolsp<Enter>:lsp<Enter>", "Language servers are off (:set lsp)"},
+		{"other language", "x.rs", ":set ft=sql<Enter>gd", noServer},
+		{"no language", "x.rs", ":set ft=text<Enter>:lsp<Enter>", noServer},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			e.StartServer = func([]string, string) (io.ReadWriteCloser, error) { return nil, exec.ErrNotFound }
+			if err := e.Open(tt.file); err != nil {
+				t.Fatal(err)
+			}
+			e.Do(func() {})
+			settle(e)
+			typeSlowly(e, tt.keys)
+			if msg, _ := e.Message(); msg != tt.want {
 				t.Errorf("got %q, want %q", msg, tt.want)
 			}
 		})
@@ -393,7 +435,7 @@ func TestServerCommand(t *testing.T) {
 	typeKeys(e, ":lsp<Enter>")
 	says("gopls is running in ")
 	typeKeys(e, ":set nolsp<Enter>:lsp<Enter>")
-	says(noServer)
+	says("Language servers are off (:set lsp)")
 	typeKeys(e, ":set lsp<Enter>")
 	settle(e)
 	typeKeys(e, ":lsp<Enter>")
@@ -420,9 +462,12 @@ func TestServerCrash(t *testing.T) {
 	until(t, e, "a problem", func() bool { return len(e.View().problems) == 1 })
 	s.Close()
 	until(t, e, "the end", func() bool { return !e.View().doc.server.ready() })
-	const want = "gopls stopped: the language server has stopped (:lsp restart)"
-	if msg, _ := e.Message(); msg != want {
-		t.Errorf("got message %q, want %q", msg, want)
+	if msg, _ := e.Message(); msg != "gopls stopped (:lsp says more)" {
+		t.Errorf("got message %q", msg)
+	}
+	typeKeys(e, ":lsp<Enter>")
+	if got := e.Popup(); len(got) < 3 || got[0].Text != "gopls stopped." || got[2].Text != lsp.ErrClosed.Error() {
+		t.Errorf(":lsp says %+v", got)
 	}
 	if len(e.View().problems) > 0 {
 		t.Error("its problems are still there")

@@ -52,6 +52,8 @@ These pages describe the newest commit. It has a few things that v0.3.0 doesn't:
   commands and searches.
 - `Space` `o`, which lists your [recent files](finding.md#recent-files).
 - [Key mappings](configuration.md#key-mappings), such as `imap jk <Esc>`.
+- TypeScript 7, and mistakes in CSS. `:lsp` explains [why there's no language server](code.md#setting-up) and what to
+  install.
 
 To get them now, install `@main` or build from source.
 

@@ -18,23 +18,35 @@ import (
 
 // programs are the language servers to try for each language, best first.
 var programs = map[string][]lsp.Program{
-	"go":         {{Command: []string{"gopls"}}},
-	"rust":       {{Command: []string{"rust-analyzer"}}},
-	"c":          {{Command: []string{"clangd"}}},
-	"python":     {{Command: []string{"pyright-langserver", "--stdio"}}, {Command: []string{"basedpyright-langserver", "--stdio"}}, {Command: []string{"pylsp"}}},
-	"javascript": {{Command: []string{"typescript-language-server", "--stdio"}}},
-	"java":       {{Command: []string{"jdtls"}}},
-	"ruby":       {{Command: []string{"ruby-lsp"}}, {Command: []string{"solargraph", "stdio"}}},
-	"lua":        {{Command: []string{"lua-language-server"}}},
-	"shell":      {{Command: []string{"bash-language-server", "start"}}},
-	"html":       {{Command: []string{"vscode-html-language-server", "--stdio"}, Settings: struct{}{}}},
-	"css":        {{Command: []string{"vscode-css-language-server", "--stdio"}, Settings: struct{}{}}},
-	"json":       {{Command: []string{"vscode-json-language-server", "--stdio"}, Settings: struct{}{}}},
-	"yaml":       {{Command: []string{"yaml-language-server", "--stdio"}}},
-	"toml":       {{Command: []string{"taplo", "lsp", "stdio"}}},
-	"dockerfile": {{Command: []string{"docker-langserver", "--stdio"}}},
-	"markdown":   {{Command: []string{"marksman", "server"}}},
+	"go":   {{Command: []string{"gopls"}, Install: "go install golang.org/x/tools/gopls@latest"}},
+	"rust": {{Command: []string{"rust-analyzer"}, Install: "rustup component add rust-analyzer"}},
+	"c":    {{Command: []string{"clangd"}, Install: "https://clangd.llvm.org/installation"}},
+	"python": {
+		{Command: []string{"pyright-langserver", "--stdio"}, Install: "npm install -g pyright"},
+		{Command: []string{"basedpyright-langserver", "--stdio"}, Install: "pip install basedpyright"},
+		{Command: []string{"pylsp"}, Install: "pip install python-lsp-server"},
+	},
+	"javascript": {
+		{Command: []string{"typescript-language-server", "--stdio"}, Install: "npm install -g typescript-language-server typescript@6"},
+		{Command: []string{"tsc", "--lsp", "--stdio"}, Install: "npm install -g typescript"}, // from version 7, which the other can't use
+	},
+	"java": {{Command: []string{"jdtls"}, Install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls"}},
+	"ruby": {
+		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp"},
+		{Command: []string{"solargraph", "stdio"}, Install: "gem install solargraph"},
+	},
+	"lua":        {{Command: []string{"lua-language-server"}, Install: "https://luals.github.io"}},
+	"shell":      {{Command: []string{"bash-language-server", "start"}, Install: "npm install -g bash-language-server"}},
+	"html":       {{Command: []string{"vscode-html-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
+	"css":        {{Command: []string{"vscode-css-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
+	"json":       {{Command: []string{"vscode-json-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
+	"yaml":       {{Command: []string{"yaml-language-server", "--stdio"}, Install: "npm install -g yaml-language-server"}},
+	"toml":       {{Command: []string{"taplo", "lsp", "stdio"}, Install: "https://taplo.tamasfe.dev"}},
+	"dockerfile": {{Command: []string{"docker-langserver", "--stdio"}, Install: "npm install -g dockerfile-language-server-nodejs"}},
+	"markdown":   {{Command: []string{"marksman", "server"}, Install: "https://github.com/artempyanykh/marksman"}},
 }
+
+const vscode = "npm install -g vscode-langservers-extracted"
 
 // server is a language server, which may still be starting.
 type server struct {
@@ -49,12 +61,19 @@ type server struct {
 type document struct {
 	server  *server
 	tried   bool // there is no need to look for a server again
+	absent  absence
 	open    bool // the server has been given the text
 	version int
 	edits   []textChange // not sent yet
 	resend  bool         // send all the text instead
 	stale   bool         // it's time to ask what is wrong with the file
 	asking  bool         // that is being answered
+}
+
+// absence is why a file has no server, although there are some for its language.
+type absence struct {
+	what string // in a few words
+	why  string // what the server had to say, if it was there at all
 }
 
 type textChange struct {
@@ -112,55 +131,67 @@ func (e *Editor) serverFor(f *File) *server {
 	return s
 }
 
-// launch starts the first of several servers that is installed.
-func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.Program, root string, handle lsp.Handler) (string, *lsp.Server, error) {
+// launch starts the first of several servers that is installed and works. If
+// there is none, the error is about the best one.
+func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.Program, root string, handle lsp.Handler) (name string, ready *lsp.Server, err error) {
+	err = exec.ErrNotFound
 	for _, p := range all {
-		name := p.Command[0]
-		stream, err := start(p.Command, root)
+		s, failed := connect(start, p, root, handle)
+		if failed == nil {
+			return p.Command[0], s, nil
+		}
 		if errors.Is(err, exec.ErrNotFound) {
-			continue
+			name, err = p.Command[0], failed
 		}
-		if err != nil {
-			return name, nil, err
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		ready, err := lsp.Connect(ctx, stream, root, p, handle)
-		return name, ready, err
 	}
-	return "", nil, exec.ErrNotFound
+	return name, nil, err
+}
+
+func connect(start func([]string, string) (io.ReadWriteCloser, error), p lsp.Program, root string, handle lsp.Handler) (*lsp.Server, error) {
+	stream, err := start(p.Command, root)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	return lsp.Connect(ctx, stream, root, p, handle)
 }
 
 func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
-	if err != nil {
-		e.dropServer(s)
-		if !errors.Is(err, exec.ErrNotFound) { // not having one is fine
-			e.Warn(name + " didn't start: " + err.Error())
-		}
+	switch {
+	case errors.Is(err, exec.ErrNotFound): // not having one is fine
+		e.dropServer(s, absence{what: "No language server is installed for this file"})
 		return
-	}
-	if !slices.Contains(e.servers, s) { // it was stopped in the meantime
+	case err != nil:
+		e.loseServer(s, absence{name + " didn't start", err.Error()})
+		return
+	case !slices.Contains(e.servers, s): // it was stopped in the meantime
 		ready.Stop()
 		return
 	}
 	s.name, s.Server = name, ready
 	go func() {
 		<-ready.Done()
-		e.tasks <- func() {
-			if slices.Contains(e.servers, s) {
-				e.dropServer(s)
-				e.Warn(name + " stopped: " + ready.Err().Error() + " (:lsp restart)")
-			}
-		}
+		e.tasks <- func() { e.loseServer(s, absence{name + " stopped", ready.Err().Error()}) }
 	}()
 }
 
+// loseServer deals with a server that is gone, and wasn't meant to be.
+func (e *Editor) loseServer(s *server, why absence) {
+	if slices.Contains(e.servers, s) {
+		e.dropServer(s, why)
+		e.Warn(why.what + sayMore)
+	}
+}
+
+const sayMore = " (:lsp says more)"
+
 // dropServer forgets a server and what it said.
-func (e *Editor) dropServer(s *server) {
+func (e *Editor) dropServer(s *server, why absence) {
 	e.servers = slices.DeleteFunc(e.servers, func(o *server) bool { return o == s })
 	for _, f := range e.files {
 		if f.doc.server == s {
-			f.doc, f.problems = document{tried: true}, nil
+			f.doc, f.problems = document{tried: true, absent: why}, nil
 		}
 	}
 }
@@ -169,7 +200,7 @@ func (e *Editor) dropServer(s *server) {
 // again.
 func (e *Editor) Close() {
 	for _, s := range slices.Clone(e.servers) {
-		e.dropServer(s)
+		e.dropServer(s, absence{})
 		if s.ready() {
 			s.Stop()
 		}
@@ -187,8 +218,10 @@ func serverCommand(e *Editor, v *View, x exCommand) {
 		e.info("Restarting")
 	case x.arg != "":
 		e.fail("Usage: :lsp, :lsp restart")
+	case s == nil && e.Servers && v.doc.absent.what != "":
+		e.popup = v.explainAbsence()
 	case s == nil:
-		e.info(noServer)
+		e.info(e.unserved(v.File))
 	case !s.ready():
 		e.info(s.name + " is starting in " + s.root)
 	default:
@@ -196,7 +229,35 @@ func serverCommand(e *Editor, v *View, x exCommand) {
 	}
 }
 
-const noServer = "No language server for this file"
+const noServer = "There's no language server for this kind of file"
+
+// unserved says why a file has no server.
+func (e *Editor) unserved(f *File) string {
+	switch {
+	case !e.Servers:
+		return "Language servers are off (:set lsp)"
+	case f.doc.absent.what != "":
+		return f.doc.absent.what + sayMore
+	default:
+		return noServer
+	}
+}
+
+// explainAbsence says at length why a file has no server, and what to do.
+func (f *File) explainAbsence() []PopupLine {
+	all := []PopupLine{{Text: f.doc.absent.what + "."}, {}}
+	if f.doc.absent.why != "" {
+		for line := range strings.SplitSeq(f.doc.absent.why, "\n") {
+			all = append(all, PopupLine{Text: strings.TrimSpace(line)})
+		}
+		all = append(all, PopupLine{})
+	}
+	all = append(all, PopupLine{Text: "To install one:"})
+	for _, p := range programs[f.language.Name] {
+		all = append(all, PopupLine{Text: "  " + p.Command[0] + ": " + p.Install})
+	}
+	return append(all, PopupLine{}, PopupLine{Text: ":lsp restart tries again."})
+}
 
 // hear deals with what a server says of its own accord. It runs on another
 // goroutine, so anything that touches the editor becomes a task.
@@ -381,7 +442,7 @@ func (f *File) languageID() string {
 func (e *Editor) offers(f *File, capability string) bool {
 	switch s := f.doc.server; {
 	case s == nil:
-		e.fail(noServer)
+		e.fail(e.unserved(f))
 	case !s.ready():
 		e.fail(s.name + " is still starting")
 	case !s.Can(capability):

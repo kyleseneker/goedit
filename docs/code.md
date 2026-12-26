@@ -8,27 +8,32 @@ everywhere. The knowledge comes from a language server, which is a separate prog
 Install the server for your language, and make sure your shell can find it. goedit starts it when you open a file that
 needs it, so there's nothing to configure.
 
-| Language | Server |
-|----------|--------|
-| Go | [`gopls`](https://go.dev/gopls/) |
-| Rust | [`rust-analyzer`](https://rust-analyzer.github.io/) |
-| C and C++ | [`clangd`](https://clangd.llvm.org/), which comes with Apple's command line tools |
-| Python | `pyright-langserver`, `basedpyright-langserver`, or `pylsp` |
-| JavaScript and TypeScript | `typescript-language-server` |
-| Java | `jdtls` |
-| Ruby | `ruby-lsp` or `solargraph` |
-| Lua | `lua-language-server` |
-| Shell | `bash-language-server` |
-| HTML, CSS, JSON | `vscode-html-language-server`, `vscode-css-language-server`, `vscode-json-language-server` |
-| YAML | `yaml-language-server` |
-| TOML | `taplo` |
-| Dockerfiles | `docker-langserver` |
-| Markdown | `marksman` |
+| Language | Server | To Install It |
+|----------|--------|---------------|
+| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` |
+| Rust | `rust-analyzer` | `rustup component add rust-analyzer` |
+| C and C++ | `clangd` | It comes with Apple's command line tools; elsewhere, [see here](https://clangd.llvm.org/installation) |
+| Python | `pyright-langserver` | `npm install -g pyright` |
+| | `basedpyright-langserver` | `pip install basedpyright` |
+| | `pylsp` | `pip install python-lsp-server` |
+| JavaScript and TypeScript | `typescript-language-server` | `npm install -g typescript-language-server typescript@6` |
+| | `tsc`, from TypeScript 7 | `npm install -g typescript` |
+| Java | `jdtls` | [See here](https://github.com/eclipse-jdtls/eclipse.jdt.ls) |
+| Ruby | `ruby-lsp` | `gem install ruby-lsp` |
+| | `solargraph` | `gem install solargraph` |
+| Lua | `lua-language-server` | [See here](https://luals.github.io) |
+| Shell | `bash-language-server` | `npm install -g bash-language-server` |
+| HTML, CSS, JSON | `vscode-html-language-server` and so on | `npm install -g vscode-langservers-extracted` |
+| YAML | `yaml-language-server` | `npm install -g yaml-language-server` |
+| TOML | `taplo` | [See here](https://taplo.tamasfe.dev) |
+| Dockerfiles | `docker-langserver` | `npm install -g dockerfile-language-server-nodejs` |
+| Markdown | `marksman` | [See here](https://github.com/artempyanykh/marksman) |
 
-Where there are several, goedit uses the first one it finds. `gopls` and `clangd` are the ones it has been tried with.
+Where there are several, goedit uses the first one that it finds and that starts. Language servers differ in what they
+do. If one can't do something, goedit says so.
 
-`:lsp` says which server a file has. `No language server for this file` means there isn't one for the language, or it
-isn't installed. `:lsp restart` starts it again, which helps if it stops or gets confused.
+`:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
+it. That also helps if one stops or gets confused.
 
 ## Problems
 

@@ -27,6 +27,26 @@ func documented(t *testing.T) *Editor {
 	return e
 }
 
+// The page about code has a table of what to install.
+func TestServersAreDocumented(t *testing.T) {
+	page, err := os.ReadFile("../../docs/code.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for language, all := range programs {
+		for _, p := range all {
+			for _, want := range []string{p.Command[0], p.Install} {
+				if language == "css" || language == "json" { // these share a row with HTML
+					want = strings.Replace(want, language, "html", 1)
+				}
+				if !strings.Contains(string(page), want) {
+					t.Errorf("%s isn't in the table", want)
+				}
+			}
+		}
+	}
+}
+
 // Whatever there is to type has to be in the documentation.
 func TestEverythingIsDocumented(t *testing.T) {
 	pages, err := help.Load(os.DirFS("../../docs"))

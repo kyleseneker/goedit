@@ -53,6 +53,7 @@ type Conn struct {
 	wake    *sync.Cond // when there is something to write, or no more will come
 	queue   [][]byte
 	closed  bool
+	cause   error // why it closed, if it wasn't meant to
 	lastID  int
 	waiting map[string]chan message
 }
@@ -78,6 +79,16 @@ func (c *Conn) Close() {
 		close(c.done)
 		c.wake.Signal()
 	}
+}
+
+// Err returns why the connection ended, once it has.
+func (c *Conn) Err() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.cause == nil {
+		return ErrClosed
+	}
+	return c.cause
 }
 
 // Notify sends a message that has no answer.
@@ -167,6 +178,11 @@ func (c *Conn) read() {
 	for {
 		data, err := readFrame(r)
 		if err != nil {
+			if err != io.EOF && err != io.ErrUnexpectedEOF {
+				c.mu.Lock()
+				c.cause = err
+				c.mu.Unlock()
+			}
 			return
 		}
 		var m message
@@ -199,22 +215,34 @@ func (c *Conn) read() {
 // maxFrame is far beyond any sensible message.
 const maxFrame = 256 << 20
 
+// readFrame reads a message. If there is only something else, such as a
+// complaint about how the program was started, that is the error.
 func readFrame(r *bufio.Reader) ([]byte, error) {
-	size := -1
+	size, other := -1, ""
 	for {
 		line, err := r.ReadString('\n')
+		line = strings.TrimSpace(line)
+		name, value, _ := strings.Cut(line, ":")
+		if other == "" && !strings.HasPrefix(strings.ToLower(name), "content-") { // the only headers there are
+			other = line
+		}
+		if err == io.EOF && other != "" {
+			return nil, errors.New(other)
+		}
 		if err != nil {
 			return nil, err
 		}
-		if line = strings.TrimSpace(line); line == "" {
+		if line == "" {
 			break
 		}
-		name, value, _ := strings.Cut(line, ":")
 		if strings.EqualFold(name, "Content-Length") {
 			if size, err = strconv.Atoi(strings.TrimSpace(value)); err != nil {
 				return nil, err
 			}
 		}
+	}
+	if size < 0 && other != "" {
+		return nil, errors.New(other)
 	}
 	if size < 0 || size > maxFrame {
 		return nil, fmt.Errorf("message of %d bytes", size)

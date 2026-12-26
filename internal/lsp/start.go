@@ -23,18 +23,7 @@ type Server struct {
 	Related     bool     // a change to one file can put another right or wrong
 	Triggers    []string // characters after which it has suggestions
 
-	can     map[string]json.RawMessage
-	failure *failure
-}
-
-// Err returns why the connection ended, if it wasn't meant to.
-func (s *Server) Err() error {
-	s.failure.mu.Lock()
-	defer s.failure.mu.Unlock()
-	if s.failure.err == nil {
-		return ErrClosed
-	}
-	return s.failure.err
+	can map[string]json.RawMessage
 }
 
 // Can reports whether the server has a capability, such as "hoverProvider".
@@ -53,6 +42,7 @@ func (s *Server) CanResolve(capability string) bool {
 // Program is a language server that can be started.
 type Program struct {
 	Command []string
+	Install string // a command that does that, or a page that says how
 	// Settings is the answer when it asks what the user has set, whatever it
 	// asks about. Most take null to mean nothing, but some fall over.
 	Settings any
@@ -87,7 +77,7 @@ func (p *process) Read(b []byte) (int, error) {
 	n, err := p.out.Read(b)
 	if err != nil {
 		p.wait.Do(func() { _ = p.cmd.Wait() })
-		if s := p.complaint.last(); s != "" {
+		if s := p.complaint.end(); s != "" {
 			err = errors.New(s)
 		}
 	}
@@ -104,30 +94,35 @@ func (p *process) Close() error {
 type tail struct {
 	mu   sync.Mutex
 	data []byte
+	cut  bool // there was more
 }
 
 func (t *tail) Write(b []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.data = append(t.data, b...)
-	t.data = t.data[max(0, len(t.data)-2000):]
+	if n := len(t.data) - 2000; n > 0 {
+		t.data, t.cut = t.data[n:], true
+	}
 	return len(b), nil
 }
 
-// last returns the last line that says something.
-func (t *tail) last() string {
+// end returns the last few whole lines.
+func (t *tail) end() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	lines := strings.Split(strings.TrimSpace(string(t.data)), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
+	if t.cut && len(lines) > 1 {
+		lines = lines[1:]
+	}
+	return strings.TrimSpace(strings.Join(lines[max(0, len(lines)-8):], "\n"))
 }
 
 // Connect introduces the editor to the server at the other end of a stream.
 // What the server says of its own accord goes to handle, but for questions
 // about settings.
 func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, p Program, handle Handler) (*Server, error) {
-	seen := &failure{ReadWriteCloser: stream}
-	s := &Server{Conn: NewConn(seen, p.configure(handle)), Encoding: UTF16, failure: seen}
+	s := &Server{Conn: NewConn(stream, p.configure(handle)), Encoding: UTF16}
 	var hello struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
@@ -165,23 +160,6 @@ func (p Program) configure(handle Handler) Handler {
 		}
 		return all
 	}
-}
-
-// failure remembers why a stream could no longer be read.
-type failure struct {
-	io.ReadWriteCloser
-	mu  sync.Mutex
-	err error
-}
-
-func (f *failure) Read(b []byte) (int, error) {
-	n, err := f.ReadWriteCloser.Read(b)
-	if err != nil && !errors.Is(err, io.EOF) {
-		f.mu.Lock()
-		f.err = err
-		f.mu.Unlock()
-	}
-	return n, err
 }
 
 // read picks out the capabilities that come up often.

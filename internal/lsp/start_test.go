@@ -36,6 +36,15 @@ func TestMain(m *testing.M) {
 	case "broken":
 		fmt.Fprint(os.Stderr, strings.Repeat("noise ", 1000), "\nno such toolchain\n\n")
 		os.Exit(1)
+	case "crashed":
+		fmt.Fprint(os.Stderr, "panic: oh no\n\n  at main\n")
+		os.Exit(1)
+	case "too old": // to know that it should be a server
+		fmt.Print("error: unknown option '--lsp'\n\nsee --help")
+		os.Exit(1)
+	case "brief":
+		fmt.Print("unknown option")
+		os.Exit(1)
 	case "deaf":
 		time.Sleep(time.Minute)
 	}
@@ -43,7 +52,8 @@ func TestMain(m *testing.M) {
 
 func TestStream(t *testing.T) {
 	tests := []struct{ kind, err string }{
-		{"good", ""}, {"broken", "no such toolchain"}, {"deaf", "context deadline exceeded"},
+		{"good", ""}, {"broken", "no such toolchain"}, {"crashed", "panic: oh no\n\n  at main"},
+		{"too old", "error: unknown option '--lsp'"}, {"brief", "unknown option"}, {"deaf", "context deadline exceeded"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.kind, func(t *testing.T) {
