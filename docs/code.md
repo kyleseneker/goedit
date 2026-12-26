@@ -76,7 +76,8 @@ Ways to finish a word come up as you type it:
 | `Enter` | Take the highlighted one; if none is, start a new line as usual |
 | `Ctrl-E` | Close the list |
 
-Taking a name from a package you haven't imported adds the import too, if the server can do that.
+Taking a name from a package you haven't imported adds the import too, if the server can do that. If a suggestion has a
+place to go on typing, as in `color: ;`, the cursor goes there.
 
 `Ctrl-N` also works without a language server. It suggests words from the files you have open.
 

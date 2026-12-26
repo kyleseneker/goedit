@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
-	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
@@ -118,6 +117,7 @@ func TestSuggestCode(t *testing.T) {
 		{"accepted", printers, "", "P<Tab>(", "", "fmt.Printf(|"},
 		{"moved", printers, "", "P<C-n><C-n><Enter>", "", "fmt.Println|"},
 		{"Enter alone", printers, "", "P<Enter>", "", "fmt.P\n|"},
+		{"what begins with it first", `[{"label":"hsl print"},{"label":"Println"},{"label":"x_print"}]`, "", "pri", "Println hsl print x_print", "fmt.pri|"},
 		{"asked", printers, "", "<C-n>", ">Printf Println Errorf", "fmt.|"},
 		{"asked again after accepting", printers, "", "P<Tab><C-n>", "", "fmt.Printf|"},
 		{"refused", "!no", "", "P", "", "fmt.P|"},
@@ -249,7 +249,7 @@ func TestSuggestions(t *testing.T) {
 // Whatever is typed and however late the answers are, the server's text stays
 // right and undo brings back the original.
 func FuzzSuggest(f *testing.F) {
-	for _, s := range []string{"oP<Tab><Esc>u", "aP<C-n><C-n><Enter>.<Esc>.", "qaoP<Tab><Esc>q@au<C-r>", "iP<Enter>.<C-p><BS>x<C-c>", "3iP<Tab><Esc>", "oP\x92\x92u"} {
+	for _, s := range []string{"oP<Tab><Esc>u", "aP<C-n><C-n><Enter>.<Esc>.", "qaoP<Tab><Esc>q@au<C-r>", "iP<Enter>.<C-p><BS>x<C-c>", "3iP<Tab><Esc>", "oP\x92\x92u", "ofo<Tab>x<Esc>.u", "3ofo<Tab>x<Esc>"} {
 		f.Add(s, uint8(3))
 	}
 	f.Fuzz(func(t *testing.T, s string, pace uint8) {
@@ -259,7 +259,7 @@ func FuzzSuggest(f *testing.F) {
 		const original = "one (two) é\n\n\tthree\nlast"
 		e := open(t, original)
 		more := `,"additionalTextEdits":[` + textEdit(0, 0, 0, 0, "import\n") + `]`
-		srv := serve(t, e, answers{"textDocument/completion": `[{"label":"Print"},{"label":"one"` + more + `},{"label":"é"}]`})
+		srv := serve(t, e, answers{"textDocument/completion": `[{"label":"Print"},{"label":"one"` + more + `},{"label":"é"},{"label":"for","insertText":"for $1é {\\n\\t$2\\n}","insertTextFormat":2}]`})
 		e.View().Path = "main.go"
 		e.View().setLanguage(syntax.Named("go"))
 		e.Do(func() {})
@@ -293,18 +293,74 @@ func FuzzSuggest(f *testing.F) {
 	})
 }
 
-func TestSuggested(t *testing.T) {
-	tests := []struct {
-		c    lsp.Completion
-		want string
-	}{
-		{lsp.Completion{Label: "a"}, "a"},
-		{lsp.Completion{Label: "a", Insert: "b"}, "b"},
-		{lsp.Completion{Label: "a", Insert: "b", Edit: &lsp.TextEdit{NewText: ""}}, ""},
+// Some suggestions have a place to go on typing, and others that follow.
+func TestSuggestSnippet(t *testing.T) {
+	const colors = `[{"label":"red"},{"label":"rebeccapurple"}]`
+	snippet := func(label, text, more string) string {
+		return fmt.Sprintf(`[{"label":%q,"insertText":%q,"insertTextFormat":2%s}]`, label, text, more)
+	}
+	then := func(command string) string { return `,"command":{"command":"` + command + `"}` }
+	tests := []struct{ name, answer, keys, offered, want string }{
+		{"in the middle", snippet("color", "color: $0;", ""), "co<Tab>red", "", "a {\n  color: red|;\n}"},
+		{"taken back", snippet("color", "color: $0;", ""), "co<Tab>red<Esc>u", "", "a {\n | \n}"},
+		{"at the end", snippet("color", "color$0", ""), "co<Tab>!", "", "a {\n  color!|\n}"},
+		{"again", snippet("color", "color: $0;", ""), "co<Tab>red<Esc>j.", "", "a {\n  color: red;\n}color: re|d;"},
+		{"several lines", snippet("grid", "grid {\n\t$1é\n}", ""), "gr<Tab>x", "", "a {\n  grid {\n  \tx|é\n  }\n}"},
+		{"several lines with spaces", snippet("grid", "grid {\n\t$1é\n}", ""), "<Esc>:set et sw=3<Enter>agr<Tab>x", "", "a {\n  grid {\n     x|é\n  }\n}"},
+		{"several lines again", snippet("grid", "grid {\n\t$1é\n}", ""), "gr<Tab>x<Esc>:$<Enter>.", "", "a {\n  grid {\n  \txé\n  }\n}grid {\n  \t|xé\n  }"},
+		{"plain text", `[{"label":"cost","insertText":"$1\n\tx"}]`, "co<Tab>", "", "a {\n  $1\n\tx|\n}"},
+		{"all typed already", snippet("co", "co$0", ""), "co", "", "a {\n  co|\n}"},
+		{"more to follow", snippet("color", "color: $0;", then("editor.action.triggerSuggest")) + "||" + snippet("color", "color: $0;", then("editor.action.triggerSuggest")) + "||" + colors,
+			"c<BS>c<Tab>", "rebeccapurple red", "a {\n  color: |;\n}"},
+		{"something else to do", snippet("color", "color: $0;", then("other")), "co<Tab>", "", "a {\n  color: |;\n}"},
 	}
 	for _, tt := range tests {
-		if got := suggested(tt.c); got != tt.want {
-			t.Errorf("%+v suggests %q, want %q", tt.c, got, tt.want)
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "a {\n | \n}\n", answers{"textDocument/completion": tt.answer})
+			typeSlowly(e, "a"+tt.keys)
+			if got := offered(e); got != tt.offered {
+				t.Errorf("offered %q, want %q", got, tt.offered)
+			}
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// What counts as the word is up to the server.
+func TestSuggestForLongerWords(t *testing.T) {
+	items := func(from int, labels ...string) string {
+		var all []string
+		for _, l := range labels {
+			all = append(all, fmt.Sprintf(`{"label":%q,"textEdit":%s}`, l, textEdit(0, from, 0, 8, l)))
 		}
+		return strings.Join(all, ",")
+	}
+	tests := []struct{ name, answer, keys, offered, want string }{
+		{"with a dash", items(2, "align-items", "align-content", "place-items"), "it", "align-items", "a align-it|"},
+		{"narrowed down", items(2, "align-items", "align-content"), "", "align-content align-items", "a align-|"},
+		{"accepted", items(2, "align-items", "align-content"), "it<Tab>", "", "a align-items|"},
+		{"one more dash", items(2, "align-items", "align-content"), "x-", "", "a align-x-|"},
+		{"back too far", items(2, "align-items"), "it<BS><BS><BS>", "", "a align|"},
+		{"different places", items(2, "align-items") + "," + items(8, "items"), "it", "items align-items", "a align-it|"},
+		{"another line", `{"label":"items","textEdit":` + textEdit(1, 0, 1, 0, "items") + `}`, "it", "items", "a align-it|"},
+		{"after the word", items(9, "items"), "it", "items", "a align-it|"},
+		{"not all have a place", items(2, "align-items") + `,{"label":"items"}`, "it", "items align-items", "a align-it|"},
+		{"not what it's called", items(2, "items"), "it", "items", "a align-it|"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "a align-\nb\n", answers{"textDocument/completion": "[" + tt.answer + "]"})
+			typeKeys(e, "A<C-n>")
+			settle(e)
+			typeSlowly(e, tt.keys)
+			if got := strings.ReplaceAll(offered(e), ">", ""); got != tt.offered {
+				t.Errorf("offered %q, want %q", got, tt.offered)
+			}
+			if got := strings.TrimSuffix(marked(e), "\nb"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

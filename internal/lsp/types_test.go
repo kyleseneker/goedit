@@ -118,6 +118,23 @@ func TestParseCompletions(t *testing.T) {
 	})
 }
 
+func TestCompletionText(t *testing.T) {
+	const suggest = `"command":{"title":"x","command":"editor.action.triggerSuggest"}`
+	runParse(t, func(data json.RawMessage) (string, error) {
+		c, err := ParseCompletion(data)
+		before, after := c.Text()
+		return fmt.Sprintf("%s|%s %v", before, after, c.Leads()), err
+	}, []parseTest{
+		{"label", `{"label":"a"}`, "a| false"},
+		{"text", `{"label":"a","insertText":"b$1"}`, "b$1| false"},
+		{"edit", `{"label":"a","insertText":"b","textEdit":{"newText":""}}`, "| false"},
+		{"snippet", `{"label":"a","insertText":"b$1c","insertTextFormat":2}`, "b|c false"},
+		{"snippet in an edit", `{"label":"a","textEdit":{"newText":"b$1c"},"insertTextFormat":2}`, "b|c false"},
+		{"more to follow", `{"label":"a",` + suggest + `}`, "a| true"},
+		{"another command", `{"label":"a","command":{"command":"b"}}`, "a| false"},
+	})
+}
+
 func TestBefore(t *testing.T) {
 	at := Position{Line: 2, Character: 3}
 	tests := []struct {

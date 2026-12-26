@@ -37,16 +37,23 @@ var programs = map[string][]lsp.Program{
 	},
 	"lua":        {{Command: []string{"lua-language-server"}, Install: "https://luals.github.io"}},
 	"shell":      {{Command: []string{"bash-language-server", "start"}, Install: "npm install -g bash-language-server"}},
-	"html":       {{Command: []string{"vscode-html-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
-	"css":        {{Command: []string{"vscode-css-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
-	"json":       {{Command: []string{"vscode-json-language-server", "--stdio"}, Install: vscode, Settings: struct{}{}}},
+	"html":       {vscode("html")},
+	"css":        {vscode("css")},
+	"json":       {vscode("json")},
 	"yaml":       {{Command: []string{"yaml-language-server", "--stdio"}, Install: "npm install -g yaml-language-server"}},
 	"toml":       {{Command: []string{"taplo", "lsp", "stdio"}, Install: "https://taplo.tamasfe.dev"}},
 	"dockerfile": {{Command: []string{"docker-langserver", "--stdio"}, Install: "npm install -g dockerfile-language-server-nodejs"}},
 	"markdown":   {{Command: []string{"marksman", "server"}, Install: "https://github.com/artempyanykh/marksman"}},
 }
 
-const vscode = "npm install -g vscode-langservers-extracted"
+// vscode returns one of the servers that come from Visual Studio Code. They
+// were written for that, and take some things about an editor for granted.
+func vscode(name string) lsp.Program {
+	return lsp.Program{
+		Command: []string{"vscode-" + name + "-language-server", "--stdio"}, Install: "npm install -g vscode-langservers-extracted",
+		Snippets: true, Options: map[string]bool{"provideFormatter": true}, Settings: struct{}{},
+	}
+}
 
 // server is a language server, which may still be starting.
 type server struct {

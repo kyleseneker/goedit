@@ -41,8 +41,10 @@ func (s *Server) CanResolve(capability string) bool {
 
 // Program is a language server that can be started.
 type Program struct {
-	Command []string
-	Install string // a command that does that, or a page that says how
+	Command  []string
+	Install  string // a command that does that, or a page that says how
+	Snippets bool   // it only has suggestions for those who can take snippets
+	Options  any    // what it needs to hear at the start
 	// Settings is the answer when it asks what the user has set, whatever it
 	// asks about. Most take null to mean nothing, but some fall over.
 	Settings any
@@ -127,11 +129,12 @@ func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, p Prog
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
 	err := s.Call(ctx, "initialize", map[string]any{
-		"processId":        os.Getpid(),
-		"clientInfo":       map[string]string{"name": "goedit"},
-		"rootUri":          URI(root),
-		"workspaceFolders": []map[string]string{{"uri": URI(root), "name": filepath.Base(root)}},
-		"capabilities":     clientCapabilities,
+		"processId":             os.Getpid(),
+		"clientInfo":            map[string]string{"name": "goedit"},
+		"rootUri":               URI(root),
+		"workspaceFolders":      []map[string]string{{"uri": URI(root), "name": filepath.Base(root)}},
+		"capabilities":          capabilities(p.Snippets),
+		"initializationOptions": p.Options,
 	}, &hello)
 	if err != nil {
 		s.Close()
@@ -190,31 +193,34 @@ func (s *Server) Stop() {
 	s.Close()
 }
 
-// clientCapabilities tells servers what goedit makes use of.
-var clientCapabilities = map[string]any{
-	"general": map[string]any{"positionEncodings": []Encoding{UTF8, UTF16}},
-	"workspace": map[string]any{
-		"applyEdit": true, "configuration": true, "workspaceFolders": true,
-		"workspaceEdit": map[string]any{"documentChanges": true},
-		"diagnostics":   map[string]any{"refreshSupport": true},
-	},
-	"window": map[string]any{"workDoneProgress": true},
-	"textDocument": map[string]any{
-		"synchronization":    map[string]any{"didSave": true},
-		"publishDiagnostics": map[string]any{"codeDescriptionSupport": false},
-		"diagnostic":         map[string]any{"relatedDocumentSupport": false},
-		"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
-		"definition":         map[string]any{"linkSupport": true},
-		"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
-		"completion": map[string]any{"completionItem": map[string]any{
-			"snippetSupport": false, "resolveSupport": map[string]any{"properties": []string{"additionalTextEdits"}},
-		}},
-		"codeAction": map[string]any{
-			"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{""}}},
-			"dataSupport":              true, "disabledSupport": true,
-			"resolveSupport": map[string]any{"properties": []string{"edit"}},
+// capabilities tells a server what goedit makes use of. Snippets are kept to
+// those that insist: others send plain text, which is less to type over.
+func capabilities(snippets bool) map[string]any {
+	return map[string]any{
+		"general": map[string]any{"positionEncodings": []Encoding{UTF8, UTF16}},
+		"workspace": map[string]any{
+			"applyEdit": true, "configuration": true, "workspaceFolders": true,
+			"workspaceEdit": map[string]any{"documentChanges": true},
+			"diagnostics":   map[string]any{"refreshSupport": true},
 		},
-	},
+		"window": map[string]any{"workDoneProgress": true},
+		"textDocument": map[string]any{
+			"synchronization":    map[string]any{"didSave": true},
+			"publishDiagnostics": map[string]any{"codeDescriptionSupport": false},
+			"diagnostic":         map[string]any{"relatedDocumentSupport": false},
+			"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
+			"definition":         map[string]any{"linkSupport": true},
+			"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
+			"completion": map[string]any{"completionItem": map[string]any{
+				"snippetSupport": snippets, "resolveSupport": map[string]any{"properties": []string{"additionalTextEdits"}},
+			}},
+			"codeAction": map[string]any{
+				"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{""}}},
+				"dataSupport":              true, "disabledSupport": true,
+				"resolveSupport": map[string]any{"properties": []string{"edit"}},
+			},
+		},
+	}
 }
 
 // URI returns the address of a file or directory.

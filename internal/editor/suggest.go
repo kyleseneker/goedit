@@ -15,7 +15,8 @@ import (
 // suggestions are ways to finish the word being typed.
 type suggestions struct {
 	file    *File
-	start   buffer.Pos // where the word begins
+	word    buffer.Pos // where the word begins
+	start   buffer.Pos // where what they replace begins, which may be before that
 	server  *server    // nil for words from the open files
 	waiting bool       // for the server's answer
 	partial bool       // the server has others for longer words
@@ -138,11 +139,10 @@ func (e *Editor) repeating() bool { return e.replaying || e.macroDepth > 0 }
 // or false if the cursor has left it.
 func (e *Editor) typedSince(g *suggestions) (string, bool) {
 	v := e.View()
-	if e.mode != Insert || v.File != g.file || v.Cursor.Line != g.start.Line || v.Cursor.Col < g.start.Col {
+	if e.mode != Insert || v.File != g.file || v.Cursor.Line != g.word.Line || v.Cursor.Col < g.word.Col {
 		return "", false
 	}
-	typed := v.Slice(g.start, v.Cursor)
-	return typed, !strings.ContainsFunc(typed, func(r rune) bool { return text.ClassOf(string(r), 0, false) != text.Word })
+	return v.Slice(g.start, v.Cursor), !strings.ContainsFunc(v.Slice(g.word, v.Cursor), func(r rune) bool { return text.ClassOf(string(r), 0, false) != text.Word })
 }
 
 // startSuggesting looks for ways to finish the word at the cursor. Unless that
@@ -164,14 +164,14 @@ func (e *Editor) startSuggesting(asked bool) {
 		start = before
 	}
 	if !able {
-		e.suggest = &suggestions{file: v.File, start: start, all: e.words(v, start)}
+		e.suggest = &suggestions{file: v.File, word: start, start: start, all: e.words(v, start)}
 		e.suggest.narrow(v.Slice(start, v.Cursor))
 		e.suggest.moved = true
 		return
 	}
-	g := &suggestions{file: v.File, start: start, server: s, waiting: true}
-	if old := e.suggest; old != nil && old.start == start {
-		g.all, g.found = old.all, old.found // to look at in the meantime
+	g := &suggestions{file: v.File, word: start, start: start, server: s, waiting: true}
+	if old := e.suggest; old != nil && old.word == start {
+		g.all, g.found, g.start = old.all, old.found, old.start // to look at in the meantime
 	}
 	e.suggest = g
 	e.sync(v.File)
@@ -182,7 +182,7 @@ func (e *Editor) startSuggesting(asked bool) {
 			return
 		}
 		g.waiting = false
-		typed, ok := e.typedSince(g)
+		_, ok := e.typedSince(g)
 		if err == nil && ok {
 			g.all, g.partial, err = lsp.ParseCompletions(answer)
 		}
@@ -194,18 +194,44 @@ func (e *Editor) startSuggesting(asked bool) {
 			e.startSuggesting(asked) // more was typed in the meantime
 			return
 		}
-		g.narrow(typed)
+		g.start = g.replaced()
+		if g.narrow(v.Slice(g.start, v.Cursor)); len(g.found) == 0 {
+			g.start = g.word
+			g.narrow(v.Slice(g.start, v.Cursor))
+		}
 		g.moved = asked
 	})
 }
 
-// narrow keeps the suggestions that fit what has been typed.
+// replaced returns where what the suggestions replace begins, if they agree.
+// To a server, a word may have more in it than letters, such as "align-items".
+func (g *suggestions) replaced() buffer.Pos {
+	start := g.word
+	for i, c := range g.all {
+		if c.Edit == nil {
+			return g.word
+		}
+		p := g.server.fromServer(g.file, c.Edit.Range.Start)
+		if p.Line != g.word.Line || g.word.Before(p) || i > 0 && p != start {
+			return g.word
+		}
+		start = p
+	}
+	return start
+}
+
+// narrow keeps the suggestions that fit what has been typed. Those that begin
+// with that come first.
 func (g *suggestions) narrow(typed string) {
 	name := func(i int) string { return cmp.Or(g.all[i].Filter, g.all[i].Label) }
 	g.found = fuzzy.Filter(typed, len(g.all), false, name)
+	begins := func(i int) bool { return strings.HasPrefix(strings.ToLower(name(i)), strings.ToLower(typed)) }
+	slices.SortStableFunc(g.found, func(a, b int) int { return falseFirst(!begins(a), !begins(b)) })
 	g.chosen, g.moved = 0, false
-	if len(g.found) == 1 && suggested(g.all[g.found[0]]) == typed {
-		g.found = nil // it is all there already
+	if len(g.found) == 1 {
+		if before, after := g.all[g.found[0]].Text(); before+after == typed {
+			g.found = nil // it is all there already
+		}
 	}
 }
 
@@ -246,12 +272,19 @@ func (e *Editor) words(v *View, at buffer.Pos) []lsp.Completion {
 	return all
 }
 
-// suggested returns what a suggestion puts in place of the word.
-func suggested(c lsp.Completion) string {
-	if c.Edit != nil {
-		return c.Edit.NewText
+// fit returns what a suggestion puts in place of the word. One of several lines
+// comes as if it were at the left edge, with a tab for each step.
+func (v *View) fit(c lsp.Completion) (before, after string) {
+	before, after = c.Text()
+	if c.Format != 2 {
+		return before, after
 	}
-	return cmp.Or(c.Insert, c.Label)
+	step := "\t"
+	if v.ExpandTab {
+		step = strings.Repeat(" ", v.ShiftWidth)
+	}
+	lines := strings.NewReplacer("\n", "\n"+text.Indent(v.line()), "\t", step)
+	return lines.Replace(before), lines.Replace(after)
 }
 
 // accept finishes the word with the chosen suggestion.
@@ -271,13 +304,20 @@ func (e *Editor) accept() {
 	for p := v.Cursor; start.Before(p); p.Col = text.Prev(v.line(), p.Col) {
 		keys = append(keys, Key{Code: Backspace})
 	}
-	keys = append(keys, Key{Code: Paste, Text: suggested(c)})
+	before, after := v.fit(c)
+	keys = append(keys, Key{Code: Paste, Text: before + after})
+	for i := 0; i < len(after); i = text.Next(after, i) {
+		keys = append(keys, Key{Code: Left})
+	}
 	e.typed = append(e.typed, keys...)
 	if e.recording != "" {
 		e.recorded = append(e.recorded, keys...)
 	}
 	e.insert.keys = append(e.insert.keys, keys...)
-	v.moveTo(v.Replace(start, v.Cursor, suggested(c)))
+	v.moveTo(v.Replace(start, v.Cursor, before))
+	if after != "" {
+		v.Insert(v.Cursor, after)
+	}
 
 	if len(c.More) > 0 {
 		e.applyMore(g, c.More)
@@ -299,6 +339,9 @@ func (e *Editor) accept() {
 				e.applyMore(g, full.More)
 			}
 		})
+	}
+	if c.Leads() && e.Suggest {
+		e.startSuggesting(false)
 	}
 }
 

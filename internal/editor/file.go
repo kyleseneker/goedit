@@ -96,7 +96,7 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 	}
 	f.doc.edited(f, c)
 	if g := e.suggest; g != nil && g.file == f && c.To.Before(g.start) {
-		g.start = c.Adjust(g.start)
+		g.start, g.word = c.Adjust(g.start), c.Adjust(g.word)
 	}
 	for i, p := range f.problems {
 		f.problems[i].From, f.problems[i].To = c.Adjust(p.From), c.Adjust(p.To)

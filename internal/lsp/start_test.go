@@ -147,6 +147,35 @@ func TestCapabilities(t *testing.T) {
 	}
 }
 
+func TestIntroduction(t *testing.T) {
+	tests := []struct {
+		name    string
+		program Program
+		want    []string
+	}{
+		{"usual", Program{}, []string{`"rootUri":"file:///x"`, `"snippetSupport":false`, `"initializationOptions":null`}},
+		{"particular", Program{Snippets: true, Options: map[string]int{"a": 1}}, []string{`"snippetSupport":true`, `"initializationOptions":{"a":1}`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			here, there := net.Pipe()
+			said := make(chan string, 1)
+			go func() {
+				p := &peer{t, there, bufio.NewReader(there)}
+				said <- p.read()
+				_ = there.Close()
+			}()
+			_, _ = Connect(t.Context(), here, "/x", tt.program, nil)
+			got := <-said
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("it said %s, without %s", got, want)
+				}
+			}
+		})
+	}
+}
+
 // Settings are answered without bothering the editor.
 func TestSettings(t *testing.T) {
 	tests := []struct {

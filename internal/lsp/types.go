@@ -225,6 +225,8 @@ type Completion struct {
 	Insert string     `json:"insertText"`
 	Edit   *TextEdit  `json:"-"`
 	More   []TextEdit `json:"additionalTextEdits"` // elsewhere, such as an import
+	Format int        `json:"insertTextFormat"`
+	Then   Command    `json:"command"`
 
 	Raw json.RawMessage `json:"-"` // for asking the server for the rest of it
 }
@@ -237,6 +239,23 @@ var completionKinds = []string{
 
 // KindName describes what is being suggested.
 func (c Completion) KindName() string { return kindName(completionKinds, c.Kind) }
+
+// Text returns what a suggestion puts in place of the word, as what goes before
+// the cursor and what goes after it.
+func (c Completion) Text() (before, after string) {
+	s := cmp.Or(c.Insert, c.Label)
+	if c.Edit != nil {
+		s = c.Edit.NewText
+	}
+	if c.Format == 2 {
+		return ParseSnippet(s)
+	}
+	return s, ""
+}
+
+// Leads reports whether there will be more to suggest after this, such as what
+// a property can be after its name.
+func (c Completion) Leads() bool { return c.Then.Command == "editor.action.triggerSuggest" }
 
 // ParseCompletions reads suggestions, best first. incomplete means that there
 // would be others after typing more.
