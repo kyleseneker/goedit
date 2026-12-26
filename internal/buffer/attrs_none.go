@@ -2,4 +2,6 @@
 
 package buffer
 
-func copyAttrs(string, string) {}
+import "os"
+
+func copyAttrs(*os.File, *os.File) {}

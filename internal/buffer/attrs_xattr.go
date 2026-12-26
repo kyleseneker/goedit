@@ -3,6 +3,7 @@
 package buffer
 
 import (
+	"os"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -10,9 +11,10 @@ import (
 
 // copyAttrs copies extended attributes, such as Finder tags. It does what it
 // can: some attributes belong to the system and can't be set.
-func copyAttrs(from, to string) {
+func copyAttrs(from, to *os.File) {
+	in, out := int(from.Fd()), int(to.Fd())
 	names := make([]byte, 64<<10)
-	n, err := unix.Listxattr(from, names)
+	n, err := unix.Flistxattr(in, names)
 	if err != nil {
 		return
 	}
@@ -20,10 +22,10 @@ func copyAttrs(from, to string) {
 		if name == "" {
 			continue
 		}
-		size, _ := unix.Getxattr(from, name, nil)
+		size, _ := unix.Fgetxattr(in, name, nil)
 		val := make([]byte, max(0, size))
-		if n, err := unix.Getxattr(from, name, val); err == nil {
-			_ = unix.Setxattr(to, name, val[:min(n, len(val))], 0)
+		if n, err := unix.Fgetxattr(in, name, val); err == nil {
+			_ = unix.Fsetxattr(out, name, val[:min(n, len(val))], 0)
 		}
 	}
 }

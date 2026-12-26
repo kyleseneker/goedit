@@ -277,6 +277,7 @@ func TestCheck(t *testing.T) {
 		{"changed", path, "b\n", func(err error) bool { return errors.Is(err, ErrChanged) }},
 		{"gone", path + "2", "a\n", func(err error) bool { return err == nil }},
 		{"impossible to read", dir, "a\n", func(err error) bool { return errors.As(err, &other) }},
+		{"impossible to open", "a\x00", "a\n", func(err error) bool { return errors.As(err, &other) }},
 	}
 	for _, tt := range tests {
 		if err := stampOf([]byte(tt.seen)).check(tt.path); !tt.ok(err) {
@@ -293,13 +294,24 @@ func TestLateChange(t *testing.T) {
 		name  string
 		write func(tmp *os.File, path string) error
 		want  error
+		left  string
 	}{
-		{"changed", func(tmp *os.File, path string) error {
-			return replaceVia(tmp, path, data, 0o644, func() error { return stampOf(data).check(path) })
-		}, ErrChanged},
+		{"changed, to be replaced", func(tmp *os.File, path string) error {
+			info, _ := os.Stat(path)
+			return target{path, info, stampOf([]byte("before\n")), false}.replace(tmp, data)
+		}, ErrChanged, "theirs\n"},
+		{"changed, to be written to", func(tmp *os.File, path string) error {
+			info, _ := os.Stat(path)
+			err := target{path, info, stampOf([]byte("before\n")), false}.overwrite(data)
+			return errors.Join(err, tmp.Close(), os.Remove(tmp.Name()))
+		}, ErrChanged, "theirs\n"},
 		{"created", func(tmp *os.File, path string) error {
 			return errors.Join(create(path, data), tmp.Close(), os.Remove(tmp.Name()))
-		}, ErrExists},
+		}, ErrExists, "theirs\n"},
+		{"gone", func(tmp *os.File, path string) error {
+			info, _ := os.Stat(path)
+			return errors.Join(os.Remove(path), target{path, info, stampOf([]byte("theirs\n")), false}.replace(tmp, data))
+		}, nil, "mine\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,8 +325,8 @@ func TestLateChange(t *testing.T) {
 			if err := tt.write(tmp, path); !errors.Is(err, tt.want) {
 				t.Errorf("got %v, want %v", err, tt.want)
 			}
-			if got := contents(t, path); got != "theirs\n" {
-				t.Errorf("the file was overwritten with %q", got)
+			if got := contents(t, path); got != tt.left {
+				t.Errorf("the file has %q, want %q", got, tt.left)
 			}
 			onlyFiles(t, dir, 1)
 		})

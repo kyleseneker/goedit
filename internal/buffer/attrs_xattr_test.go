@@ -3,6 +3,7 @@
 package buffer
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -32,12 +33,22 @@ func TestSaveKeepsExtendedAttributes(t *testing.T) {
 	}
 }
 
-func TestCopyAttrsFromMissingFile(t *testing.T) {
-	to := filepath.Join(t.TempDir(), "to")
-	write(t, to, "a", 0o644)
-	before, _ := unix.Listxattr(to, nil)
-	copyAttrs(filepath.Join(t.TempDir(), "missing"), to)
-	if after, _ := unix.Listxattr(to, nil); after != before || contents(t, to) != "a" {
+func TestCopyAttrsFromClosedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "to")
+	write(t, path, "a", 0o644)
+	before, _ := unix.Listxattr(path, nil)
+	to, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = to.Close() }()
+	from, err := os.CreateTemp(t.TempDir(), "from")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = from.Close()
+	copyAttrs(from, to)
+	if after, _ := unix.Listxattr(path, nil); after != before || contents(t, path) != "a" {
 		t.Errorf("the target was changed: %d bytes of attribute names, was %d", after, before)
 	}
 }

@@ -24,6 +24,11 @@ func canReplace(path string, orig fs.FileInfo, tmp *os.File) bool {
 	if (o.Uid != n.Uid || o.Gid != n.Gid) && tmp.Chown(int(o.Uid), int(o.Gid)) != nil {
 		return false
 	}
-	copyAttrs(path, tmp.Name())
+	if from, err := os.Open(path); err == nil {
+		if now, err := from.Stat(); err == nil && os.SameFile(orig, now) {
+			copyAttrs(from, tmp)
+		}
+		_ = from.Close()
+	}
 	return true
 }

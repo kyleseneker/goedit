@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,8 +46,13 @@ func (s stamp) check(path string) error {
 		return err
 	}
 	defer func() { _ = f.Close() }()
+	return s.checkFile(f)
+}
+
+// checkFile does so for a file that is open, from its start and without moving on in it.
+func (s stamp) checkFile(f *os.File) error {
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	if _, err := io.Copy(h, io.NewSectionReader(f, 0, math.MaxInt64)); err != nil {
 		return err
 	}
 	if s.sum != [sha256.Size]byte(h.Sum(nil)) {
@@ -232,6 +238,10 @@ func samePath(a, b string) bool {
 // Unless force is set, the file has to be as it was last seen. That is checked
 // at the last moment, which leaves other programs next to no time to get in
 // between, though no system offers a way to rule it out.
+//
+// If others may write to the folder, they can put another file in the place of
+// any in there, or a link to one that is none of their business. So what happens
+// to a file happens to one that is open, and not to whatever has its name.
 func writeFile(path string, data []byte, seen stamp, force bool) error {
 	path = follow(path)
 	fi, err := os.Stat(path)
@@ -256,28 +266,77 @@ func writeFile(path string, data []byte, seen stamp, force bool) error {
 	if err == nil {
 		_ = probe.Close()
 	}
-	check := func() error {
-		err := seen.check(path)
-		if errors.Is(err, ErrChanged) && stampOf(data).check(path) == nil {
-			return nil // to what is being saved
-		}
-		return err
-	}
-	if force {
-		check = func() error { return nil }
-	}
+	t := target{path, fi, seen, force}
 	if tmp, err := os.CreateTemp(filepath.Dir(path), ".goedit-*"); err == nil {
 		if canReplace(path, fi, tmp) {
-			return replaceVia(tmp, path, data, fi.Mode().Perm(), check)
+			return t.replace(tmp, data)
 		}
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
 	}
-	if err := check(); err != nil {
+	return t.overwrite(data)
+}
+
+// target is a file to save to, as it was when that began.
+type target struct {
+	path  string
+	info  fs.FileInfo
+	seen  stamp
+	force bool
+}
+
+// check returns an error if a file that was opened at the path isn't the target,
+// or if saving data to it would lose something.
+func (t target) check(f *os.File, data []byte) error {
+	if now, err := f.Stat(); err != nil || !os.SameFile(t.info, now) {
+		return cmp.Or(err, ErrChanged)
+	}
+	if t.force {
+		return nil
+	}
+	err := t.seen.checkFile(f)
+	if errors.Is(err, ErrChanged) && stampOf(data).checkFile(f) == nil {
+		return nil // it holds that already
+	}
+	return err
+}
+
+// replace puts another file with the data in the target's place.
+func (t target) replace(tmp *os.File, data []byte) error {
+	err := errors.Join(tmp.Chmod(t.info.Mode().Perm()), writeAndClose(tmp, data))
+	if err == nil && !t.force {
+		var f *os.File
+		if f, err = os.Open(t.path); err == nil {
+			err = t.check(f, data)
+			_ = f.Close()
+		} else if errors.Is(err, fs.ErrNotExist) {
+			err = nil // it is gone, so there is nothing to lose
+		}
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), t.path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
+}
+
+// overwrite writes the data to the target itself.
+func (t target) overwrite(data []byte) error {
+	flag := os.O_RDWR
+	if t.force {
+		flag = os.O_WRONLY // it needn't be possible to read it
+	}
+	f, err := os.OpenFile(t.path, flag, 0)
+	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err = t.check(f, data); err == nil {
+		err = f.Truncate(0)
+	}
 	if err != nil {
+		_ = f.Close()
 		return err
 	}
 	return writeAndClose(f, data)
@@ -321,23 +380,6 @@ func fill(f *os.File, data []byte) error {
 	err := writeAndClose(f, data)
 	if err != nil {
 		_ = os.Remove(f.Name())
-	}
-	return err
-}
-
-func replaceVia(tmp *os.File, path string, data []byte, perm fs.FileMode, check func() error) error {
-	err := writeAndClose(tmp, data)
-	if err == nil {
-		err = os.Chmod(tmp.Name(), perm)
-	}
-	if err == nil {
-		err = check()
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
 	}
 	return err
 }
