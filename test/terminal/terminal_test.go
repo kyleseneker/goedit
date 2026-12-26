@@ -1,6 +1,6 @@
 //go:build darwin || linux || windows
 
-package main
+package terminal
 
 import (
 	"cmp"
@@ -153,7 +153,7 @@ func TestInTerminal(t *testing.T) {
 	program := os.Getenv("GOEDIT_TO_TRY")
 	if program == "" {
 		program = filepath.Join(t.TempDir(), "goedit.exe")
-		if out, err := exec.Command("go", "build", "-o", program, ".").CombinedOutput(); err != nil {
+		if out, err := exec.Command("go", "build", "-o", program, "github.com/kyleseneker/goedit").CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}

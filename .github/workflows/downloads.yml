@@ -70,7 +70,7 @@ jobs:
           cd install && cat it.* && run && run
           command -v goedit
           [ "$(goedit --version)" = "$(../now/goedit --version)" ]
-      - run: go test -v -run TestInTerminal .
+      - run: go test -v ./test/terminal
         env:
           GOEDIT_TO_TRY: ${{ github.workspace }}/now/goedit${{ runner.os == 'Windows' && '.exe' || '' }}
           GOEDIT_BEFORE: ${{ github.workspace }}/before/goedit${{ runner.os == 'Windows' && '.exe' || '' }}

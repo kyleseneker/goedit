@@ -65,9 +65,9 @@ which never touch the editor. They hand back a function for the main one to run,
 **Tests type keys.** Most editor tests are a line of text, some keys, and the text that should result, with `|` marking
 the cursor. They also check that undo restores the original.
 
-**One test uses a real terminal.** `TestInTerminal` starts the program itself on Linux, macOS, and Windows, types into it,
-and reads the screen. It kills goedit, closes its window, and moves between versions. After a release, CI runs it on each
-download as well.
+**One test uses a real terminal.** The one in `test/terminal` starts the program itself on Linux, macOS, and Windows, types
+into it, and reads the screen. It kills goedit, closes its window, and moves between versions. After a release, CI runs it
+on each download as well.
 
 ## Where to Make a Change
 
