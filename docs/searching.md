@@ -91,3 +91,20 @@ The text changes as you go. Afterwards, one `u` undoes all of it, and `Ctrl-O` g
 
 - Any character can stand in for `/`, which helps with paths: `:%s#/usr/local#/opt#g`.
 - An empty pattern means the last search. Try it with `/` first, then run `:%s//new/g`.
+
+### In the Whole Project
+
+`Space` `R` replaces something in every file of the [project](finding.md#what-counts-as-the-project). It asks what to
+replace, starting from your last search, and then what to replace it with. [Patterns](#patterns) and
+[replacements](#in-the-replacement) work as they do in `:s`, but there's no `/` to put around them. It always replaces
+every match on a line.
+
+You then see every change first, as it would be. The arrow keys go through them, `Enter` makes all of them, and `Esc`
+none.
+
+Nothing is saved yet. The files are open with the changes in them, so you can look them over first. `:wa` saves them
+all, and `Space` `u` takes the changes back in all of them.
+
+It looks at the same files as [a search of the project](finding.md#searching-the-project), and at your text as it is
+now. If something is in more than 20,000 lines, goedit leaves it all alone. To rename something in code, use
+[`Space` `r`](code.md) instead, which knows what a name stands for.

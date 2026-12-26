@@ -214,15 +214,20 @@ func drawPicker(s tcell.Screen, e *editor.Editor, p *editor.Picker, w, h int) {
 		return
 	}
 	right := in.x + in.w
-	found, all, busy := p.Count()
-	count := fmt.Sprintf(" %d/%d", found, all)
-	if busy {
-		count += "…"
+	if note := p.Note(); note != "" {
+		put(s, in.x, in.y, right, note, plain.Bold(true))
+		s.HideCursor()
+	} else {
+		found, all, busy := p.Count()
+		count := fmt.Sprintf(" %d/%d", found, all)
+		if busy {
+			count += "…"
+		}
+		x := put(s, in.x, in.y, right, "> ", colored(5).Bold(true))
+		put(s, right-width(count), in.y, right, count, faint)
+		query, cursor := p.Input()
+		drawInput(s, x, in.y, right-width(count), query, cursor)
 	}
-	x := put(s, in.x, in.y, right, "> ", colored(5).Bold(true))
-	put(s, right-width(count), in.y, right, count, faint)
-	query, cursor := p.Input()
-	drawInput(s, x, in.y, right-width(count), query, cursor)
 
 	for i, row := range p.Rows(in.h - 1) {
 		y, style := in.y+1+i, plain

@@ -13,12 +13,24 @@ import (
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
-// applyEverywhere makes a server's changes to any number of files, or none of
-// them if there is anything wrong. Files that weren't open are opened, so that
-// nothing is written before the user says so. steady reports whether a file is
-// still as it was when the server was asked.
-func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) error {
-	targets, err := e.rehearse(s, w, steady)
+// target is a file to change.
+type target struct {
+	file   *File
+	change func(*File) error // does that, to the file or to a copy of it
+
+	copy *File  // has it done already
+	made []span // the places where the copy was changed
+}
+
+// rehearsal tries out a change to any number of files. It returns those that it is
+// to, or an error if there is anything wrong with it.
+type rehearsal func() ([]*target, error)
+
+// applyEverywhere makes a change to any number of files, or to none of them if
+// there is anything wrong. Files that weren't open are opened, so that nothing is
+// written before the user says so.
+func (e *Editor) applyEverywhere(rehearse rehearsal) error {
+	targets, err := rehearse()
 	if err != nil {
 		e.fail(oneLine(err.Error()))
 		return err
@@ -34,9 +46,7 @@ func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*Fi
 			cursor = v.Cursor
 		}
 		t.file.Begin(cursor)
-		for _, edits := range t.edits {
-			_ = e.applyEdits(s, t.file, edits) // it went well on the copy
-		}
+		_ = t.change(t.file) // it went well on the copy
 		t.file.Commit()
 		places += len(t.made)
 		made = append(made, part{t.file, t.file.Undoable()})
@@ -53,17 +63,22 @@ func (e *Editor) applyEverywhere(s *server, w lsp.WorkspaceEdit, steady func(*Fi
 	return nil
 }
 
-// target is a file to change.
-type target struct {
-	file  *File
-	edits [][]lsp.TextEdit // to make one after the other
-	copy  *File            // has them made already
-	made  []span           // where they are in the copy
+// rehearse returns a target for a change to a file, once it is made to the copy.
+func rehearse(f *File, change func(*File) error) (*target, error) {
+	t := &target{file: f, change: change, copy: &File{Buffer: f.Copy(), TabWidth: f.TabWidth}}
+	t.copy.OnChange = t.changed
+	return t, change(t.copy)
 }
 
-// rehearse finds the files that a server wants to change, and tries it out on
+// serverEdits is what a server wants to change. steady reports whether a file is
+// still as it was when the server was asked.
+func (e *Editor) serverEdits(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) rehearsal {
+	return func() ([]*target, error) { return e.rehearseEdits(s, w, steady) }
+}
+
+// rehearseEdits finds the files that a server wants to change, and tries it out on
 // copies of them. It leaves out those that would stay as they are.
-func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) ([]*target, error) {
+func (e *Editor) rehearseEdits(s *server, w lsp.WorkspaceEdit, steady func(*File) bool) ([]*target, error) {
 	if !slices.Contains(e.servers, s) {
 		return nil, errors.New(s.name + " is no longer running")
 	}
@@ -86,28 +101,39 @@ func (e *Editor) rehearse(s *server, w lsp.WorkspaceEdit, steady func(*File) boo
 		}
 		files[i], loaded = f, append(loaded, f)
 	}
-	var all []*target
-	byFile := map[*File]*target{}
+	var order []*File
+	edits := map[*File][][]lsp.TextEdit{} // to make one after the other
 	for i, c := range changes {
 		f := files[i]
 		if c.URI != names[f] {
 			continue
 		}
-		t := byFile[f]
-		if t == nil {
+		if edits[f] == nil {
 			if !steady(f) || !s.upToDate(f, c.Version) {
 				return nil, fmt.Errorf("%s isn't as %s last saw it, so nothing was changed", f.Name(), s.name)
 			}
-			t = &target{file: f, copy: &File{Buffer: f.Copy(), TabWidth: f.TabWidth}}
-			t.copy.OnChange = t.changed
-			byFile[f], all = t, append(all, t)
+			order = append(order, f)
 		}
-		if err := e.applyEdits(s, t.copy, c.Edits); err != nil {
+		edits[f] = append(edits[f], c.Edits)
+	}
+	var all []*target
+	for _, f := range order {
+		t, err := rehearse(f, func(to *File) error {
+			for _, some := range edits[f] {
+				if err := e.applyEdits(s, to, some); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
-		t.edits = append(t.edits, c.Edits)
+		if len(t.made) > 0 {
+			all = append(all, t)
+		}
 	}
-	return slices.DeleteFunc(all, func(t *target) bool { return len(t.made) == 0 }), nil
+	return all, nil
 }
 
 // changed notes where the copy was changed.
@@ -118,12 +144,12 @@ func (t *target) changed(c buffer.Change) {
 	t.made = append(t.made, span{from: c.From, to: c.End})
 }
 
-// propose makes a server's changes, and then goes on to something else. If they
-// are to more than the file being edited, it shows them first.
-func (e *Editor) propose(title string, s *server, w lsp.WorkspaceEdit, steady func(*File) bool, then func()) {
-	targets, err := e.rehearse(s, w, steady)
+// propose makes a change to any number of files, and then goes on to something
+// else. If it is to more than the file being edited, it shows that first.
+func (e *Editor) propose(title string, rehearse rehearsal, then func()) {
+	targets, err := rehearse()
 	accept := func() {
-		if e.applyEverywhere(s, w, steady) == nil {
+		if e.applyEverywhere(rehearse) == nil {
 			then()
 		}
 	}
@@ -150,8 +176,7 @@ func (e *Editor) propose(title string, s *server, w lsp.WorkspaceEdit, steady fu
 	}
 	p := e.pick(title, all)
 	p.accept = accept
-	p.input.text = fmt.Sprintf("Enter changes %s in %s, Esc none", plural(len(all), "place"), plural(len(targets), "file"))
-	p.input.cursor = len(p.input.text)
+	p.note = fmt.Sprintf("Enter changes %s in %s, Esc none", plural(len(all), "place"), plural(len(targets), "file"))
 }
 
 // part is what a change to several files did to one of them.
@@ -263,7 +288,7 @@ func checkEdits(f *File, edits []lsp.TextEdit) error {
 }
 
 // applyEdits makes a server's changes to a file as one that can be undone, or
-// none of them if they make no sense. The cursor stays with the text it is on.
+// none of them if they make no sense.
 func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 	if err := checkEdits(f, edits); err != nil {
 		return err
@@ -282,14 +307,21 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 		}
 		all = append(all, one)
 	}
-	// From the end backwards, so that each leaves the places of the rest alone.
 	slices.SortStableFunc(all, func(a, b swap) int {
 		return falseFirst(b.from.Before(a.from), a.from.Before(b.from))
 	})
+	e.swapAll(f, all)
+	return nil
+}
+
+// swapAll makes changes to a file, which are in order, as one that can be undone.
+// The cursor stays with the text it is on.
+func (e *Editor) swapAll(f *File, all []swap) {
 	v := e.View()
 	cursor := v.Cursor
 	f.Begin(cursor)
 	defer f.Commit()
+	// From the end backwards, so that each leaves the places of the rest alone.
 	for _, t := range slices.Backward(all) {
 		for _, t := range slices.Backward(f.split(t)) {
 			end := f.Replace(t.from, t.to, t.text)
@@ -301,7 +333,6 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 	if v.File == f {
 		v.moveTo(cursor)
 	}
-	return nil
 }
 
 // swap is a change to make to a file.

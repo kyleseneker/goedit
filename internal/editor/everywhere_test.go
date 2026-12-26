@@ -286,7 +286,7 @@ func TestPropose(t *testing.T) {
 					t.Errorf("the list is called %q", p.Title)
 				}
 				shown = list(p)
-				note, _ = p.Input()
+				note = p.Note()
 			}
 			if shown != tt.list || note != tt.note {
 				t.Errorf("the list shows\n%s\n%s\nwant\n%s\n%s", note, shown, tt.note, tt.list)

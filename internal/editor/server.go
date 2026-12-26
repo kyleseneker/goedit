@@ -370,7 +370,7 @@ func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
 		err := json.Unmarshal(params, &p)
 		if err == nil {
 			done := make(chan error, 1)
-			e.tasks <- func() { done <- e.applyEverywhere(s, p.Edit, e.steady()) }
+			e.tasks <- func() { done <- e.applyEverywhere(e.serverEdits(s, p.Edit, e.steady())) }
 			err = <-done
 		}
 		if err != nil {

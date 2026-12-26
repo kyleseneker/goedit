@@ -35,7 +35,7 @@ type File struct {
 	help     string     // the title, if this is a page of the documentation
 	waiting  *exCommand // to save once the language server has formatted the text
 
-	real struct{ of, path string } // see File.realPath
+	paths struct{ of, full, real string } // see File.locate
 
 	marks   map[string]buffer.Pos
 	changes changes
@@ -272,13 +272,14 @@ func tidy(path string) string { return filepath.ToSlash(filepath.Clean(path)) }
 func (e *Editor) opened(path string) *File { return withPath(e.files, path) }
 
 func withPath(files []*File, path string) *File {
-	for _, f := range files {
-		if f.Path != "" && samePath(f.Path, path) {
-			return f
-		}
-	}
 	if path == "" {
 		return nil
+	}
+	full := fullPath(path)
+	for _, f := range files {
+		if f.Path != "" && (f.Path == path || f.fullPath() == full) {
+			return f
+		}
 	}
 	path = realPath(path)
 	for _, f := range files {
@@ -300,8 +301,7 @@ func sameFile(a, b string) bool {
 // realPath returns where a file is once symlinks have been followed, as there
 // may be several ways to it. The file itself needn't exist.
 func realPath(path string) string {
-	full, _ := filepath.Abs(path)
-	full = cmp.Or(full, path) // there may be no current directory any more
+	full := fullPath(path)
 	if real, err := filepath.EvalSymlinks(full); err == nil {
 		return real
 	}
@@ -311,20 +311,32 @@ func realPath(path string) string {
 	return full
 }
 
-// realPath remembers its answer, because it is needed for every place that a
-// language server mentions.
-func (f *File) realPath() string {
-	if f.real.of != f.Path {
-		f.real.of, f.real.path = f.Path, realPath(f.Path)
-	}
-	return f.real.path
+// fullPath returns a path that starts at the root, if there is still a current
+// directory to tell it from.
+func fullPath(path string) string {
+	full, _ := filepath.Abs(path)
+	return cmp.Or(full, filepath.Clean(path))
 }
 
-func samePath(a, b string) bool {
-	fullA, errA := filepath.Abs(a)
-	fullB, errB := filepath.Abs(b)
-	return fullA == fullB && errA == nil && errB == nil || filepath.Clean(a) == filepath.Clean(b)
+// realPath remembers its answer, because it is needed for every place that a
+// language server mentions, and to find a file among all that are open.
+func (f *File) realPath() string {
+	f.locate()
+	return f.paths.real
 }
+
+func (f *File) fullPath() string {
+	f.locate()
+	return f.paths.full
+}
+
+func (f *File) locate() {
+	if f.paths.of != f.Path {
+		f.paths.of, f.paths.full, f.paths.real = f.Path, fullPath(f.Path), realPath(f.Path)
+	}
+}
+
+func samePath(a, b string) bool { return fullPath(a) == fullPath(b) }
 
 // goTo opens a file at a position, which Ctrl-O comes back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {

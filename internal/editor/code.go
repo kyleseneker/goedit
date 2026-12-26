@@ -279,7 +279,7 @@ func (e *Editor) rename() {
 				e.fail(err.Error())
 				return
 			}
-			e.propose("Rename "+old+" to "+name, s, w, steady, func() {})
+			e.propose("Rename "+old+" to "+name, e.serverEdits(s, w, steady), func() {})
 		})
 	}}
 }
@@ -387,5 +387,5 @@ func (e *Editor) carryOut(s *server, a lsp.Action, steady func(*File) bool) {
 		command()
 		return
 	}
-	e.propose(a.Title, s, *a.Edit, steady, command)
+	e.propose(a.Title, e.serverEdits(s, *a.Edit, steady), command)
 }

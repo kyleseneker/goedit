@@ -76,6 +76,7 @@ the cursor. They also check that undo restores the original.
 | The `Space` menu, or a list | `internal/editor/menu.go`, `picker.go` |
 | A `:` command | `internal/editor/command.go` |
 | Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
+| Replacing in the whole project, or changing several files at once | `internal/editor/replace.go`, `everywhere.go` |
 | `:!`, and `!` for lines | `internal/editor/outside.go` |
 | `:make` and `:test`, or finding places in what they print | `internal/editor/build.go`, `output.go` |
 | The marks for Git | `internal/editor/git.go` |

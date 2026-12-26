@@ -39,8 +39,9 @@ type Picker struct {
 	preview *File // the last file loaded for a preview
 
 	// accept, if set, makes this a list to agree to as a whole. The choices are
-	// only there to look at.
+	// only there to look at, and nothing can be typed. note says what it does.
 	accept func()
+	note   string
 
 	ordered bool // matches that are equally good stay in order, or else the shortest comes first
 
@@ -101,6 +102,9 @@ func (p *Picker) query() string {
 
 // Input returns the text typed so far and the cursor's byte offset in it.
 func (p *Picker) Input() (s string, cursor int) { return p.input.text, p.input.cursor }
+
+// Note returns what to show in place of the text, if none can be typed.
+func (p *Picker) Note() string { return p.note }
 
 // Count returns how many choices match, out of how many, and whether more may
 // be on their way.
@@ -405,6 +409,7 @@ func (e *Editor) pickText(pattern string) {
 			p.filter()
 			return
 		}
+		e.sought = s
 		re, err := compile(s)
 		if err != nil { // probably not finished yet
 			re = regexp.MustCompile(regexp.QuoteMeta(s))

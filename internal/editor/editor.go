@@ -90,6 +90,7 @@ type Editor struct {
 	prompt  *prompt
 	picker  *Picker
 	picked  *Picker // the last one that was closed
+	sought  string  // what was last searched for in the project
 	results *Picker // the last one that a place was chosen from
 
 	memory  state.Memory

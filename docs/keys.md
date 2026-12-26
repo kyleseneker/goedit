@@ -189,6 +189,7 @@ These open a [list to choose from](finding.md#using-the-list).
 | `Space` `b` | Switch to an open file |
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |
+| `Space` `R` | [Replace in the whole project](searching.md#in-the-whole-project), after showing every change |
 | `Space` `'` | Go back to the last list |
 | `Space` `?` | [Find help](finding.md#finding-help) |
 | `]q` `[q` | Go to the next or previous [result](finding.md#going-through-results), without the list |

@@ -10,6 +10,7 @@ a menu shows what can follow:
 | `Space` `b` | Switch to an open file |
 | `Space` `/` | Search the project |
 | `Space` `*` | Search the project for the word under the cursor |
+| `Space` `R` | [Replace in the project](searching.md#in-the-whole-project) |
 | `Space` `'` | Go back to the last list, where you left it |
 | `Space` `?` | Find help |
 
@@ -39,6 +40,8 @@ There's no need to wait for the list. If you press `Enter` before it's ready, th
 
 It looks at your text as it is now, saved or not, in the files you have open, and at what's on disk for the rest. It
 skips binary files and any over 4 MB, and stops at 2,000 lines.
+
+To change what you find, [replace it in the whole project](searching.md#in-the-whole-project).
 
 ## Finding Help
 
