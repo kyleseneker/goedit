@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -75,6 +76,119 @@ func TestPublish(t *testing.T) {
 	publish(t, e, s, "")
 	if len(v.problems) != 0 {
 		t.Errorf("%d problems are left", len(v.problems))
+	}
+}
+
+// Some servers only say what is wrong when asked.
+func TestAskProblems(t *testing.T) {
+	const able = `{"capabilities":{"positionEncoding":"utf-8","textDocumentSync":2,"diagnosticProvider":{}}}`
+	says := func(all ...string) string { return `{"kind":"full","items":[` + strings.Join(all, ",") + `]}` }
+	one, two := diagnostic(1, 0, 0, 0, 1, "one"), diagnostic(2, 0, 2, 0, 3, "two")
+	tests := []struct {
+		name, able, answers string
+		keys                string
+		pushed              string // said by itself before the keys are typed
+		want                string
+		asked               int
+	}{
+		{"on opening", able, says(one), "", "", "one", 1},
+		{"in order", able, says(two, one), "", "", "one two", 1},
+		{"after a change", able, says(one) + "||" + says(two), "x", "", "two", 2},
+		{"put right", able, says(one) + "||" + says(), "x", "", "", 2},
+		{"after moving", able, says(one), "l", "", "one", 1},
+		{"refused", able, says(one) + "||!busy", "x", "", "one", 2},
+		{"nonsense", able, says(one) + "||3", "x", "", "one", 2},
+		{"not able to", `{"capabilities":{"textDocumentSync":2}}`, says(one), "x", "", "", 0},
+		{"both ways", able, says(one), "", two, "one two", 1},
+		{"both ways, one put right", able, says(one) + "||" + says(), "$x", two, "two", 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "abcdef\n", answers{"initialize": tt.able, "textDocument/diagnostic": tt.answers})
+			if tt.pushed != "" {
+				publish(t, e, s, tt.pushed)
+			}
+			typeSlowly(e, tt.keys)
+			var got []string
+			for _, p := range e.View().problems {
+				got = append(got, p.Message)
+			}
+			if strings.Join(got, " ") != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if n := strings.Count(s.told(), "diagnostic"); n != tt.asked {
+				t.Errorf("it was asked %d times, want %d: %s", n, tt.asked, s.told())
+			}
+		})
+	}
+}
+
+// An answer that comes after more typing is about other text.
+func TestAskProblemsWhileTyping(t *testing.T) {
+	answer := func(message string) string { return `{"items":[` + diagnostic(1, 0, 0, 0, 1, message) + `]}` }
+	e, s := coding(t, "abcdef\n", answers{
+		"initialize":              `{"capabilities":{"textDocumentSync":2,"diagnosticProvider":true}}`,
+		"textDocument/diagnostic": answer("first") + "||" + answer("late") + "||" + answer("last"),
+	})
+	typeKeys(e, "xx")
+	if got := e.View().problems[0].Message; got != "first" {
+		t.Errorf("got %q before there was an answer", got)
+	}
+	settle(e)
+	if got := e.View().problems[0].Message; got != "last" {
+		t.Errorf("got %q", got)
+	}
+	if n := strings.Count(s.told(), "diagnostic"); n != 3 {
+		t.Errorf("it was asked %d times", n)
+	}
+
+	// One that comes after the server was stopped is no use at all.
+	typeKeys(e, "x:set nolsp<Enter>")
+	if settle(e); len(e.View().problems) > 0 {
+		t.Errorf("still there: %+v", e.View().problems)
+	}
+}
+
+// A change to one file can be what puts another right.
+func TestRelatedProblems(t *testing.T) {
+	tests := []struct {
+		name, provider string
+		keys           string // typed in main.go
+		refresh        bool
+		want           int // how often it was asked about the other
+	}{
+		{"unrelated", `true`, "x", false, 1},
+		{"related", `{"interFileDependencies":true}`, "x", false, 2},
+		{"not while typing", `{"interFileDependencies":true}`, "ixy", false, 1},
+		{"after typing", `{"interFileDependencies":true}`, "ixy<Esc>", false, 2},
+		{"when the server says", `true`, "", true, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, s := coding(t, "abc\n", answers{
+				"initialize":              `{"capabilities":{"textDocumentSync":2,"diagnosticProvider":` + tt.provider + `}}`,
+				"textDocument/diagnostic": `{"items":[]}`,
+			})
+			write(t, "other.go", "x\n")
+			typeSlowly(e, ":e other.go<Enter>:b main<Enter>"+tt.keys)
+			asked := func() (n int) {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				for _, h := range s.heard {
+					if strings.HasPrefix(h, "textDocument/diagnostic ") && strings.Contains(h, "other.go") {
+						n++
+					}
+				}
+				return n
+			}
+			if tt.refresh {
+				go func() { _ = s.Call(t.Context(), "workspace/diagnostic/refresh", nil, nil) }()
+				until(t, e, "it to be asked again", func() bool { return asked() == tt.want })
+			}
+			if n := asked(); n != tt.want {
+				t.Errorf("it was asked %d times, want %d", n, tt.want)
+			}
+		})
 	}
 }
 

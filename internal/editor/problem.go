@@ -2,6 +2,7 @@ package editor
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,7 @@ type Problem struct {
 	Error    bool // as opposed to a warning or a suggestion
 	Message  string
 
+	asked    bool // the server only said so when asked
 	original lsp.Diagnostic
 }
 
@@ -26,15 +28,50 @@ func (e *Editor) publish(s *server, p lsp.PublishDiagnostics) {
 	if err != nil {
 		return
 	}
-	f := e.opened(path)
-	if f == nil || !s.ready() {
+	if f := e.opened(path); f != nil && s.ready() {
+		f.report(s, p.Diagnostics, false)
+	}
+}
+
+// outdate notes that what a server has said about its files may be wrong now.
+func (e *Editor) outdate(s *server) {
+	for _, f := range e.files {
+		if f.doc.server == s {
+			f.doc.stale = true
+		}
+	}
+}
+
+// askProblems asks what is wrong with a file, if its server waits for that.
+func (e *Editor) askProblems(f *File) {
+	d, s := &f.doc, f.doc.server
+	hurry := e.visible(f) || e.mode != Insert // others can wait until the typing is over
+	if !d.open || !d.stale || d.asking || !hurry || !s.Can("diagnosticProvider") {
 		return
 	}
-	f.problems = nil
-	for _, d := range p.Diagnostics {
+	d.stale, d.asking = false, true
+	steady := f.steady()
+	e.call(s, patience, "textDocument/diagnostic", map[string]any{"textDocument": f.id()}, func(answer json.RawMessage, err error) {
+		if f.doc.server != s { // it was closed, or the server stopped
+			return
+		}
+		f.doc.asking = false
+		var p struct{ Items []lsp.Diagnostic }
+		if err == nil && steady() && json.Unmarshal(answer, &p) == nil { // if not, the next change asks again
+			f.report(s, p.Items, true)
+		}
+	})
+}
+
+// report takes in what a server says is wrong with a file. Some servers say
+// one part of it when asked, and another of their own accord. Each replaces
+// only what was said that way before.
+func (f *File) report(s *server, all []lsp.Diagnostic, asked bool) {
+	f.problems = slices.DeleteFunc(f.problems, func(p Problem) bool { return p.asked == asked })
+	for _, d := range all {
 		f.problems = append(f.problems, Problem{
 			From: s.fromServer(f, d.Range.Start), To: s.fromServer(f, d.Range.End),
-			Error: d.Severity <= lsp.SeverityError, Message: oneLine(d.Message), original: d,
+			Error: d.Severity <= lsp.SeverityError, Message: oneLine(d.Message), asked: asked, original: d,
 		})
 	}
 	slices.SortStableFunc(f.problems, func(a, b Problem) int {

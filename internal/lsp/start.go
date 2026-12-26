@@ -20,6 +20,7 @@ type Server struct {
 	*Conn
 	Encoding    Encoding
 	Incremental bool     // it accepts changes to part of a file
+	Related     bool     // a change to one file can put another right or wrong
 	Triggers    []string // characters after which it has suggestions
 
 	can     map[string]json.RawMessage
@@ -47,6 +48,14 @@ func (s *Server) Can(capability string) bool {
 func (s *Server) CanResolve(capability string) bool {
 	var options struct{ ResolveProvider bool }
 	return json.Unmarshal(s.can[capability], &options) == nil && options.ResolveProvider
+}
+
+// Program is a language server that can be started.
+type Program struct {
+	Command []string
+	// Settings is the answer when it asks what the user has set, whatever it
+	// asks about. Most take null to mean nothing, but some fall over.
+	Settings any
 }
 
 // Stream runs a program, and returns a stream to its input and from its output.
@@ -114,9 +123,11 @@ func (t *tail) last() string {
 }
 
 // Connect introduces the editor to the server at the other end of a stream.
-func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, handle Handler) (*Server, error) {
+// What the server says of its own accord goes to handle, but for questions
+// about settings.
+func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, p Program, handle Handler) (*Server, error) {
 	seen := &failure{ReadWriteCloser: stream}
-	s := &Server{Conn: NewConn(seen, handle), Encoding: UTF16, failure: seen}
+	s := &Server{Conn: NewConn(seen, p.configure(handle)), Encoding: UTF16, failure: seen}
 	var hello struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
@@ -138,6 +149,22 @@ func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, handle
 	s.read(hello.Capabilities)
 	s.Notify("initialized", struct{}{})
 	return s, nil
+}
+
+// configure adds the answers about settings to a handler.
+func (p Program) configure(handle Handler) Handler {
+	return func(method string, params json.RawMessage) any {
+		if method != "workspace/configuration" {
+			return handle(method, params)
+		}
+		var asked struct{ Items []json.RawMessage }
+		_ = json.Unmarshal(params, &asked)
+		all := make([]any, len(asked.Items))
+		for i := range all {
+			all[i] = p.Settings
+		}
+		return all
+	}
 }
 
 // failure remembers why a stream could no longer be read.
@@ -168,6 +195,8 @@ func (s *Server) read(can map[string]json.RawMessage) {
 		kind = sync.Change
 	}
 	s.Incremental = kind == 2
+	var problems struct{ InterFileDependencies bool }
+	s.Related = json.Unmarshal(can["diagnosticProvider"], &problems) == nil && problems.InterFileDependencies
 	var completion struct{ TriggerCharacters []string }
 	if json.Unmarshal(can["completionProvider"], &completion) == nil {
 		s.Triggers = completion.TriggerCharacters
@@ -189,11 +218,13 @@ var clientCapabilities = map[string]any{
 	"workspace": map[string]any{
 		"applyEdit": true, "configuration": true, "workspaceFolders": true,
 		"workspaceEdit": map[string]any{"documentChanges": true},
+		"diagnostics":   map[string]any{"refreshSupport": true},
 	},
 	"window": map[string]any{"workDoneProgress": true},
 	"textDocument": map[string]any{
 		"synchronization":    map[string]any{"didSave": true},
 		"publishDiagnostics": map[string]any{"codeDescriptionSupport": false},
+		"diagnostic":         map[string]any{"relatedDocumentSupport": false},
 		"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 		"definition":         map[string]any{"linkSupport": true},
 		"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},

@@ -16,24 +16,24 @@ import (
 	"github.com/kyleseneker/goedit/internal/project"
 )
 
-// serverCommands are the language servers to try for each language, best first.
-var serverCommands = map[string][][]string{
-	"go":         {{"gopls"}},
-	"rust":       {{"rust-analyzer"}},
-	"c":          {{"clangd"}},
-	"python":     {{"pyright-langserver", "--stdio"}, {"basedpyright-langserver", "--stdio"}, {"pylsp"}},
-	"javascript": {{"typescript-language-server", "--stdio"}},
-	"java":       {{"jdtls"}},
-	"ruby":       {{"ruby-lsp"}, {"solargraph", "stdio"}},
-	"lua":        {{"lua-language-server"}},
-	"shell":      {{"bash-language-server", "start"}},
-	"html":       {{"vscode-html-language-server", "--stdio"}},
-	"css":        {{"vscode-css-language-server", "--stdio"}},
-	"json":       {{"vscode-json-language-server", "--stdio"}},
-	"yaml":       {{"yaml-language-server", "--stdio"}},
-	"toml":       {{"taplo", "lsp", "stdio"}},
-	"dockerfile": {{"docker-langserver", "--stdio"}},
-	"markdown":   {{"marksman", "server"}},
+// programs are the language servers to try for each language, best first.
+var programs = map[string][]lsp.Program{
+	"go":         {{Command: []string{"gopls"}}},
+	"rust":       {{Command: []string{"rust-analyzer"}}},
+	"c":          {{Command: []string{"clangd"}}},
+	"python":     {{Command: []string{"pyright-langserver", "--stdio"}}, {Command: []string{"basedpyright-langserver", "--stdio"}}, {Command: []string{"pylsp"}}},
+	"javascript": {{Command: []string{"typescript-language-server", "--stdio"}}},
+	"java":       {{Command: []string{"jdtls"}}},
+	"ruby":       {{Command: []string{"ruby-lsp"}}, {Command: []string{"solargraph", "stdio"}}},
+	"lua":        {{Command: []string{"lua-language-server"}}},
+	"shell":      {{Command: []string{"bash-language-server", "start"}}},
+	"html":       {{Command: []string{"vscode-html-language-server", "--stdio"}, Settings: struct{}{}}},
+	"css":        {{Command: []string{"vscode-css-language-server", "--stdio"}, Settings: struct{}{}}},
+	"json":       {{Command: []string{"vscode-json-language-server", "--stdio"}, Settings: struct{}{}}},
+	"yaml":       {{Command: []string{"yaml-language-server", "--stdio"}}},
+	"toml":       {{Command: []string{"taplo", "lsp", "stdio"}}},
+	"dockerfile": {{Command: []string{"docker-langserver", "--stdio"}}},
+	"markdown":   {{Command: []string{"marksman", "server"}}},
 }
 
 // server is a language server, which may still be starting.
@@ -53,6 +53,8 @@ type document struct {
 	version int
 	edits   []textChange // not sent yet
 	resend  bool         // send all the text instead
+	stale   bool         // it's time to ask what is wrong with the file
+	asking  bool         // that is being answered
 }
 
 type textChange struct {
@@ -78,12 +80,15 @@ func (e *Editor) syncServers() {
 		}
 		e.sync(f)
 	}
+	for _, f := range e.files {
+		e.askProblems(f)
+	}
 }
 
 // serverFor finds the server for a file, starting one if necessary.
 func (e *Editor) serverFor(f *File) *server {
 	language := f.language.Name
-	if serverCommands[language] == nil {
+	if programs[language] == nil {
 		return nil
 	}
 	path, _ := filepath.Abs(f.Path)
@@ -95,11 +100,11 @@ func (e *Editor) serverFor(f *File) *server {
 			return s
 		}
 	}
-	s := &server{name: serverCommands[language][0][0], language: language, root: root, doing: map[string]string{}}
+	s := &server{name: programs[language][0].Command[0], language: language, root: root, doing: map[string]string{}}
 	e.servers = append(e.servers, s)
 	start := e.StartServer
 	e.background(func() func() {
-		name, ready, err := launch(start, serverCommands[language], root, func(method string, params json.RawMessage) any {
+		name, ready, err := launch(start, programs[language], root, func(method string, params json.RawMessage) any {
 			return e.hear(s, method, params)
 		})
 		return func() { e.started(s, name, ready, err) }
@@ -108,19 +113,20 @@ func (e *Editor) serverFor(f *File) *server {
 }
 
 // launch starts the first of several servers that is installed.
-func launch(start func([]string, string) (io.ReadWriteCloser, error), commands [][]string, root string, handle lsp.Handler) (string, *lsp.Server, error) {
-	for _, command := range commands {
-		stream, err := start(command, root)
+func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.Program, root string, handle lsp.Handler) (string, *lsp.Server, error) {
+	for _, p := range all {
+		name := p.Command[0]
+		stream, err := start(p.Command, root)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
 		}
 		if err != nil {
-			return command[0], nil, err
+			return name, nil, err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		ready, err := lsp.Connect(ctx, stream, root, handle)
-		return command[0], ready, err
+		ready, err := lsp.Connect(ctx, stream, root, p, handle)
+		return name, ready, err
 	}
 	return "", nil, exec.ErrNotFound
 }
@@ -201,6 +207,8 @@ func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
 		if json.Unmarshal(params, &p) == nil {
 			e.tasks <- func() { e.publish(s, p) }
 		}
+	case "workspace/diagnostic/refresh":
+		e.tasks <- func() { e.outdate(s) }
 	case "$/progress":
 		var p struct {
 			Token json.RawMessage
@@ -235,10 +243,6 @@ func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
 			return map[string]any{"applied": false, "failureReason": err.Error()}
 		}
 		return map[string]any{"applied": true}
-	case "workspace/configuration":
-		var p struct{ Items []json.RawMessage }
-		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)) // nothing is configured
 	case "window/workDoneProgress/create", "window/showMessageRequest", "client/registerCapability", "client/unregisterCapability":
 	default:
 		return &lsp.Error{Code: lsp.UnknownMethod, Message: "goedit doesn't support " + method}
@@ -310,7 +314,7 @@ func (e *Editor) sync(f *File) {
 	switch {
 	case !d.server.ready():
 	case !d.open:
-		d.open, d.version, d.edits, d.resend = true, 1, nil, false
+		d.open, d.version, d.edits, d.resend, d.stale = true, 1, nil, false, true
 		d.server.Notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 			"uri": f.id().URI, "languageId": f.languageID(), "version": 1, "text": f.text(0, f.Len()-1),
 		}})
@@ -320,7 +324,9 @@ func (e *Editor) sync(f *File) {
 			changes = []textChange{{Text: f.text(0, f.Len()-1)}}
 		}
 		d.version++
-		d.edits, d.resend = nil, false
+		if d.edits, d.resend, d.stale = nil, false, true; d.server.Related {
+			e.outdate(d.server)
+		}
 		d.server.Notify("textDocument/didChange", map[string]any{
 			"textDocument": documentID{f.id().URI, d.version}, "contentChanges": changes,
 		})

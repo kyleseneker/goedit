@@ -66,7 +66,7 @@ func TestStream(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), wait)
 			defer cancel()
-			s, err := Connect(ctx, stream, dir, nil)
+			s, err := Connect(ctx, stream, dir, Program{}, nil)
 			if tt.err != "" {
 				if err == nil || err.Error() != tt.err {
 					t.Errorf("got error %v, want %s", err, tt.err)
@@ -107,11 +107,12 @@ func TestCapabilities(t *testing.T) {
 		name, capabilities string
 		want               string
 	}{
-		{"none", `{}`, "utf-16 false [] hover false resolve false"},
-		{"short forms", `{"textDocumentSync":2,"hoverProvider":true}`, "utf-16 true [] hover true resolve false"},
-		{"long forms", `{"positionEncoding":"utf-8","textDocumentSync":{"change":2},"hoverProvider":{},"completionProvider":{"triggerCharacters":["."],"resolveProvider":true}}`,
-			"utf-8 true [.] hover true resolve true"},
-		{"refusals", `{"textDocumentSync":1,"hoverProvider":false,"completionProvider":null}`, "utf-16 false [] hover false resolve false"},
+		{"none", `{}`, "utf-16 false [] hover false resolve false related false"},
+		{"short forms", `{"textDocumentSync":2,"hoverProvider":true}`, "utf-16 true [] hover true resolve false related false"},
+		{"long forms", `{"positionEncoding":"utf-8","textDocumentSync":{"change":2},"hoverProvider":{},"completionProvider":{"triggerCharacters":["."],"resolveProvider":true},"diagnosticProvider":{"interFileDependencies":true}}`,
+			"utf-8 true [.] hover true resolve true related true"},
+		{"refusals", `{"textDocumentSync":1,"hoverProvider":false,"completionProvider":null,"diagnosticProvider":true}`,
+			"utf-16 false [] hover false resolve false related false"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,14 +123,50 @@ func TestCapabilities(t *testing.T) {
 				p.write(`{"id":1,"result":{"capabilities":` + tt.capabilities + `}}`)
 				_, _ = io.Copy(io.Discard, there)
 			}()
-			s, err := Connect(t.Context(), here, "/x", nil)
+			s, err := Connect(t.Context(), here, "/x", Program{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.Stop()
-			got := fmt.Sprintf("%s %v %v hover %v resolve %v", s.Encoding, s.Incremental, s.Triggers, s.Can("hoverProvider"), s.CanResolve("completionProvider"))
+			got := fmt.Sprintf("%s %v %v hover %v resolve %v related %v", s.Encoding, s.Incremental, s.Triggers,
+				s.Can("hoverProvider"), s.CanResolve("completionProvider"), s.Related)
 			if got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+// Settings are answered without bothering the editor.
+func TestSettings(t *testing.T) {
+	tests := []struct {
+		name     string
+		settings any
+		asked    string // method and parameters
+		want     string // the answer
+	}{
+		{"none", nil, `"method":"workspace/configuration","params":{"items":[{},{}]}`, `[null,null]`},
+		{"empty", struct{}{}, `"method":"workspace/configuration","params":{"items":[{"section":"css"}]}`, `[{}]`},
+		{"nonsense", nil, `"method":"workspace/configuration","params":3`, `[]`},
+		{"something else", nil, `"method":"other"`, `"the editor's"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			here, there := net.Pipe()
+			p := &peer{t, there, bufio.NewReader(there)}
+			go func() {
+				p.read()
+				p.write(`{"id":1,"result":{"capabilities":{}}}`)
+			}()
+			s, err := Connect(t.Context(), here, "/x", Program{Settings: tt.settings}, func(string, json.RawMessage) any { return "the editor's" })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			p.read() // "initialized"
+			p.write(`{"id":7,` + tt.asked + `}`)
+			if got := p.read(); !strings.Contains(got, `"result":`+tt.want) {
+				t.Errorf("answered %s, want %s", got, tt.want)
 			}
 		})
 	}
@@ -142,7 +179,7 @@ func TestErr(t *testing.T) {
 		p.read()
 		_ = there.Close()
 	}()
-	if _, err := Connect(t.Context(), here, "/x", nil); err != ErrClosed {
+	if _, err := Connect(t.Context(), here, "/x", Program{}, nil); err != ErrClosed {
 		t.Errorf("got %v", err)
 	}
 }
