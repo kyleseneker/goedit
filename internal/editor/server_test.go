@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -351,6 +352,94 @@ func TestLaunch(t *testing.T) {
 	}
 }
 
+// The config file or ":lsp" can name another server.
+func TestChooseServer(t *testing.T) {
+	tests := []struct {
+		name, config string
+		file, keys   string
+		installed    string // the programs there are
+		command      string // the last one that ran
+		says         string // what ":lsp" says, or the start of it
+	}{
+		{"unknown", "lsp python ruff server", "x.py", "", "ruff pylsp", "ruff server", "ruff is running in "},
+		{"known", "lsp python basedpyright-langserver", "x.py", "", "pyright-langserver basedpyright-langserver",
+			"basedpyright-langserver --stdio", "basedpyright-langserver is running in "},
+		{"known, with other arguments", "lsp shell bash-language-server start --debug", "x.sh", "", "bash-language-server",
+			"bash-language-server start --debug", "bash-language-server is running in "},
+		{"somewhere else", "lsp python ~/bin/pyright-langserver", "x.py", "", "/home/me/bin/pyright-langserver",
+			"/home/me/bin/pyright-langserver --stdio", "pyright-langserver is running in "},
+		{"for a language without one", "lsp sql sqls # for work", "x.sql", "", "sqls", "sqls", "sqls is running in "},
+		{"for another language", "lsp python ruff server", "x.go", "", "gopls ruff", "gopls", "gopls is running in "},
+		{"the last one counts", "lsp python ruff server\nlsp python pylsp", "x.py", "", "ruff pylsp", "pylsp", "pylsp is running in "},
+		{"not installed", "lsp python ruff server", "x.py", "", "pylsp", "",
+			"ruff isn't installed.||exec: \"ruff\": not found||:lsp restart tries again."},
+		{"known and not installed", "lsp python pylsp", "x.py", "", "pyright-langserver", "",
+			"pylsp isn't installed.||exec: \"pylsp\": not found||To install one:|  pylsp: pip install \"python-lsp-server[all]\"||:lsp restart tries again."},
+		{"instead of a running one", "", "x.py", ":lsp python ruff server<Enter>", "pylsp ruff", "ruff server", "ruff is running in "},
+		{"instead of a missing one", "", "x.py", ":lsp python ruff server<Enter>", "ruff", "ruff server", "ruff is running in "},
+		{"while they are off", "nolsp", "x.py", ":lsp python ruff server<Enter>", "ruff", "", "Language servers are off (:set lsp)"},
+		{"while another runs", "", "x.go", ":lsp python ruff server<Enter>", "gopls ruff", "gopls", "gopls is running in "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			t.Setenv("HOME", "/home/me")
+			t.Setenv("USERPROFILE", "/home/me")
+			s := serve(t, e, nil)
+			start := e.StartServer
+			e.StartServer = func(command []string, dir string) (io.ReadWriteCloser, error) {
+				if !slices.Contains(strings.Fields(tt.installed), command[0]) {
+					return nil, &exec.Error{Name: command[0], Err: exec.ErrNotFound}
+				}
+				return start(command, dir)
+			}
+			if err := e.Configure(tt.config); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.Open(tt.file); err != nil {
+				t.Fatal(err)
+			}
+			e.Do(func() {})
+			settle(e)
+			typeSlowly(e, tt.keys+":lsp<Enter>")
+			got, _ := e.Message()
+			var lines []string
+			for _, l := range e.Popup() {
+				lines = append(lines, l.Text)
+			}
+			got = strings.ReplaceAll(got+strings.Join(lines, "|"), exec.ErrNotFound.Error(), "not found") // it depends on the system
+			if !strings.HasPrefix(got, tt.says) {
+				t.Errorf(":lsp says %q, want %q", got, tt.says)
+			}
+			if got := strings.Join(s.command, " "); got != tt.command {
+				t.Errorf("%q was run, want %q", got, tt.command)
+			}
+		})
+	}
+}
+
+// What goedit knows about a server also goes for one that was chosen.
+func TestChosenPrograms(t *testing.T) {
+	e := open(t, "")
+	tests := []struct {
+		language, command string
+		want              lsp.Program
+	}{
+		{"ruby", "/opt/bin/ruby-lsp", lsp.Program{Command: []string{"/opt/bin/ruby-lsp"}, Install: "gem install ruby-lsp", Lags: true}},
+		{"html", "vscode-html-language-server", vscode("html")},
+		{"python", "ruff server", lsp.Program{Command: []string{"ruff", "server"}}},
+	}
+	for _, tt := range tests {
+		e.Execute("lsp " + tt.language + " " + tt.command)
+		if got := e.programs(tt.language); len(got) != 1 || !reflect.DeepEqual(got[0], tt.want) {
+			t.Errorf("%s: got %+v, want %+v", tt.command, got, tt.want)
+		}
+	}
+	if got := programs["ruby"][0].Command[0]; got != "ruby-lsp" {
+		t.Errorf("the usual one is now %s", got)
+	}
+}
+
 // Without a server, whatever needs one says what to do about that.
 func TestUnserved(t *testing.T) {
 	tests := []struct{ name, file, keys, want string }{
@@ -427,6 +516,12 @@ func TestServerCommand(t *testing.T) {
 	settle(e)
 	typeKeys(e, ":lsp zap<Enter>")
 	says("Usage: ")
+	typeKeys(e, ":lsp zap zapper<Enter>")
+	says("Unknown file type: zap")
+	typeKeys(e, ":lsp text zapper<Enter>")
+	says("Unknown file type: text")
+	typeKeys(e, ":lsp python zapper<Enter>")
+	says("Using zapper for python")
 	typeKeys(e, ":lsp restart<Enter>")
 	says("Restarting")
 	settle(e)
@@ -525,6 +620,26 @@ func TestRealServers(t *testing.T) {
 			return ok(e)
 		}
 	}
+	python := map[string]string{
+		"a.py": "def greet(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(greet(\"you\"), missing)\n",
+		"b.py": "from a import greet\n\nother = greet(\"b\")\n",
+	}
+	pythonSteps := []step{
+		{"", "a problem", problem(`"missing" is not defined`)},
+		{":%s/, missing//<Enter>", "it to go away", fine},
+		{"GfgK", "an explanation", explains("greet says hello")},
+		{"<Esc>gd", "the definition", on("def greet")},
+		{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
+		{"<Enter>", "the new name", says("in 2 files")},
+		{"Gowel", "a suggestion", suggests("welcome")},
+		{"<Tab>(", "what it takes", takes("name: str")},
+		{"<Esc>u s", "the names", listed("welcome  function")},
+		{"<Esc>:wa<Enter>", "all to be saved", says("2 files saved")},
+	}
+	pythonAfter := map[string]string{
+		"a.py": "def welcome(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(welcome(\"you\"))\n",
+		"b.py": "from a import welcome\n\nother = welcome(\"b\")\n",
+	}
 	typescript := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","strict":true}}`,
 		"a.ts":          "/** greet says hello. */\nexport function greet(name: string) {\n      return \"hello \" + name;\n}\n\nif (missing) {\n  greet(\"you\");\n}\n",
@@ -588,24 +703,20 @@ func TestRealServers(t *testing.T) {
 		}, map[string]string{
 			"a.c": "int sum(int a, int b) { return a + b; }\nint main(void) { return sum(1, 2); }\n",
 		}},
-		{"pyright-langserver", map[string]string{
-			"a.py": "def greet(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(greet(\"you\"), missing)\n",
-			"b.py": "from a import greet\n\nother = greet(\"b\")\n",
-		}, "a.py", []step{
-			{"", "a problem", problem(`"missing" is not defined`)},
+		{"pyright-langserver", python, "a.py", pythonSteps, pythonAfter},
+		{"basedpyright-langserver", python, "a.py", pythonSteps, pythonAfter},
+		{"pylsp", python, "a.py", []step{
+			{"", "a problem", problem("undefined name 'missing'")},
 			{":%s/, missing//<Enter>", "it to go away", fine},
 			{"GfgK", "an explanation", explains("greet says hello")},
 			{"<Esc>gd", "the definition", on("def greet")},
 			{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
 			{"<Enter>", "the new name", says("in 2 files")},
-			{"Gowel", "a suggestion", suggests("welcome")},
-			{"<Tab>(", "what it takes", takes("name: str")},
+			{"Gowel", "a suggestion", suggests("welcome(name)")},
+			{"come(", "what it takes", takes("name")},
 			{"<Esc>u s", "the names", listed("welcome  function")},
 			{"<Esc>:wa<Enter>", "all to be saved", says("2 files saved")},
-		}, map[string]string{
-			"a.py": "def welcome(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(welcome(\"you\"))\n",
-			"b.py": "from a import welcome\n\nother = welcome(\"b\")\n",
-		}},
+		}, pythonAfter},
 		{"typescript-language-server", typescript, "a.ts", typescriptSteps, typescriptAfter},
 		{"tsc", typescript, "a.ts", typescriptSteps, typescriptAfter},
 		{"vscode-css-language-server", map[string]string{"a.css": "p {\n  color red;\n  margin :0;\n}\n"}, "a.css", []step{
@@ -613,7 +724,7 @@ func TestRealServers(t *testing.T) {
 			{"jccbackground-c", "a property", suggests("background-color")},
 			{"<Tab>", "its values", func(e *Editor) bool { return offered(e) != "" }},
 			{"re", "fewer of them", suggests("red")},
-			{"d;<Esc>", "the problem to go away", fine},
+			{"d<Esc>:s/;*$/;/<Enter>", "the problem to go away", fine}, // the property may have come with a ";"
 			{" =", "a tidy file", holds("p {\n  background-color: red;\n  margin: 0;\n}")},
 			{":w<Enter>", "it to be saved", says("saved")},
 		}, nil},
@@ -671,7 +782,7 @@ func TestRealServers(t *testing.T) {
 			{":%s/ . missing//<Enter>", "it to go away", fine},
 			{"9G0fgK", "an explanation", explains("greet says hello")},
 			{"<Esc>gd", "the definition", on("    static String greet")},
-			{" r<C-u>welcome<Enter>", "a new name", says("Changed")},
+			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
 			{" =", "a tidy file", func(e *Editor) bool {
 				return strings.Contains(string(e.View().Bytes()), "\n        return \"hello \" + name;")
 			}},
@@ -686,7 +797,15 @@ func TestRealServers(t *testing.T) {
 			{"0fGK", "an explanation", asking("K", explains("Greeter greets"))},
 			{"<Esc>gd", "the definition", on("class Greeter")},
 			{" s", "the names", listed("greet  method")},
-			{"<Esc>Goputs Greeter.new.gr", "a suggestion", suggests("greet")},
+			{"<Esc>Goputs Greeter.new.gr", "a suggestion", suggests("greet")}, // what it takes only comes after a ")"
+		}, nil},
+		{"solargraph", map[string]string{
+			"a.rb": "# Greeter greets.\nclass Greeter\n  # greet says hello.\n  def greet(name)\n    \"hello #{name}\"\n  end\nend\n\nputs Greeter.new.greet(\"you\")\n",
+		}, "a.rb", []step{
+			{"GfGK", "an explanation", asking("K", explains("Greeter greets"))},
+			{"<Esc>gd", "the definition", on("class Greeter")},
+			{" s", "the names", listed("greet  method")},
+			{"<Esc>Goputs Greeter.new.gr", "a suggestion", suggests("greet")}, // what it takes only comes after a ")"
 		}, nil},
 		{"lua-language-server", map[string]string{
 			"a.lua": "--- greet says hello.\nlocal function greet(name)\n      return \"hello \" .. name\nend\n\nprint(greet(\"you\"), missing)\n",

@@ -45,7 +45,7 @@ clipboard
 expandtab shiftwidth=2   # for new files
 ```
 
-It can also hold [key mappings](#key-mappings).
+It can also hold [key mappings](#key-mappings) and the [language servers](code.md#using-another-server) you prefer.
 
 If `$XDG_CONFIG_HOME` is set, goedit looks for `goedit/config` in there instead. `#` starts a comment, and lines may
 begin with `set`.

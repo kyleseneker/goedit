@@ -89,6 +89,7 @@ These work on the current line unless you give a [range](#ranges). `:u` and `:re
 | `:unmap` `:nunmap` `:vunmap` `:iunmap` | | Drop a mapping |
 | `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
 | `:lsp` | | Say which [language server](code.md) this file has, or why it has none; `:lsp restart` starts it again |
+| `:lsp python pylsp` | | Use [another language server](code.md#using-another-server) for a file type |
 
 ## Help
 

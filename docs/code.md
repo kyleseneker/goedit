@@ -30,10 +30,26 @@ needs it, so there's nothing to configure.
 | Markdown | `marksman` | [See here](https://github.com/artempyanykh/marksman) |
 
 Where there are several, goedit uses the first one that it finds and that starts. Language servers differ in what they
-do. If one can't do something, goedit says so.
+do. If one can't do something, goedit says so. The one for shell scripts needs `shellcheck` to find mistakes and `shfmt`
+to format, and `pyright-langserver` doesn't format.
 
 `:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
 it. That also helps if one stops or gets confused.
+
+## Using Another Server
+
+To choose the server for a language yourself, put a line like one of these in your
+[config file](configuration.md#config-file):
+
+```sh
+lsp python pylsp                # one from the table
+lsp python ruff server          # any other, with its arguments
+lsp ruby ~/bin/ruby-lsp         # one that your shell doesn't find
+lsp sql sqls                    # for a language that isn't in the table
+```
+
+The first word after `lsp` is the [file type](configuration.md#colors), which is `javascript` for TypeScript too. goedit
+then uses that server and no other, and says so if it can't find it. `:lsp python pylsp` does the same until you quit.
 
 ## Problems
 
@@ -79,7 +95,8 @@ Ways to finish a word come up as you type it:
 Taking a name from a package you haven't imported adds the import too, if the server can do that. If a suggestion has a
 place to go on typing, as in `color: ;`, the cursor goes there.
 
-After the `(` of a call, goedit shows what the function takes, with the argument you're typing highlighted.
+After the `(` of a call, goedit shows what the function takes, with the argument you're typing highlighted. Ruby's
+servers can only do that if the `)` is there already.
 
 `Ctrl-N` also works without a language server. It suggests words from the files you have open.
 

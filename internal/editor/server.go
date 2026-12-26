@@ -14,6 +14,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
 // programs are the language servers to try for each language, best first.
@@ -59,6 +60,39 @@ func vscode(name string) lsp.Program {
 }
 
 // server is a language server, which may still be starting.
+// programs returns the servers for a language, best first. If the user chose
+// one, that is all there is.
+func (e *Editor) programs(language string) []lsp.Program {
+	if p, ok := e.chosen[language]; ok {
+		return []lsp.Program{p}
+	}
+	return programs[language]
+}
+
+// chooseServer makes a program the server for a language. For one that is known,
+// the arguments can be left out.
+func (e *Editor) chooseServer(language string, command []string) {
+	p := lsp.Program{Command: command}
+	for _, all := range programs {
+		for _, known := range all {
+			if known.Name() == p.Name() {
+				p = known
+				if len(command) == 1 {
+					command = append(command, known.Command[1:]...)
+				}
+			}
+		}
+	}
+	p.Command = command
+	p.Command[0] = expandHome(command[0])
+	if e.chosen == nil {
+		e.chosen = map[string]lsp.Program{}
+	}
+	e.chosen[language] = p
+	e.stopServers(func(l string) bool { return l == language })
+	e.info("Using " + p.Name() + " for " + language)
+}
+
 type server struct {
 	*lsp.Server // nil until it is ready
 	name        string
@@ -117,7 +151,8 @@ func (e *Editor) syncServers() {
 // serverFor finds the server for a file, starting one if necessary.
 func (e *Editor) serverFor(f *File) *server {
 	language := f.language.Name
-	if programs[language] == nil {
+	all := e.programs(language)
+	if all == nil {
 		return nil
 	}
 	path, _ := filepath.Abs(f.Path)
@@ -129,11 +164,11 @@ func (e *Editor) serverFor(f *File) *server {
 			return s
 		}
 	}
-	s := &server{name: programs[language][0].Command[0], language: language, root: root, doing: map[string]string{}}
+	s := &server{name: all[0].Name(), language: language, root: root, doing: map[string]string{}}
 	e.servers = append(e.servers, s)
 	start := e.StartServer
 	e.background(func() func() {
-		name, ready, err := launch(start, programs[language], root, func(method string, params json.RawMessage) any {
+		name, ready, err := launch(start, all, root, func(method string, params json.RawMessage) any {
 			return e.hear(s, method, params)
 		})
 		return func() { e.started(s, name, ready, err) }
@@ -148,10 +183,10 @@ func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.
 	for _, p := range all {
 		s, failed := connect(start, p, root, handle)
 		if failed == nil {
-			return p.Command[0], s, nil
+			return p.Name(), s, nil
 		}
 		if errors.Is(err, exec.ErrNotFound) {
-			name, err = p.Command[0], failed
+			name, err = p.Name(), failed
 		}
 	}
 	return name, nil, err
@@ -168,7 +203,11 @@ func connect(start func([]string, string) (io.ReadWriteCloser, error), p lsp.Pro
 }
 
 func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
+	_, chosen := e.chosen[s.language]
 	switch {
+	case errors.Is(err, exec.ErrNotFound) && chosen:
+		e.loseServer(s, absence{name + " isn't installed", err.Error()})
+		return
 	case errors.Is(err, exec.ErrNotFound): // not having one is fine
 		e.dropServer(s, absence{what: "No language server is installed for this file"})
 		return
@@ -208,28 +247,41 @@ func (e *Editor) dropServer(s *server, why absence) {
 
 // Close stops the language servers. Pressing another key would start them
 // again.
-func (e *Editor) Close() {
+func (e *Editor) Close() { e.stopServers(func(string) bool { return true }) }
+
+func (e *Editor) stopServers(of func(language string) bool) {
 	for _, s := range slices.Clone(e.servers) {
+		if !of(s.language) {
+			continue
+		}
 		e.dropServer(s, absence{})
 		if s.ready() {
 			s.Stop()
 		}
 	}
 	for _, f := range e.files {
-		f.doc.tried = false
+		if f.language != nil && of(f.language.Name) {
+			f.doc.tried = false
+		}
 	}
 }
 
-// serverCommand is ":lsp", which says what is running, and ":lsp restart".
+// serverCommand is ":lsp", which says what is running, ":lsp restart", and
+// ":lsp python pylsp", which chooses the server for a language.
 func serverCommand(e *Editor, v *View, x exCommand) {
+	words := strings.Fields(x.arg)
 	switch s := v.doc.server; {
 	case x.arg == "restart":
 		e.Close()
 		e.info("Restarting")
-	case x.arg != "":
-		e.fail("Usage: :lsp, :lsp restart")
+	case len(words) == 1:
+		e.fail("Usage: :lsp, :lsp restart, :lsp python pylsp")
+	case len(words) > 1 && (syntax.Named(words[0]) == nil || words[0] == "text"):
+		e.fail("Unknown file type: " + words[0])
+	case len(words) > 1:
+		e.chooseServer(words[0], words[1:])
 	case s == nil && e.Servers && v.doc.absent.what != "":
-		e.popup = v.explainAbsence()
+		e.popup = e.explainAbsence(v.File)
 	case s == nil:
 		e.info(e.unserved(v.File))
 	case !s.ready():
@@ -254,7 +306,7 @@ func (e *Editor) unserved(f *File) string {
 }
 
 // explainAbsence says at length why a file has no server, and what to do.
-func (f *File) explainAbsence() []PopupLine {
+func (e *Editor) explainAbsence(f *File) []PopupLine {
 	all := []PopupLine{{Text: f.doc.absent.what + "."}, {}}
 	if f.doc.absent.why != "" {
 		for line := range strings.SplitSeq(f.doc.absent.why, "\n") {
@@ -262,11 +314,16 @@ func (f *File) explainAbsence() []PopupLine {
 		}
 		all = append(all, PopupLine{})
 	}
-	all = append(all, PopupLine{Text: "To install one:"})
-	for _, p := range programs[f.language.Name] {
-		all = append(all, PopupLine{Text: "  " + p.Command[0] + ": " + p.Install})
+	var install []PopupLine
+	for _, p := range e.programs(f.language.Name) {
+		if p.Install != "" {
+			install = append(install, PopupLine{Text: "  " + p.Name() + ": " + p.Install})
+		}
 	}
-	return append(all, PopupLine{}, PopupLine{Text: ":lsp restart tries again."})
+	if install != nil {
+		all = append(append(append(all, PopupLine{Text: "To install one:"}), install...), PopupLine{})
+	}
+	return append(all, PopupLine{Text: ":lsp restart tries again."})
 }
 
 // hear deals with what a server says of its own accord. It runs on another

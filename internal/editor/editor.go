@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/state"
 	"github.com/kyleseneker/goedit/internal/text"
 )
@@ -123,6 +124,8 @@ type Editor struct {
 
 	// Whether the user asked for tabs or spaces, and for a width.
 	choseTabs, choseWidth bool
+
+	chosen map[string]lsp.Program // by language, instead of the usual server
 
 	popup      []PopupLine
 	suggest    *suggestions

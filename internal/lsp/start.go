@@ -55,6 +55,9 @@ type Program struct {
 	Lags bool
 }
 
+// Name returns what to call the program.
+func (p Program) Name() string { return filepath.Base(p.Command[0]) }
+
 // Stream runs a program, and returns a stream to its input and from its output.
 // Closing the stream ends the program. If the program fails, reading returns
 // what it had to say about that.

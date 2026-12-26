@@ -259,6 +259,14 @@ func TestErr(t *testing.T) {
 	}
 }
 
+func TestProgramName(t *testing.T) {
+	for _, command := range []string{"pylsp", "/opt/bin/pylsp"} {
+		if got := (Program{Command: []string{command, "-v"}}).Name(); got != "pylsp" {
+			t.Errorf("%s is called %q", command, got)
+		}
+	}
+}
+
 func TestURI(t *testing.T) {
 	tests := []struct{ path, uri string }{
 		{"/a/b.go", "file:///a/b.go"},
