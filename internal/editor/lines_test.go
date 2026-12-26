@@ -254,7 +254,7 @@ func FuzzCommands(f *testing.F) {
 		const text = "one\n\n\ttwo\nthree é\n  four\nfour\nlast one"
 		e := open(t, text)
 		for _, s := range []string{a, b} {
-			if !harmless(s) {
+			if !harmless(s) || manyTimes.MatchString(s) {
 				return
 			}
 			e.Execute(s)

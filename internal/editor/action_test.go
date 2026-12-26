@@ -272,6 +272,9 @@ func TestJoiningOneByOne(t *testing.T) {
 	}
 }
 
+// manyTimes is in what only takes long, such as pasting a million copies.
+var manyTimes = regexp.MustCompile(`\d{4}`)
+
 // No sequence of keys may crash the editor or lose track of the cursor, and
 // undoing everything must bring back the original text.
 func FuzzKeys(f *testing.F) {
@@ -287,7 +290,6 @@ func FuzzKeys(f *testing.F) {
 	} {
 		f.Add(s)
 	}
-	manyTimes := regexp.MustCompile(`\d{4}`) // which only takes long
 	f.Fuzz(func(t *testing.T, s string) {
 		if len(s) > 60 || manyTimes.MatchString(s) {
 			return
