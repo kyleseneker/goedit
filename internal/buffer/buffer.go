@@ -203,10 +203,12 @@ func (b *Buffer) Replace(from, to Pos, s string) Pos {
 	defer b.Commit()
 	end := b.splice(from, to, s)
 
-	// Fold typing into one edit rather than keeping one per keystroke.
+	// Fold typing into one edit rather than keeping one per keystroke. That
+	// copies the text so far, so start another once there is a lot of it.
+	const enough = 4096
 	if n := len(b.open.edits); n > 0 && old == "" {
 		last := &b.open.edits[n-1]
-		if last.old == "" && after(last.start, last.new) == from {
+		if last.old == "" && len(last.new) < enough && after(last.start, last.new) == from {
 			last.new += s
 			return end
 		}

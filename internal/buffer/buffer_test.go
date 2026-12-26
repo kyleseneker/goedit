@@ -361,6 +361,29 @@ func TestOnlyFormatChanges(t *testing.T) {
 
 // Undoing a change to how a file is stored has to undo that too, or carriage
 // returns could be doubled or lost.
+
+// However much is typed, one undo takes it back, and nothing copies all of it
+// for every key.
+func TestUndoTyping(t *testing.T) {
+	b := FromString("a")
+	b.Begin(Pos{})
+	p := b.End()
+	for range 3000 {
+		p = b.Insert(b.Insert(p, "xyz"), "\n")
+	}
+	b.Commit()
+	if n := len(b.undo[0].edits); n < 2 || n > 10 {
+		t.Errorf("it was kept in %d parts", n)
+	}
+	typed := string(b.Bytes())
+	if b.Undo(); string(b.Bytes()) != "a" {
+		t.Errorf("undo gave %.50q", b.Bytes())
+	}
+	if b.Redo(); string(b.Bytes()) != typed {
+		t.Errorf("redo gave %.50q", b.Bytes())
+	}
+}
+
 func TestUndoFormat(t *testing.T) {
 	const one, two = "a\r\nb\n", "a\r\nc\r\n"
 	b := FromString(one)
