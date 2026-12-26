@@ -52,8 +52,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clangd shellcheck shfmt
           rustup component add rust-analyzer rust-src
-          gem install --user-install --no-document ruby-lsp -v 0.26.11
-          echo "$(ruby -e 'puts Gem.user_dir')/bin" >> "$GITHUB_PATH"
+          export GEM_HOME=~/gems # Bundler puts what ruby-lsp needs in there too
+          gem install --no-document bundler:4.0.25 ruby-lsp:0.26.11
+          echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
+          echo "$GEM_HOME/bin" >> "$GITHUB_PATH"
       - name: Servers from npm
         run: |
           # One TypeScript is for typescript-language-server, and the other is a server itself.
