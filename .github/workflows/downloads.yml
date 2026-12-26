@@ -57,8 +57,8 @@ jobs:
         env:
           FILE: ${{ matrix.file }}
         run: |
-          # The first block in the page for a shell has the commands for it.
-          commands() { awk -v start='```'"$1" '$0 == start { on = 1; next } on && /^```/ { exit } on' docs/install.md; }
+          # The first block under "Download" for a shell has the commands for it.
+          commands() { awk -v start='```'"$1" '/^## Download/ { here = 1 } here && $0 == start { on = 1; next } on && /^```/ { exit } on' docs/install.md; }
           mkdir install
           if [ "$RUNNER_OS" = Windows ]; then
             commands powershell | sed "s/goedit_windows_amd64.zip/$FILE/" > install/it.ps1
