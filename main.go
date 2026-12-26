@@ -64,8 +64,14 @@ func newScreen() (tcell.Screen, error) {
 	for _, name := range names {
 		tcell.RegisterEncoding(name, tcell.GetEncoding("UTF-8"))
 	}
-	return tcell.NewScreen()
+	tty, err := openTerminal()
+	if err != nil {
+		return nil, err
+	}
+	return tcell.NewTerminfoScreenFromTty(tui.Terminal(tty))
 }
+
+var openTerminal = tcell.NewDevTty
 
 type options struct {
 	files   []string

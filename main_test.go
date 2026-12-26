@@ -270,14 +270,30 @@ func TestConfigure(t *testing.T) {
 	}
 }
 
+// inTerminal has the next screens open one for the test.
+func inTerminal(t *testing.T, tty tcell.Tty, err error) {
+	usual := openTerminal
+	t.Cleanup(func() { openTerminal = usual })
+	openTerminal = func() (tcell.Tty, error) { return tty, err }
+}
+
 func TestNewScreen(t *testing.T) {
-	want, err := tcell.NewTerminfoScreenFromTty(vt.NewMockTerm())
+	inTerminal(t, vt.NewMockTerm(), nil)
+	s, err := newScreen()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tcell.ShimScreen(want) // the next screen created will be this one
-	if got, err := newScreen(); got != want || err != nil {
-		t.Errorf("got %v, %v", got, err)
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if w, h := s.Size(); w != 80 || h != 24 {
+		t.Errorf("it is %d by %d", w, h)
+	}
+	s.Fini()
+	missing := errors.New("no such device")
+	inTerminal(t, nil, missing)
+	if s, err := newScreen(); s != nil || !errors.Is(err, missing) {
+		t.Errorf("got %v, %v", s, err)
 	}
 }
 
@@ -289,12 +305,9 @@ func TestLocales(t *testing.T) {
 			t.Setenv("LC_CTYPE", "")
 			t.Setenv("LANG", "")
 			term := vt.NewMockTerm()
-			s, err := tcell.NewTerminfoScreenFromTty(term)
+			inTerminal(t, term, nil)
+			s, err := newScreen()
 			if err != nil {
-				t.Fatal(err)
-			}
-			tcell.ShimScreen(s)
-			if s, err = newScreen(); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.Init(); err != nil {
