@@ -3,8 +3,10 @@ package editor
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 )
@@ -149,6 +151,8 @@ func TestApplyEdits(t *testing.T) {
 		{"a new line above", "one\nt|wo\n", textEdit(0, 0, 0, 0, "zero\n"), "zero\none\nt|wo"},
 		{"line breaks from elsewhere", "|a\n", textEdit(0, 1, 0, 1, "\r\nb"), "|a\nb"},
 		{"everything, much the same", "one\ntwo\nth|ree\nfour\n", textEdit(0, 0, 4, 0, "one\nTWO\nthree\nfour\n"), "one\nTWO\nth|ree\nfour"},
+		{"everything, on both sides", "{\none\n  t|wo\nthree\n}\n", textEdit(0, 0, 5, 0, "{\n\tone\n\ttwo\n\tthree\n}\n"), "{\n\tone\n\tt|wo\n\tthree\n}"},
+		{"everything, with more lines above", "a;b\nc\nd|d\ne\n", textEdit(0, 0, 4, 0, "a\nb\nc\ndd\n  e\n"), "a\nb\nc\nd|d\n  e"},
 		{"everything, no different", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\n"), "one\nt|wo"},
 		{"shorter", "one\nt|wo\nthree\n", textEdit(0, 0, 3, 0, "one\ntwo\n"), "one\nt|wo"},
 		{"longer", "one\nt|wo\n", textEdit(0, 0, 2, 0, "one\ntwo\nthree\n"), "one\nt|wo\nthree"},
@@ -171,30 +175,75 @@ func TestApplyEdits(t *testing.T) {
 	}
 }
 
-func TestTrim(t *testing.T) {
-	tests := []struct{ text, to, want string }{
-		{"a\nb\nc", "a\nb\nc", ""},
-		{"a\nb\nc", "a\nX\nc", "1:0-1:1 X"},
-		{"a\nb\nc", "X\nb\nc", "0:0-0:1 X"},
-		{"a\nb\nc", "a\nb\nX", "2:0-2:1 X"},
-		{"a\nb\nc", "X", "0:0-2:1 X"},
-		{"a\nb\nc", "a\nb\nb\nc", "2:0-2:1 b\nc"},
-		{"a", "b", "0:0-0:1 b"},
-		{"a", "a\nb", "0:1-0:1 \nb"},
-		{"a\nb", "a", "0:1-1:1 "},
-		{"a\nb", "ab", "0:0-1:1 ab"},
+func TestSplit(t *testing.T) {
+	tests := []struct{ name, text, to, want string }{
+		{"the same", "a\nb\nc", "a\nb\nc", ""},
+		{"a line", "a\nb\nc", "a\nX\nc", "1:0-1:1 X"},
+		{"the first", "a\nb\nc", "X\nb\nc", "0:0-0:1 X"},
+		{"the last", "a\nb\nc", "a\nb\nX", "2:0-2:1 X"},
+		{"two apart", "a\nb\nc", "X\nb\nY", "0:0-0:1 X|2:0-2:1 Y"},
+		{"two together", "a\nb\nc", "a\nX\nY", "1:0-1:1 X|2:0-2:1 Y"},
+		{"all into one", "a\nb\nc", "X", "0:0-2:1 X"},
+		{"a new line", "a\nb\nc", "a\nb\nX\nc", "2:0-2:0 X\n"},
+		{"a new first line", "a\nb", "X\na\nb", "0:0-0:0 X\n"},
+		{"a new last line", "a", "a\nb", "0:1-0:1 \nb"},
+		{"a line less", "a\nb\nc", "a\nc", "1:0-2:0 "},
+		{"without the first", "a\nb\nc", "b\nc", "0:0-1:0 "},
+		{"without the last", "a\nb", "a", "0:1-1:1 "},
+		{"without anything", "a\nb", "", "0:0-1:1 "},
+		{"within a line", "a b", "a c", "0:0-0:3 a c"},
+		{"part of a line", "f(a, b)\nx", "f(a, c)\nx", "0:5-0:6 c"},
+		{"more indentation", "\ta b\nx", "\t\ta b\nx", "0:1-0:1 \t"},
+		{"less indentation", "    a\nx", "  a\nx", "0:2-0:4 "},
+		{"whole words", "say(greeting)\nx", "say(greeter)\nx", "0:4-0:12 greeter"},
+		{"whole words from the end", "say(regreet)\nx", "say(greet)\nx", "0:4-0:11 greet"},
+		{"a longer word", "say(greet)\nx", "say(greeting)\nx", "0:4-0:9 greeting"},
+		{"the same again", "aa\nx", "aaa\nx", "0:0-0:2 aaa"},
+		{"what repeats", "((\nx", "(((\nx", "0:2-0:2 ("},
+		{"accents", "e\u0301.\nx", "e.\nx", "0:0-0:3 e"},
+		{"accents at the end", ".e\u0301\nx", ".e\nx", "0:1-0:4 e"},
+		{"lines joined", "f(a,\n  b)\nx", "f(a, b)\nx", "0:4-1:1 "},
+		{"a line in two", "f(a, b)\nx", "f(a,\n  b)\nx", "0:4-0:4 \n "},
 	}
 	for _, tt := range tests {
-		f := open(t, tt.text).View().File
-		from, to, s := f.trim(buffer.Pos{}, f.End(), tt.to)
-		got := fmt.Sprintf("%d:%d-%d:%d %s", from.Line, from.Col, to.Line, to.Col, s)
-		if tt.want == "" {
-			tt.want = "2:1-2:1 "
-		}
-		if got != tt.want {
-			t.Errorf("%q to %q: got %q, want %q", tt.text, tt.to, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			f := open(t, tt.text).View().File
+			var all []string
+			edits := f.split(swap{buffer.Pos{}, f.End(), tt.to})
+			for _, t := range edits {
+				all = append(all, fmt.Sprintf("%d:%d-%d:%d %s", t.from.Line, t.from.Col, t.to.Line, t.to.Col, t.text))
+			}
+			if got := strings.Join(all, "|"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			for _, t := range slices.Backward(edits) {
+				f.Replace(t.from, t.to, t.text)
+			}
+			if got := f.Slice(buffer.Pos{}, f.End()); got != tt.to {
+				t.Errorf("it became %q", got)
+			}
+		})
 	}
+}
+
+func FuzzSplit(f *testing.F) {
+	for _, s := range [][2]string{{"a\nb\nc", "a\nc\nd"}, {"f(a,\n  b)", "f(a, b)"}, {"\na", "a\n"}, {"e\u0301\nx", "e\n\u0301"}, {"🇩🇪🇫🇷\n", "🇫🇷\n"}} {
+		f.Add(s[0], s[1])
+	}
+	f.Fuzz(func(t *testing.T, before, after string) {
+		if !utf8.ValidString(before) || !utf8.ValidString(after) || strings.Contains(before+after, "\r") {
+			t.Skip()
+		}
+		e := New(DefaultSettings(), nil)
+		file := e.View().File
+		file.Insert(buffer.Pos{}, before)
+		for _, t := range slices.Backward(file.split(swap{buffer.Pos{}, file.End(), after})) {
+			file.Replace(t.from, t.to, t.text)
+		}
+		if got := file.Slice(buffer.Pos{}, file.End()); got != after {
+			t.Errorf("%q became %q instead of %q", before, got, after)
+		}
+	})
 }
 
 // Changes to several files are shown before they are made.

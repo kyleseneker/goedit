@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/diff"
 	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // applyEverywhere makes a server's changes to any number of files, or none of
@@ -266,13 +268,9 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 	if err := checkEdits(f, edits); err != nil {
 		return err
 	}
-	type edit struct {
-		from, to buffer.Pos
-		text     string
-	}
-	var all []edit
+	var all []swap
 	for _, t := range edits {
-		one := edit{s.fromServer(f, t.Range.Start), s.fromServer(f, t.Range.End), normalizeBreaks(t.NewText)}
+		one := swap{s.fromServer(f, t.Range.Start), s.fromServer(f, t.Range.End), normalizeBreaks(t.NewText)}
 		if t.Range.End.Line >= f.Len() {
 			// Servers see an empty line after the last one, which we don't have.
 			one.text = strings.TrimSuffix(one.text, "\n")
@@ -285,7 +283,7 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 		all = append(all, one)
 	}
 	// From the end backwards, so that each leaves the places of the rest alone.
-	slices.SortStableFunc(all, func(a, b edit) int {
+	slices.SortStableFunc(all, func(a, b swap) int {
 		return falseFirst(b.from.Before(a.from), a.from.Before(b.from))
 	})
 	v := e.View()
@@ -293,10 +291,11 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 	f.Begin(cursor)
 	defer f.Commit()
 	for _, t := range slices.Backward(all) {
-		from, to, text := f.trim(t.from, t.to, t.text)
-		end := f.Replace(from, to, text)
-		if v.File == f {
-			cursor = buffer.Change{From: from, To: to, End: end}.Adjust(cursor)
+		for _, t := range slices.Backward(f.split(t)) {
+			end := f.Replace(t.from, t.to, t.text)
+			if v.File == f {
+				cursor = buffer.Change{From: t.from, To: t.to, End: end}.Adjust(cursor)
+			}
 		}
 	}
 	if v.File == f {
@@ -305,31 +304,92 @@ func (e *Editor) applyEdits(s *server, f *File, edits []lsp.TextEdit) error {
 	return nil
 }
 
-// trim narrows a replacement down to the lines it really changes. Some servers
-// answer with the whole file, which would lose the cursor's place.
-func (f *File) trim(from, to buffer.Pos, s string) (buffer.Pos, buffer.Pos, string) {
-	for from.Line < to.Line {
-		old := f.Slice(from, f.lineEnd(from.Line)) + "\n"
-		rest, same := strings.CutPrefix(s, old)
-		if !same {
+// swap is a change to make to a file.
+type swap struct {
+	from, to buffer.Pos
+	text     string
+}
+
+// split narrows a change down to what is really different, in order. Some
+// servers answer with the whole file, which would lose the cursor's place and
+// tell the user nothing. A change within a line is left as it is.
+func (f *File) split(t swap) []swap {
+	if t.from.Line == t.to.Line && !strings.Contains(t.text, "\n") {
+		return []swap{t}
+	}
+	const most = 1000 // lines to look at one by one
+	old, now := strings.Split(f.Slice(t.from, t.to), "\n"), strings.Split(t.text, "\n")
+	start := func(i int) buffer.Pos {
+		if i == 0 {
+			return t.from
+		}
+		return buffer.Pos{Line: t.from.Line + i}
+	}
+	end := func(i int) buffer.Pos {
+		if i == len(old)-1 {
+			return t.to
+		}
+		return f.lineEnd(t.from.Line + i)
+	}
+	var all []swap
+	for _, h := range diff.Lines(old, now) {
+		with := strings.Join(now[h.NewFrom:h.NewTo], "\n")
+		switch n := h.OldTo - h.OldFrom; {
+		case n == h.NewTo-h.NewFrom && n <= most:
+			for i := range n {
+				all = append(all, f.narrow(swap{start(h.OldFrom + i), end(h.OldFrom + i), now[h.NewFrom+i]}))
+			}
+		case n == 0 && h.OldFrom < len(old):
+			all = append(all, swap{start(h.OldFrom), start(h.OldFrom), with + "\n"})
+		case n == 0:
+			all = append(all, swap{t.to, t.to, "\n" + with})
+		case h.NewFrom < h.NewTo:
+			all = append(all, f.narrow(swap{start(h.OldFrom), end(h.OldTo - 1), with}))
+		case h.OldTo < len(old):
+			all = append(all, swap{start(h.OldFrom), start(h.OldTo), ""})
+		default:
+			all = append(all, swap{end(h.OldFrom - 1), t.to, ""})
+		}
+	}
+	return all
+}
+
+// narrow leaves out what is the same at both ends of a change, but keeps words
+// whole.
+func (f *File) narrow(t swap) swap {
+	old, now := f.Slice(t.from, t.to), t.text
+	inWord := func(s string, i int) bool {
+		return i > 0 && i < len(s) && text.ClassOf(s, text.Prev(s, i), false) == text.Word && text.ClassOf(s, i, false) == text.Word
+	}
+	first := 0
+	for first < min(len(old), len(now)) {
+		i := text.Next(old, first)
+		if i != text.Next(now, first) || old[first:i] != now[first:i] {
 			break
 		}
-		from, s = buffer.Pos{Line: from.Line + 1}, rest
+		first = i
 	}
-	for from.Line < to.Line && to.Line > 0 {
-		old := "\n" + f.Slice(buffer.Pos{Line: to.Line}, to)
-		rest, same := strings.CutSuffix(s, old)
-		if !same {
+	for inWord(old, first) || inWord(now, first) {
+		first = text.Prev(old, first)
+	}
+	a, b := len(old), len(now) // where the same begins again
+	for a > first && b > first {
+		i, j := text.Prev(old, a), text.Prev(now, b)
+		if i < first || j < first || old[i:a] != now[j:b] {
 			break
 		}
-		to, s = f.lineEnd(to.Line-1), rest
+		a, b = i, j
 	}
-	end := f.lineEnd(from.Line)
-	if to.Before(end) {
-		end = to
+	for inWord(old, a) || inWord(now, b) {
+		n := text.Next(old, a) - a
+		a, b = a+n, b+n
 	}
-	if rest, same := strings.CutPrefix(s, f.Slice(from, end)); same && (rest == "" || rest[0] == '\n') {
-		from, s = end, rest // only what follows the line changes
+	after := func(p buffer.Pos, s string) buffer.Pos {
+		if n := strings.Count(s, "\n"); n > 0 {
+			return buffer.Pos{Line: p.Line + n, Col: len(s) - strings.LastIndexByte(s, '\n') - 1}
+		}
+		return buffer.Pos{Line: p.Line, Col: p.Col + len(s)}
 	}
-	return from, to, s
+	from := after(t.from, old[:first])
+	return swap{from, after(from, old[first:a]), now[first:b]}
 }
