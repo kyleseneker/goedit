@@ -52,16 +52,24 @@ func (e *Editor) askWhere(v *View, capability, method, what string) {
 	s, here := v.doc.server, e.staying()
 	e.ask(v.File, capability, method, params, func(answer json.RawMessage) {
 		all, err := lsp.ParseLocations(answer)
+		var places []choice
+		if len(all) > 1 {
+			places = e.choices(s, all)
+		}
 		switch {
 		case !here():
 		case err != nil:
 			e.fail(err.Error())
 		case len(all) == 0:
 			e.info("No " + what + " found")
-		case len(all) == 1:
-			e.goToLocation(s, all[0])
+		case len(places) > 1:
+			e.pickPlace(strings.ToUpper(what[:1])+what[1:], places)
+		case len(places) == 1: // the others were the same, or can't be read
+			if e.goTo(places[0].path, buffer.Pos{}) {
+				e.View().arriveAt(places[0].from)
+			}
 		default:
-			e.pickPlace(strings.ToUpper(what[:1])+what[1:], e.choices(s, all))
+			e.goToLocation(s, all[0])
 		}
 	})
 }
