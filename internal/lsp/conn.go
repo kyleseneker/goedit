@@ -48,6 +48,7 @@ type Conn struct {
 	stream io.ReadWriteCloser
 	handle Handler
 	done   chan struct{} // closed when the connection is
+	lags   bool          // the server has to be asked twice, see Program
 
 	mu      sync.Mutex
 	wake    *sync.Cond // when there is something to write, or no more will come
@@ -56,11 +57,15 @@ type Conn struct {
 	cause   error // why it closed, if it wasn't meant to
 	lastID  int
 	waiting map[string]chan message
+	changes int // to files, that the server was told about
+	settled int // how many of them it has certainly dealt with
 }
 
 // NewConn starts exchanging messages over a stream.
-func NewConn(stream io.ReadWriteCloser, handle Handler) *Conn {
-	c := &Conn{stream: stream, handle: handle, done: make(chan struct{}), waiting: map[string]chan message{}}
+func NewConn(stream io.ReadWriteCloser, handle Handler) *Conn { return newConn(stream, handle, false) }
+
+func newConn(stream io.ReadWriteCloser, handle Handler, lags bool) *Conn {
+	c := &Conn{stream: stream, handle: handle, done: make(chan struct{}), lags: lags, waiting: map[string]chan message{}}
 	c.wake = sync.NewCond(&c.mu)
 	go c.write()
 	go c.read()
@@ -93,17 +98,46 @@ func (c *Conn) Err() error {
 
 // Notify sends a message that has no answer.
 func (c *Conn) Notify(method string, params any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.send(message{Method: method, Params: encode(params)})
 }
 
 // Call sends a request, waits for the answer and stores it in result, which
 // may be nil. If ctx ends first, the server is told not to bother.
 func (c *Conn) Call(ctx context.Context, method string, params, result any) error {
+	m, err := c.ask(ctx, method, encode(params))
+	switch {
+	case err != nil:
+		return err
+	case m.Error != nil:
+		return m.Error
+	case result == nil || len(m.Result) == 0:
+		return nil
+	}
+	return json.Unmarshal(m.Result, result)
+}
+
+// settle is a question that no server knows. They all have to answer it, if
+// only to say so.
+const settle = "goedit/settle"
+
+func (c *Conn) ask(ctx context.Context, method string, params json.RawMessage) (message, error) {
 	c.mu.Lock()
+	for c.lags && c.settled < c.changes && method != settle {
+		n := c.changes
+		c.mu.Unlock()
+		if _, err := c.ask(ctx, settle, nil); err != nil {
+			return message{}, err
+		}
+		c.mu.Lock()
+		c.settled = max(c.settled, n) // there may be more by now
+	}
 	c.lastID++
 	id := strconv.Itoa(c.lastID)
 	answer := make(chan message, 1)
 	c.waiting[id] = answer
+	c.send(message{ID: json.RawMessage(id), Method: method, Params: params})
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -111,21 +145,14 @@ func (c *Conn) Call(ctx context.Context, method string, params, result any) erro
 		c.mu.Unlock()
 	}()
 
-	c.send(message{ID: json.RawMessage(id), Method: method, Params: encode(params)})
 	select {
 	case m := <-answer:
-		if m.Error != nil {
-			return m.Error
-		}
-		if result == nil || len(m.Result) == 0 {
-			return nil
-		}
-		return json.Unmarshal(m.Result, result)
+		return m, nil
 	case <-c.done:
-		return ErrClosed
+		return message{}, ErrClosed
 	case <-ctx.Done():
 		c.Notify("$/cancelRequest", map[string]json.RawMessage{"id": json.RawMessage(id)})
-		return ctx.Err()
+		return message{}, ctx.Err()
 	}
 }
 
@@ -138,15 +165,17 @@ func encode(v any) json.RawMessage {
 	return data
 }
 
+// send puts a message in the queue. The caller holds the lock.
 func (c *Conn) send(m message) {
-	m.Version = "2.0"
-	data := encode(m)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.closed {
-		c.queue = append(c.queue, data)
-		c.wake.Signal()
+	if c.closed {
+		return
 	}
+	if m.Method == "textDocument/didChange" {
+		c.changes++
+	}
+	m.Version = "2.0"
+	c.queue = append(c.queue, encode(m))
+	c.wake.Signal()
 }
 
 // write sends queued messages. It has a goroutine to itself because a server
@@ -205,7 +234,9 @@ func (c *Conn) read() {
 			default:
 				answer.Result = encode(result)
 			}
+			c.mu.Lock()
 			c.send(answer)
+			c.mu.Unlock()
 		default:
 			c.handle(m.Method, m.Params)
 		}

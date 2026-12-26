@@ -686,6 +686,7 @@ func TestRealServers(t *testing.T) {
 			{"0fGK", "an explanation", asking("K", explains("Greeter greets"))},
 			{"<Esc>gd", "the definition", on("class Greeter")},
 			{" s", "the names", listed("greet  method")},
+			{"<Esc>Goputs Greeter.new.gr", "a suggestion", suggests("greet")},
 		}, nil},
 		{"lua-language-server", map[string]string{
 			"a.lua": "--- greet says hello.\nlocal function greet(name)\n      return \"hello \" .. name\nend\n\nprint(greet(\"you\"), missing)\n",

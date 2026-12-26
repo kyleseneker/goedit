@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,75 @@ func TestCall(t *testing.T) {
 				t.Errorf("got %q, error %q", got, msg)
 			}
 		})
+	}
+}
+
+// A server that lags has to show that it has dealt with every change to a file
+// before it hears a question.
+func TestLags(t *testing.T) {
+	const change, other = "textDocument/didChange", "textDocument/didOpen"
+	tests := []struct {
+		name      string
+		lags      bool
+		before    []string // each is sent, or asked if it is "ask"
+		meanwhile string   // sent before the first answer
+		want      []string
+	}{
+		{"a change", true, []string{change, "ask"}, "", []string{change, settle, "ask"}},
+		{"two changes", true, []string{change, change, "ask"}, "", []string{change, change, settle, "ask"}},
+		{"two questions", true, []string{change, "ask", "ask"}, "", []string{change, settle, "ask", "ask"}},
+		{"another change after a question", true, []string{change, "ask", change, "ask"}, "", []string{change, settle, "ask", change, settle, "ask"}},
+		{"another change meanwhile", true, []string{change, "ask"}, change, []string{change, settle, change, settle, "ask"}},
+		{"something else meanwhile", true, []string{change, "ask"}, other, []string{change, settle, other, "ask"}},
+		{"no change", true, []string{other, "ask"}, "", []string{other, "ask"}},
+		{"a server that keeps up", false, []string{change, "ask"}, "", []string{change, "ask"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			here, there := net.Pipe()
+			c := newConn(here, nil, tt.lags)
+			t.Cleanup(c.Close)
+			p := &peer{t, there, bufio.NewReader(there)}
+			heard := make(chan []string)
+			go func() {
+				var all []string
+				for range tt.want {
+					var m message
+					_ = json.Unmarshal([]byte(p.read()), &m)
+					all = append(all, m.Method)
+					if len(m.ID) == 0 {
+						continue
+					}
+					if tt.meanwhile != "" {
+						c.Notify(tt.meanwhile, nil)
+						tt.meanwhile = ""
+					}
+					p.write(fmt.Sprintf(`{"id":%s,"error":{"message":"what's %s?"}}`, m.ID, m.Method))
+				}
+				heard <- all
+			}()
+			for _, method := range tt.before {
+				if method != "ask" {
+					c.Notify(method, nil)
+				} else if err := c.Call(t.Context(), method, nil, nil); err == nil || err.Error() != "what's ask?" {
+					t.Errorf("the answer is %v", err)
+				}
+			}
+			if got := <-heard; !slices.Equal(got, tt.want) {
+				t.Errorf("the server heard %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLagsForever(t *testing.T) {
+	here, there := net.Pipe()
+	c := newConn(here, nil, true)
+	p := &peer{t, there, bufio.NewReader(there)}
+	go func() { p.read(); p.read(); c.Close() }()
+	c.Notify("textDocument/didChange", nil)
+	if err := c.Call(t.Context(), "ask", nil, nil); !errors.Is(err, ErrClosed) {
+		t.Errorf("got %v", err)
 	}
 }
 

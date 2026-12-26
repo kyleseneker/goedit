@@ -50,6 +50,9 @@ type Program struct {
 	// Settings is the answer when it asks what the user has set, whatever it
 	// asks about. Most take null to mean nothing, but some fall over.
 	Settings any
+	// Lags is for a server that answers from before a change to a file if it is
+	// asked right after. It gets a question of no importance in between.
+	Lags bool
 }
 
 // Stream runs a program, and returns a stream to its input and from its output.
@@ -133,7 +136,7 @@ func (c *complaint) String() string {
 // What the server says of its own accord goes to handle, but for questions
 // about settings.
 func Connect(ctx context.Context, stream io.ReadWriteCloser, root string, p Program, handle Handler) (*Server, error) {
-	s := &Server{Conn: NewConn(stream, p.configure(handle)), Encoding: UTF16}
+	s := &Server{Conn: newConn(stream, p.configure(handle), p.Lags), Encoding: UTF16}
 	var hello struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}

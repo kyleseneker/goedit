@@ -35,7 +35,7 @@ var programs = map[string][]lsp.Program{
 		Options: json.RawMessage(`{"settings":{"java":{"signatureHelp":{"enabled":true}}}}`),
 	}},
 	"ruby": {
-		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp"},
+		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp", Lags: true},
 		{Command: []string{"solargraph", "stdio"}, Install: "gem install solargraph"},
 	},
 	"lua":        {{Command: []string{"lua-language-server"}, Install: "https://luals.github.io"}},
