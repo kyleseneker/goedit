@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/kyleseneker/goedit/internal/buffer"
 )
 
 // What a new line is indented with depends on the language, on what the user
@@ -81,10 +79,15 @@ func TestDetectIndent(t *testing.T) {
 		{"comment alignment", "/*\n * a\n */", false, 4},
 		{"blank lines", "  \n   \na", false, 4},
 		{"far too deep", "a\n            b", true, 4},
+		{"text in a string", "package a\n\nvar a = `\n  b\n  c\n  d`\n\nfunc f() {\n\tg()\n}", false, 4},
+		{"text in a comment", "package a\n\n/*\n  b\n  c\n  d */\n\nfunc f() {\n\tg()\n}", false, 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := New(DefaultSettings(), nil).newFile(buffer.FromString(tt.text))
+			e := workspace(t)
+			write(t, "x.go", tt.text)
+			typeKeys(e, ":e x.go<Enter>")
+			v := e.View()
 			if v.ExpandTab != tt.expand || v.ShiftWidth != tt.shift {
 				t.Errorf("got ExpandTab %v, ShiftWidth %d", v.ExpandTab, v.ShiftWidth)
 			}

@@ -72,3 +72,11 @@ func (h *Highlighter) Line(n int) []Span {
 	spans, _ := h.lang.Line(h.line(n), h.states[n])
 	return spans
 }
+
+// Inside reports whether line n starts in a comment or a string that an earlier
+// line began.
+func (h *Highlighter) Inside(n int) (comment, str bool) {
+	h.Line(n)
+	in := h.states[n].in
+	return in == inComment, in == inString
+}

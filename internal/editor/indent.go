@@ -56,8 +56,15 @@ func (f *File) detectIndent() {
 	for i := range min(f.Len(), 2000) {
 		line := f.Line(i)
 		in := text.Indent(line)
+		if in == "" || len(in) == len(line) {
+			continue
+		}
+		if f.colors != nil { // text in a string or a comment goes by rules of its own
+			if comment, str := f.colors.Inside(i); comment || str {
+				continue
+			}
+		}
 		switch {
-		case in == "" || len(in) == len(line):
 		case in[0] == '\t':
 			tabs++
 		case len(in) >= 2: // a single space is usually comment alignment

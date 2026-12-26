@@ -151,3 +151,12 @@ func BenchmarkReadLargeFile(b *testing.B) {
 		NewHighlighter(Named("go"), func(n int) string { return lines[n] }).Line(len(lines) - 1)
 	}
 }
+
+func TestInside(t *testing.T) {
+	d := newDocument("go", "a := `b\nc`\n/* d\ne */ f\ng")
+	for n, want := range []struct{ comment, str bool }{{}, {str: true}, {}, {comment: true}, {}} {
+		if comment, str := d.Inside(n); comment != want.comment || str != want.str {
+			t.Errorf("line %d: got %v, %v", n+1, comment, str)
+		}
+	}
+}
