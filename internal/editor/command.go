@@ -84,6 +84,8 @@ func init() {
 	add(func(e *Editor, _ *View, _ exCommand) { e.add(buffer.New("")) }, "enew")
 	add(splitCommand(false), "sp", "split")
 	add(splitCommand(true), "vs", "vsplit")
+	add(newCommand(false), "new")
+	add(newCommand(true), "vne", "vnew")
 	add(closeCommand, "clo", "close")
 	add(onlyCommand, "on", "only")
 	add(func(e *Editor, _ *View, _ exCommand) { e.cycle(1) }, "bn", "bnext")

@@ -156,11 +156,18 @@ The second key works whether or not `Ctrl` is still held.
 |------|------|
 | `Ctrl-W` `s` | Split, one above the other |
 | `Ctrl-W` `v` | Split side by side |
+| `Ctrl-W` `n` | Split, and start a new file |
 | `Ctrl-W` `h` `j` `k` `l`, or arrows | Go to the window in that direction |
 | `Ctrl-W` `w` `p` | Go to the next or previous window |
 | `Ctrl-W` `c` | Close this window |
 | `Ctrl-W` `o` | Close all the others |
 | `Ctrl-W` `q` | The same as `:q` |
+| `Ctrl-W` `+` `-` | Make this window higher or lower by a row, or with a count, by that many |
+| `Ctrl-W` `>` `<` | Make it wider or narrower |
+| `Ctrl-W` `_` | Make it as high as it can be, or with a count, that many rows |
+| `Ctrl-W` <code>&#124;</code> | Make it as wide as it can be, or with a count, that many columns |
+| `Ctrl-W` `=` | Make all windows the same size again |
+| `Ctrl-W` `H` `J` `K` `L` | Move it to the left, bottom, top, or right edge of the screen |
 
 ### Files
 

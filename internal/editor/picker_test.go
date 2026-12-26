@@ -149,7 +149,7 @@ func TestChoosing(t *testing.T) {
 		{"open file", ":e a<Enter>:e b<Enter> ba<Enter>", "a:1 1"},
 		{"open file closed since", ":e a<Enter>:e b<Enter> ba<Esc>:b a<Enter>:bd<Enter> '<Enter>", "b:1 1"},
 		{"back to a file closed since", ":e a<Enter> /needle<Enter>:b a<Enter>:bd<Enter><C-o>", "sub/deep.txt:2 1"},
-		{"no room", ":e a<Enter>:sp<Enter>:sp<Enter>:sp<Enter><C-p>dt<C-s>", "a:1 3 Not enough room"},
+		{"no room", ":e a<Enter>" + strings.Repeat(":sp<Enter>", 20) + "<C-p>dt<C-s>", "a:1 5 Not enough room"},
 		{"no word", ":e a<Enter>dd *", "a:1 1 No word under the cursor"},
 		{"no list", ":e a<Enter> '", "a:1 1 No list to go back to"},
 	}

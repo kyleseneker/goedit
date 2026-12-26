@@ -60,6 +60,8 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 - [`cgn`](searching.md#changing-matches-one-by-one) and `.` change one match after another. `&` repeats the last `:s`.
 - `g;` goes back to [what you last changed](editing.md#going-back), and `gi` carries on typing there.
 - `[{`, `50%`, `g*`, and `Ctrl-]` work as in Vim.
+- Windows can [change size](files-and-windows.md#sizes-and-places) and move to an edge of the screen, and `:new` splits
+  off an empty one.
 - `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
   the one before.
 

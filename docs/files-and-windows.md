@@ -57,6 +57,7 @@ A window shows a file. Split one to see two files, or two parts of the same file
 |------|---------|------|
 | `Ctrl-W` `s` | `:sp` | Split, one above the other |
 | `Ctrl-W` `v` | `:vs` | Split side by side |
+| `Ctrl-W` `n` | `:new` | Split, and start a new file |
 | `Ctrl-W` `h` `j` `k` `l` | | Go to the window in that direction |
 | `Ctrl-W` `w` | | Go to the next window |
 | `Ctrl-W` `c` | `:clo` | Close this window |
@@ -65,6 +66,23 @@ A window shows a file. Split one to see two files, or two parts of the same file
 `:sp name` and `:vs name` open a file in the new window. You can keep `Ctrl` held for the second key.
 
 Closing a window doesn't close its file. `:ls` still lists it.
+
+### Sizes and Places
+
+Put a count before `Ctrl-W` to change a window by more than one row or column: `5` `Ctrl-W` `+` makes it five rows
+higher.
+
+| Keys | Does |
+|------|------|
+| `Ctrl-W` `+` `-` | Make this window higher or lower |
+| `Ctrl-W` `>` `<` | Make it wider or narrower |
+| `Ctrl-W` `_` | Make it as high as it can be |
+| `Ctrl-W` <code>&#124;</code> | Make it as wide as it can be |
+| `Ctrl-W` `=` | Make all windows the same size again |
+| `Ctrl-W` `H` `J` `K` `L` | Move it to the left, bottom, top, or right edge of the screen |
+
+Two windows one above the other become two side by side with `Ctrl-W` `H`, and `Ctrl-W` `K` turns them back. Opening or
+closing a window evens out the ones next to it.
 
 ## What You've Changed
 

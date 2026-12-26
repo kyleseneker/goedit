@@ -168,7 +168,7 @@ func TestHelp(t *testing.T) {
 		{"back to the first topic", ":h ctrl-o<Enter><Enter>:h tabstop<Enter><Enter><C-o>", "", "Help: Keys", "`Ctrl-O` `Tab`", 2, 3},
 		{"another topic in the same page", ":h ctrl-o<Enter><Enter>:h zt<Enter><Enter>", "", "Help: Keys", "`zt` `zz` `zb`", 2, 2},
 		{"all closed", ":h ctrl-o<Enter><Enter>:h tabstop<Enter><Enter>:q<Enter>", "", "[No Name]", "", 1, 1},
-		{"no room", strings.Repeat(":sp<Enter>", 20) + ":h ctrl-o<Enter><Enter>", "", "Help: Keys", "`Ctrl-O` `Tab`", 7, 2},
+		{"no room", strings.Repeat(":sp<Enter>", 20) + ":h ctrl-o<Enter><Enter>", "", "Help: Keys", "`Ctrl-O` `Tab`", 12, 2},
 		{"written in", ":h ctrl-o<Enter><Enter>ggdG:h zt<Enter><Enter>", "", "Help: Keys", "", 2, 2},
 		{"written in and closed", ":h ctrl-o<Enter><Enter>ggdG:q<Enter>:h zt<Enter><Enter>", "", "Help: Keys", "`zt` `zz` `zb`", 2, 2},
 	}

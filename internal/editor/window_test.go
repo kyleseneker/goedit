@@ -1,7 +1,9 @@
 package editor
 
 import (
+	"cmp"
 	"fmt"
+	"math/rand"
 	"strings"
 	"testing"
 )
@@ -75,11 +77,136 @@ func TestWindows(t *testing.T) {
 	}
 }
 
+// sizes returns the size of each window, with the focused one in brackets.
+func sizes(e *Editor) string {
+	var all []string
+	for _, w := range e.Windows() {
+		s := fmt.Sprintf("%dx%d", w.W, w.H)
+		if w.Focused {
+			s = "[" + s + "]"
+		}
+		all = append(all, s)
+	}
+	return strings.Join(all, " ")
+}
+
+func TestWindowSizes(t *testing.T) {
+	tests := []struct{ keys, want string }{
+		{"<C-w>s<C-w>+", "[41x11] 41x9"},
+		{"<C-w>s3<C-w>+", "[41x13] 41x7"},
+		{"<C-w>s3<C-w>-", "[41x7] 41x13"},
+		{"<C-w>s99<C-w>+", "[41x18] 41x2"},
+		{"<C-w>s99<C-w>-", "[41x2] 41x18"},
+		{"<C-w>s<C-w>j3<C-w>+", "41x7 [41x13]"},
+		{"<C-w>s<C-w>j3<C-w>-", "41x13 [41x7]"},
+		{"<C-w>s<C-w>_", "[41x18] 41x2"},
+		{"<C-w>s5<C-w>_", "[41x6] 41x14"},
+		{"<C-w>s5<C-w>_<C-w>=", "[41x10] 41x10"},
+		{"<C-w>v<C-w>>", "[21x20] 19x20"},
+		{"<C-w>v4<C-w><lt>", "[16x20] 24x20"},
+		{"<C-w>v<C-w>|", "[35x20] 5x20"},
+		{"<C-w>v10<C-w>|", "[10x20] 30x20"},
+		{"<C-w>s<C-w>s<C-w>_", "[41x16] 41x2 41x2"},
+		{"<C-w>s<C-w>s<C-w>j<C-w>_", "41x2 [41x16] 41x2"},
+		{"<C-w>s<C-w>s<C-w>j9<C-w>+", "41x2 [41x16] 41x2"},
+		{"<C-w>s<C-w>s4<C-w>+", "[41x10] 41x3 41x7"},
+		{"a column in a row", "[20x13] 20x13 41x7"},
+		{"room for the windows in it", "20x2 [20x2] 20x4 41x16"},
+		{"<C-w>v<C-w>v<C-w>L", "13x20 13x20 [13x20]"},
+		{"<C-w>v<C-w>s<C-w>H", "[13x20] 13x20 13x20"},
+		{"<C-w>s<C-w>s2<C-w>_<C-w>v<C-w>s", "[20x2] 20x2 20x4 41x9 41x7"},
+		{"splitting evens them out", "[41x6] 41x7 41x7"},
+		{"and so does closing", "[41x10] 41x10"},
+		{"only one", "[41x20]"},
+		{"only the other way", "[20x20] 20x20"},
+	}
+	keys := map[string]string{
+		"a column in a row":          "<C-w>s<C-w>v3<C-w>+",
+		"room for the windows in it": "<C-w>s<C-w>v<C-w>s<C-w>l<C-w>j<C-w>_<C-w>k99<C-w>-",
+		"splitting evens them out":   "<C-w>s5<C-w>+<C-w>s",
+		"and so does closing":        "<C-w>s<C-w>s5<C-w>+<C-w>c",
+		"only one":                   "<C-w>+<C-w>=",
+		"only the other way":         "<C-w>v<C-w>+",
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := open(t, "one")
+			e.Resize(41, 20)
+			typeKeys(e, cmp.Or(keys[tt.keys], tt.keys))
+			if got := sizes(e); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+
+	e := open(t, "one")
+	e.Resize(41, 20)
+	typeKeys(e, "<C-w>s5<C-w>+")
+	if e.Resize(41, 40); sizes(e) != "[41x30] 41x10" {
+		t.Errorf("in a larger terminal: %s", sizes(e))
+	}
+}
+
+func TestMoveToEdge(t *testing.T) {
+	tests := []struct{ keys, want string }{
+		{"<C-w>s<C-w>H", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb"},
+		{"<C-w>s<C-w>L", "aaaaaa|BBBBBB aaaaaa|BBBBBB aaaaaa|BBBBBB aaaaaa|BBBBBB"},
+		{"<C-w>v<C-w>K", "AAAAAAAAAAAAA AAAAAAAAAAAAA bbbbbbbbbbbbb bbbbbbbbbbbbb"},
+		{"<C-w>v<C-w>J", "aaaaaaaaaaaaa aaaaaaaaaaaaa BBBBBBBBBBBBB BBBBBBBBBBBBB"},
+		{"<C-w>s<C-w>J", "aaaaaaaaaaaaa aaaaaaaaaaaaa BBBBBBBBBBBBB BBBBBBBBBBBBB"},
+		{"<C-w>s<C-w>v<C-w>H", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|cccccc AAAAAA|cccccc"},
+		{"<C-w>v<C-w>s<C-w>l<C-w>J", "aaaaaa|CCCCCC aaaaaa|CCCCCC bbbbbb|CCCCCC bbbbbb|CCCCCC"}, // no room
+		{"<C-w>H", "AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := open(t, "one")
+			e.Resize(13, 4)
+			if typeKeys(e, tt.keys); layout(e) != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", layout(e), tt.want)
+			}
+		})
+	}
+}
+
+// Whatever happens to them, the windows cover the screen but for the columns
+// between them, and none gets too small.
+func TestWindowsFillTheScreen(t *testing.T) {
+	keys := strings.Fields("s v s v c h j k l w + - 9+ 9- > < 9> 9< _ | 4_ 9| = H J K L o n")
+	r := rand.New(rand.NewSource(1))
+	for range 200 {
+		e := open(t, "one")
+		e.Resize(60, 30)
+		typed := ""
+		for range 25 {
+			k := keys[r.Intn(len(keys))]
+			count := strings.TrimRight(k, "+-<>_|")
+			if k != "" && k[0] >= '0' && k[0] <= '9' {
+				k = count + "<C-w>" + strings.TrimPrefix(k, count)
+			} else {
+				k = "<C-w>" + k
+			}
+			typed += k
+			typeKeys(e, k)
+		}
+		area, apart := 0, strings.Count(layout(e), "|")
+		for _, w := range e.Windows() {
+			area += w.W * w.H
+			if w.W < minWidth || w.H < minHeight {
+				t.Errorf("%s: a window of %dx%d", typed, w.W, w.H)
+			}
+		}
+		if area+apart != 60*30 {
+			t.Errorf("%s: the windows cover %d, and %d are between them", typed, area, apart)
+		}
+	}
+}
+
 func TestWindowMessages(t *testing.T) {
 	runMessages(t, "a", []messageTest{
 		{":close<Enter>", "This is the only window", true},
-		{"<C-w>s<C-w>s<C-w>s<C-w>s", "Not enough room", true},
-		{"<C-w>v<C-w>v<C-w>v<C-w>v", "Not enough room", true},
+		{strings.Repeat("<C-w>s", 20), "Not enough room", true},
+		{strings.Repeat("<C-w>v", 20), "Not enough room", true},
 	})
 }
 
@@ -127,6 +254,9 @@ func TestWindowsAndFiles(t *testing.T) {
 		total      int
 		quit       bool
 	}{
+		{"a new file", ":e a<Enter><C-w>n", "[[No Name]] a", 2, false},
+		{"with a command", ":e a<Enter>:vnew<Enter>", "[[No Name]] a", 2, false},
+		{"with a name", ":e a<Enter>:new b<Enter>", "[b] a", 2, false},
 		{"split onto another file", ":e a<Enter>:sp b<Enter>", "[b] a", 2, false},
 		{"vertical", ":e a<Enter>:vs b<Enter>", "[b] a", 2, false},
 		{"file already in a window", ":e a<Enter>:sp b<Enter>:e a<Enter>", "[a] a", 2, false},

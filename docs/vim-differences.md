@@ -43,3 +43,5 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Folds, tabs, and spell checking.
 - `:!`, and anything else that runs another program.
 - Undo history after you close a file.
+- Some keys that few people use: `gp`, `ga`, `gx`, `g?`, `gw`, `]p`, `[[`, `]]`, `]m`, `q:`, and `U`. Nor can you swap two
+  windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.

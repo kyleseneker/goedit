@@ -74,6 +74,8 @@ Type these after `:`. The short and long names do the same thing.
 |---------|-----------|------|
 | `:sp` | `:split` | Split, one above the other; `:sp name` opens a file there |
 | `:vs` | `:vsplit` | Split side by side; `:vs name` opens a file there |
+| `:new` | | Split, and start a new file; `:new name` is the same as `:sp name` |
+| `:vne` | `:vnew` | Split side by side, and start a new file |
 | `:clo` | `:close` | Close this window |
 | `:on` | `:only` | Close all the others |
 
