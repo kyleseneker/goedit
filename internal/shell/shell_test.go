@@ -183,3 +183,28 @@ func TestNoTerminal(t *testing.T) {
 		}
 	}
 }
+
+// A program in the current folder only runs for those who ask for that one, as
+// what is in there can be anyone's.
+func TestOnlyFromPath(t *testing.T) {
+	t.Setenv("NoDefaultCurrentDirectoryInExePath", "") // which puts it back afterwards
+	t.Chdir(t.TempDir())
+	name, program := "sort", "#!/bin/sh\necho not the real one\n"
+	if runtime.GOOS == "windows" {
+		name, program = "sort.bat", "@echo not the real one\r\n"
+	}
+	if err := os.WriteFile(name, []byte(program), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	OnlyFromPath()
+	tests := []struct{ line, want string }{
+		{"sort", "a\nb\n"},
+		{Here + "sort", "not the real one\n"},
+	}
+	for _, tt := range tests {
+		got, err := Filter(t.Context(), tt.line, "b\na\n")
+		if got = strings.ReplaceAll(got, "\r\n", "\n"); err != nil || got != tt.want {
+			t.Errorf("%s gave %q (%v), want %q", tt.line, got, err, tt.want)
+		}
+	}
+}
