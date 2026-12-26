@@ -53,6 +53,23 @@ jobs:
           get before "$releases/download/$before"
           now/goedit --version
           before/goedit --version
+      - name: Install and update it with the commands in the docs
+        env:
+          FILE: ${{ matrix.file }}
+        run: |
+          # The first block in the page for a shell has the commands for it.
+          commands() { awk -v start='```'"$1" '$0 == start { on = 1; next } on && /^```/ { exit } on' docs/install.md; }
+          mkdir install
+          if [ "$RUNNER_OS" = Windows ]; then
+            commands powershell | sed "s/goedit_windows_amd64.zip/$FILE/" > install/it.ps1
+            run() { powershell -ExecutionPolicy Bypass -Command '$ErrorActionPreference = "Stop"; ./it.ps1'; }
+          else
+            commands bash | sed "s/goedit_darwin_arm64.tar.gz/$FILE/" > install/it.sh
+            run() { sh -e it.sh; }
+          fi
+          cd install && cat it.* && run && run
+          command -v goedit
+          [ "$(goedit --version)" = "$(../now/goedit --version)" ]
       - run: go test -v -run TestInTerminal .
         env:
           GOEDIT_TO_TRY: ${{ github.workspace }}/now/goedit${{ runner.os == 'Windows' && '.exe' || '' }}
