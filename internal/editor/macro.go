@@ -99,13 +99,28 @@ func runMacro(e *Editor, _ *View, c command) {
 	}
 	e.lastMacro = name
 	e.macroDepth++
-	for i := 0; i < c.times() && !e.failed; i++ {
-		if name == ":" {
-			e.execute(r.Text)
-		} else {
-			e.asOne(func() { e.feed(keys) })
+	e.undoneAsOne(func() {
+		for i := 0; i < c.times() && !e.failed; i++ {
+			if name == ":" {
+				e.execute(r.Text)
+			} else {
+				e.asOne(func() { e.feed(keys) })
+			}
 		}
-	}
+	})
 	e.macroDepth--
 	e.unrepeatable = true
+}
+
+// undoneAsOne runs something that presses keys the user didn't, so that a single
+// "u" takes back whatever they change.
+func (e *Editor) undoneAsOne(f func()) {
+	last := map[*File]int{}
+	for _, file := range e.files {
+		last[file] = file.Undoable()
+	}
+	f()
+	for _, file := range e.files {
+		file.Join(last[file])
+	}
 }

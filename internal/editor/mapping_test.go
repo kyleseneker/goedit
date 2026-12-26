@@ -78,6 +78,7 @@ func TestMappings(t *testing.T) {
 		{"in a macro", "nmap Q dw", "|a b c d", "qaQq2@a", "|d"},
 		{"a macro in it", "nmap Q @a", "|a b c d", "qadwqQQ", "|d"},
 		{"undone", "nmap Q dw", "|a b", "Qu", "|a b"},
+		{"undone in one go", "nmap Q xxA!<Esc>x0x", "|abcde", "xQu", "|bcde"},
 
 		{"replaced", "nmap Q x\nnmap Q dw", "|ab c", "Q", "|c"},
 		{"forgotten", "nmap x dw\nnunmap x", "|ab c", "x", "|b c"},

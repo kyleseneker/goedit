@@ -2,6 +2,7 @@ package buffer
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -215,6 +216,64 @@ func TestChangesAreToldApart(t *testing.T) {
 		if s.do(); b.Undoable() != s.undoable || b.Redoable() != s.redoable {
 			t.Errorf("step %d: %d could be undone and %d redone, want %d and %d", i, b.Undoable(), b.Redoable(), s.undoable, s.redoable)
 		}
+	}
+}
+
+// Every step types a letter, undoes ("<"), redoes (">"), or saves ("!").
+func TestJoin(t *testing.T) {
+	tests := []struct{ name, before, then, want string }{
+		{"nothing", "", "", "-!"},
+		{"nothing new", "ab", "", "ab a -!"},
+		{"one change", "a", "b", "ab a -!"},
+		{"several", "ab", "cde", "abcde ab a -!"},
+		{"from the start", "", "abc", "abc -!"},
+		{"undone in between", "ab", "cd<e", "abce ab a -!"},
+		{"undone further", "abc", "<<de", "ade a -!"},
+		{"only undone", "abc", "<", "ab a -!"},
+		{"redone", "abc<<", ">", "ab a -!"},
+		{"saved before", "a!", "bcd", "abcd a! -"},
+		{"saved in between", "a", "bc!de", "abcde abc! a -"},
+		{"saved after the first", "a", "b!cd", "abcd ab! a -"},
+		{"saved at the end", "a", "bcd!", "abcd! a -"},
+		{"saved, and undone since", "ab!<", "cd", "acd a -"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := FromString("")
+			do := func(steps string) {
+				for _, s := range steps {
+					switch s {
+					case '<':
+						b.Undo()
+					case '>':
+						b.Redo()
+					case '!':
+						b.saved()
+					default:
+						b.Insert(b.End(), string(s))
+					}
+				}
+			}
+			do(tt.before)
+			last := b.Undoable()
+			do(tt.then)
+			b.Join(last)
+			state := func() string { return cmp.Or(b.Line(0), "-") + map[bool]string{false: "!"}[b.Modified()] }
+			states := []string{state()}
+			for b.Undoable() != 0 {
+				b.Undo()
+				states = append(states, state())
+			}
+			got := strings.Join(states, " ")
+			if got != tt.want {
+				t.Errorf("undoing goes through %q, want %q", got, tt.want)
+			}
+			for _, want := range slices.Backward(states[:len(states)-1]) {
+				if b.Redo(); state() != want {
+					t.Errorf("redoing gives %q, want %q", state(), want)
+				}
+			}
+		})
 	}
 }
 

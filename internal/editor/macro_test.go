@@ -38,6 +38,27 @@ func TestMacros(t *testing.T) {
 	})
 }
 
+func TestUndoMacro(t *testing.T) {
+	tests := []struct{ name, text, keys, want string }{
+		{"all it did", "|abc\nabc\nabc", "qaxjxq@au", "bc\n|bc\nabc"},
+		{"every time it ran", "|a\na\na\na", "qaAx<Esc>jq3@au", "ax\n|a\na\na"},
+		{"one that runs another", "|abcdefghijk", "qaxxqqb@axq@bu", "|fghijk"},
+		{"what came before it", "|abcd", "xqaxxqu", "|cd"},
+		{"a command", "|a\na\na\na", ":d<Enter>3@:u", "|a\na\na"},
+		{"and back", "|abcdef", "qaxxq@au<C-r>", "|ef"},
+		{"what it undid is undone", "|abcdef", "qaxxuq@au", "|bcdef"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			typeKeys(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMacroThatRunsItselfStops(t *testing.T) {
 	e := open(t, "|")
 	typeKeys(e, "qaix<Esc>@aq9@a")

@@ -129,7 +129,8 @@ and `<` work the same way. A count goes further out: `d2i(` works on the second 
 make the same change.
 
 `u` undoes and `Ctrl-R` redoes. Everything typed between entering Insert mode and pressing `Esc` counts as one
-change, unless you press `Ctrl-O` on the way.
+change, unless you press `Ctrl-O` on the way. So does everything that a [macro](#macros) or a
+[key mapping](configuration.md#key-mappings) does.
 
 ## Selecting First
 

@@ -348,6 +348,36 @@ func (b *Buffer) saved() {
 	b.savedAt = len(b.undo)
 }
 
+// Join makes everything that Undo would revert before it gets to the change with
+// the given number, or to the start, into a single change. If the text was saved
+// on the way, undo still stops there.
+func (b *Buffer) Join(number int) {
+	first := len(b.undo)
+	for first > 0 && b.undo[first-1].id > number {
+		first--
+	}
+	if first < b.savedAt && b.savedAt <= len(b.undo) {
+		b.join(first, b.savedAt)
+		first++
+		b.savedAt = first
+	}
+	b.join(first, len(b.undo))
+}
+
+// join makes one change of the ones from first up to last.
+func (b *Buffer) join(first, last int) {
+	if last-first < 2 {
+		return
+	}
+	all := b.undo[first:last]
+	b.changes++
+	one := change{id: b.changes, before: all[0].before, format: all[0].format}
+	for _, c := range all {
+		one.edits = append(one.edits, c.edits...)
+	}
+	b.undo = slices.Replace(b.undo, first, last, one)
+}
+
 // Undoable returns a number for the change that Undo would revert, which no
 // other change to the buffer has, or 0 if there is none.
 func (b *Buffer) Undoable() int { return lastID(b.undo) }

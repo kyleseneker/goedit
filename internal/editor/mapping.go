@@ -99,11 +99,13 @@ func (e *Editor) resolve(keys []Key, final bool) {
 			continue
 		}
 		e.mapped = true
-		for _, k := range m.to {
-			if !e.failed {
-				e.do(k)
+		e.undoneAsOne(func() {
+			for _, k := range m.to {
+				if !e.failed {
+					e.do(k)
+				}
 			}
-		}
+		})
 		e.mapped = false
 		keys = keys[len(m.from):]
 	}
