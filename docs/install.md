@@ -55,6 +55,7 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 - `Ctrl-R` puts in a register while you type, and `:reg` lists them.
 - `(` and `)` move by sentences, and `is` and `it` are [text objects](editing.md#text-objects) for sentences and tags.
 - `=` [indents code](editing.md#indenting-code) by the brackets around it.
+- `gq` [fills paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth`.
 - `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
   the one before.
 

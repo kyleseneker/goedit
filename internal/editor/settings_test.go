@@ -26,12 +26,14 @@ func TestSettings(t *testing.T) {
 		{"expandtab", "", false, func(e *Editor) bool { return e.ExpandTab && e.View().ExpandTab }},
 		{"ts=8", "", false, func(e *Editor) bool { return e.TabWidth == 8 && e.View().TabWidth == 8 }},
 		{"sw=2", "", false, func(e *Editor) bool { return e.ShiftWidth == 2 && e.View().ShiftWidth == 2 }},
+		{"tw=100", "", false, func(e *Editor) bool { return e.TextWidth == 100 && e.ShiftWidth == 4 }},
 
 		{"nu?", "nu", false, nil},
 		{"rnu?", "nornu", false, nil},
 		{"et?", "noet", false, nil},
 		{"ts?", "ts=4", false, nil},
 		{"shiftwidth", "shiftwidth=4", false, nil},
+		{"textwidth?", "textwidth=80", false, nil},
 		{"filetype", "filetype=text", false, nil},
 		{"filetype=sql ft?", "ft=sql", false, nil},
 
@@ -43,6 +45,8 @@ func TestSettings(t *testing.T) {
 		{"ts=0", "ts must be a number from 1 to 32", true, nil},
 		{"ts=99", "ts must be a number from 1 to 32", true, nil},
 		{"ts=x", "ts must be a number from 1 to 32", true, nil},
+		{"tw=0", "tw must be a number from 1 to 1000", true, nil},
+		{"tw=1001", "tw must be a number from 1 to 1000", true, nil},
 		{"ft=zap", "Unknown file type: zap", true, nil},
 		{"zap nonumber", "Unknown setting: zap", true, func(e *Editor) bool { return e.Number }},
 	}

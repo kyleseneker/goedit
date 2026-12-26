@@ -54,6 +54,7 @@ An operator acts on whatever the motion after it covers:
 | `y` | Yank, which means copy |
 | `>` `<` | Indent, unindent |
 | `=` | [Indent by the brackets](#indenting-code) around the lines |
+| `gq` | [Fill paragraphs](#filling-paragraphs) of text or comments |
 | `gu` `gU` `g~` | Lower case, upper case, swap case |
 | `gc` | Turn lines into comments, or back if they all are already |
 
@@ -73,6 +74,23 @@ makes sense, such as arguments that start below each other.
 This works in Go, Rust, C, C++, Java, JavaScript, TypeScript, CSS, and JSON, without a language server. Tags in JSX aren't
 laid out: they only move along with the code around them. In other languages, use `>` and `<`, or have the language server
 [format the file](code.md#changing-code) with `Space` `=`.
+
+## Filling Paragraphs
+
+`gq` moves words from line to line until each is as full as it can be. `gqip` does the paragraph you're in, `gqq` one
+line, and `gggqG` the whole file. It's for text and comments that got ragged as you changed them.
+
+A line can be 80 columns wide, unless you say `:set textwidth=100`. In commit messages it's never more than 72. Lines
+don't break by themselves while you type.
+
+It knows its way around:
+
+- Comments keep their `//`, `#`, or `*`, and items in lists stay apart, with their text below each other.
+- Headings, tables, and code stay as they are, in Markdown and in comments.
+- In Python, docstrings count as text, but no other strings do.
+- The lines where a `/* */` comment or a docstring starts and ends stay as they are.
+
+Code itself isn't text: if there's nothing else in what you picked, `gq` says so and changes nothing.
 
 ## Text Objects
 

@@ -51,6 +51,8 @@ func (e *Editor) number(name string) *int {
 		return &e.TabWidth
 	case "shiftwidth", "sw":
 		return &e.ShiftWidth
+	case "textwidth", "tw":
+		return &e.TextWidth
 	}
 	return nil
 }
@@ -129,17 +131,22 @@ func (e *Editor) setOne(v *View, arg string) bool {
 	}
 	if n := e.number(name); n != nil {
 		width, err := strconv.Atoi(value)
+		most := 32
+		if n == &e.TextWidth {
+			most = 1000
+		}
 		if !hasValue {
 			return e.showSetting(v, name)
 		}
-		if err != nil || width < 1 || width > 32 {
-			e.fail(name + " must be a number from 1 to 32")
+		if err != nil || width < 1 || width > most {
+			e.fail(fmt.Sprintf("%s must be a number from 1 to %d", name, most))
 			return false
 		}
 		*n = width
-		if n == &e.TabWidth {
+		switch n {
+		case &e.TabWidth:
 			v.TabWidth = width
-		} else {
+		case &e.ShiftWidth:
 			v.ShiftWidth, e.choseWidth = width, true
 		}
 		return true
@@ -174,9 +181,12 @@ func (e *Editor) showSetting(v *View, name string) bool {
 		return true
 	}
 	if n := e.number(name); n != nil {
-		width := v.ShiftWidth
-		if n == &e.TabWidth {
+		width := *n
+		switch n { // these can differ from file to file
+		case &e.TabWidth:
 			width = v.TabWidth
+		case &e.ShiftWidth:
+			width = v.ShiftWidth
 		}
 		e.info(name + "=" + strconv.Itoa(width))
 		return true

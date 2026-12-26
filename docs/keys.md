@@ -70,6 +70,7 @@ Follow one with a motion or a text object, or double it for whole lines. In Visu
 | `y` | `yy` | Copy |
 | `>` `<` | `>>` `<<` | Indent, unindent |
 | `=` | `==` | [Indent by the brackets](editing.md#indenting-code) around the lines, in languages that have them |
+| `gq` | `gqq` | [Fill paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth` |
 | `gu` `gU` `g~` | `gugu` `gUgU` `g~g~` | Lower case, upper case, swap case |
 | `gc` | `gcc` | Turn lines into comments, or back |
 

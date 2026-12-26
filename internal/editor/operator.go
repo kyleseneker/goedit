@@ -24,6 +24,7 @@ func init() {
 	}
 	operators["gc"] = toggleComments
 	operators["="] = reindent
+	operators["gq"] = reflow
 	for name, f := range cases {
 		operators[name] = func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, f) }
 	}
