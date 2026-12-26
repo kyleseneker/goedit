@@ -44,6 +44,15 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
+## What Isn't Released Yet
+
+These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
+
+- Commands for lines: `:m`, `:t`, `:sort`, `:g`, `:v`, and `:norm`. [They're listed here](commands.md#editing).
+- `:r name`, and `:2,5w name` to save part of a file.
+
+To get them now, install `@main` or build from source.
+
 ## From Source
 
 ```bash

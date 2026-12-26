@@ -38,7 +38,8 @@ type File struct {
 	real struct{ of, path string } // see File.realPath
 
 	marks  map[string]buffer.Pos
-	parked *View // from the last window to stop showing it, to come back to
+	follow *follow // lines that something is still to be done on
+	parked *View   // from the last window to stop showing it, to come back to
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
@@ -95,6 +96,9 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 		f.colors.Edited(c.From.Line, c.To.Line, c.End.Line)
 	}
 	f.doc.edited(f, c)
+	if f.follow != nil {
+		f.follow.changed(c)
+	}
 	if g := e.suggest; g != nil && g.file == f && c.To.Before(g.start) {
 		g.start, g.word = c.Adjust(g.start), c.Adjust(g.word)
 	}

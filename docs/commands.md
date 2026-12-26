@@ -30,10 +30,11 @@ Type these after `:`. The short and long names do the same thing.
 
 | Command | Long Name | Does |
 |---------|-----------|------|
-| `:w` | `:write` | Save; `:w name` saves a copy |
+| `:w` | `:write` | Save; `:w name` saves a copy, and `:2,5w name` only those lines |
 | `:wa` | `:wall` | Save every file that has changed |
 | `:e name` | `:edit` | Open a file, or list the files in a folder |
 | `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes, and `u` brings them back |
+| `:r name` | `:read` | Put what another file holds below this line |
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
@@ -75,10 +76,46 @@ Type these after `:`. The short and long names do the same thing.
 | `:d` | `:delete` | Delete lines; `:d a` keeps them in register `a` |
 | `:y` | `:yank` | Copy lines; `:y a` puts them in register `a` |
 | `:>` `:<` | | Indent, unindent lines |
+| `:m 12` | `:move` | Move lines below line 12; `:m 0` puts them at the top, and `:m +1` moves this line down |
+| `:t 12` | `:co`, `:copy` | Copy lines below line 12; `:t .` doubles this one |
+| `:sor` | `:sort` | [Sort](#sorting) every line, or those in a range |
+| `:g/pattern/d` | `:global` | Run a command on [each line that matches](#on-every-matching-line) |
+| `:v/pattern/d` | `:vglobal` | Run it on each line that doesn't; `:g!` is the same |
+| `:norm keys` | `:normal` | Type keys in Normal mode, on each line if there's a range |
 | `:u` | `:undo` | Undo |
 | `:red` | `:redo` | Redo |
 
-These work on the current line unless you give a [range](#ranges). `:u` and `:red` don't take one.
+Except for `:sort`, `:g`, and `:v`, these work on the current line unless you give a [range](#ranges). `:u` and `:red`
+don't take one.
+
+### Sorting
+
+`:sort` puts lines in order, and `:sort!` in reverse. Letters after it change how:
+
+| Letter | Does |
+|--------|------|
+| `i` | Treat capitals and small letters alike |
+| `n` | Go by the first number in each line; lines without one come first |
+| `u` | Drop lines that are there already |
+
+A pattern skips part of each line, so `:sort /.*,/` goes by what comes after the last comma. With `r`, it goes by what
+matches instead: `:sort /\d+/ r`.
+
+### On Every Matching Line
+
+`:g/pattern/command` goes to each line that matches and runs a command there. One `u` undoes it all.
+
+| Command | Does |
+|---------|------|
+| `:g/TODO/d` | Delete every line with `TODO` in it |
+| `:v/TODO/d` | Delete all the others |
+| `:g/^import/m 0` | Move every line that starts with `import` to the top |
+| `:g/name/s/old/new/` | Replace, but only in lines with `name` in them |
+| `:g/^func/norm A // checked` | Type something at the end of each one |
+| `:g/TODO/` | List them to choose from |
+
+The [patterns](searching.md#patterns) are the same as for `/`. In `:norm`, `<Esc>` and `<Enter>` stand for those keys.
+If the keys end in the middle of something, `Esc` is pressed for you.
 
 ## Settings
 
@@ -116,5 +153,3 @@ line 42.
 | `$-1` | The last line but one |
 
 `3:` starts the command with `.,.+2`, which is three lines from the current one.
-
-`:w` doesn't take a range, because writing part of a file isn't supported.

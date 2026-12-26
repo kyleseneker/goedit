@@ -74,7 +74,10 @@ func TestCommandMessages(t *testing.T) {
 		{":s/a/b/é<Enter>", "Unknown flag: é (there are only c, g and i)", true},
 		{":s/a/b/x/g<Enter>", "Unknown flag: x (there are only c, g and i)", true},
 		{":s/a/b/g/i<Enter>", "Unknown flag: / (there are only c, g and i)", true},
-		{":1,2w<Enter>", "isn't supported", true},
+		{":1,2w<Enter>", "Say which other file these lines go in", true},
+		{":r<Enter>", "Usage: :r name", true},
+		{":r no/such<Enter>", "Can't read no/such: there's no such file", true},
+		{":r .<Enter>", "Can't read .: . is a directory", true},
 		{":e<Enter>", "No file name", true},
 		{":b<Enter>", "No such file", true},
 		{":b 9<Enter>", "No such file: 9", true},
@@ -250,6 +253,78 @@ func TestReloadOfUnreadableFile(t *testing.T) {
 	}
 	if got := e.View().Line(0); got != "aaa" {
 		t.Errorf("the text was lost; have %q", got)
+	}
+}
+
+func TestSavePart(t *testing.T) {
+	tests := []struct {
+		name, keys string
+		want       string // what is in the file
+		message    string
+		quit       bool
+	}{
+		{"lines", ":2,3w new<Enter>", "two\r\nthree\r\n", `"new" saved, 2 lines`, false},
+		{"a selection", "jV:w new<Enter>", "two\r\n", `"new" saved, 1 line`, false},
+		{"up to the end, which has no line break", ":3,$w new<Enter>", "three\r\nfour", `"new" saved, 2 lines`, false},
+		{"over another file", ":1w! old<Enter>", "one\r\n", `"old" saved, 1 line`, false},
+		{"not over another file", ":1w old<Enter>", "old\n", "Can't save old: file already exists (add ! to overwrite)", false},
+		{"not over itself", ":1w! a<Enter>", "", "Say which other file these lines go in, as in :2,5w name", false},
+		{"and quit", ":1wq new<Enter>", "one\r\n", `"new" saved, 1 line`, true},
+		{"not and quit", ":1wq old<Enter>", "old\n", "Can't save old: file already exists (add ! to overwrite)", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			const text = "one\r\ntwo\r\nthree\r\nfour"
+			e := workspace(t)
+			write(t, "a", text)
+			write(t, "old", "old\n")
+			if err := e.Open("a"); err != nil {
+				t.Fatal(err)
+			}
+			typeKeys(e, tt.keys)
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			name := "new"
+			if strings.Contains(tt.keys, "old") {
+				name = "old"
+			}
+			if tt.want != "" && contents(t, name) != tt.want {
+				t.Errorf("%s holds %q, want %q", name, contents(t, name), tt.want)
+			}
+			if got := contents(t, "a"); got != text || e.View().Modified() {
+				t.Errorf("the file itself holds %q", got)
+			}
+			if e.Quitting() != tt.quit {
+				t.Errorf("quitting is %v", e.Quitting())
+			}
+		})
+	}
+}
+
+func TestReadIn(t *testing.T) {
+	tests := []struct{ name, text, keys, want string }{
+		{"below the cursor", "x\n|y\nz", ":r a<Enter>", "x\ny\n|1\n2\nz"},
+		{"below a line", "x\ny\n|z", ":1r a<Enter>", "x\n|1\n2\ny\nz"},
+		{"at the top", "x\n|y", ":0r a<Enter>", "|1\n2\nx\ny"},
+		{"at the end", "|x\ny", ":$read a<Enter>", "x\ny\n|1\n2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			t.Chdir(t.TempDir())
+			write(t, "a", "1\r\n2\r\n")
+			typeKeys(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); msg != "2 lines read from a" {
+				t.Errorf("got message %q", msg)
+			}
+			if typeKeys(e, "u"); marked(e) != tt.text {
+				t.Errorf("undo gave %q", marked(e))
+			}
+		})
 	}
 }
 

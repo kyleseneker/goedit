@@ -487,6 +487,33 @@ func TestCopy(t *testing.T) {
 	}
 }
 
+func TestPart(t *testing.T) {
+	tests := []struct {
+		text       string
+		first, end int
+		want       string
+	}{
+		{"a\nb\nc\n", 0, 2, "a\nb\n"},
+		{"a\nb\nc\n", 1, 3, "b\nc\n"},
+		{"a\nb\nc", 1, 2, "b\n"},
+		{"a\nb\nc", 1, 3, "b\nc"},
+		{"a\r\nb\r\n", 1, 2, "b\r\n"},
+		{"a\n\nb\n", 1, 2, "\n"},
+		{"\n", 0, 1, "\n"},
+		{"", 0, 1, ""},
+	}
+	for _, tt := range tests {
+		b := FromString(tt.text)
+		p := b.Part(tt.first, tt.end)
+		if got := string(p.Bytes()); got != tt.want || p.Path != "" {
+			t.Errorf("lines %d to %d of %q: got %q", tt.first, tt.end, tt.text, got)
+		}
+		if p.Insert(Pos{}, "x"); string(b.Bytes()) != tt.text {
+			t.Errorf("changing the part changed %q to %q", tt.text, b.Bytes())
+		}
+	}
+}
+
 func TestLines(t *testing.T) {
 	b := FromString("a\nb\n")
 	b.Insert(Pos{Line: 1}, "x\n")

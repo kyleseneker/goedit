@@ -38,6 +38,7 @@ func (e *Editor) askCommand(c command) {
 type exCommand struct {
 	from, to int  // lines, from 0
 	ranged   bool // the lines were given explicitly
+	top      bool // as line 0, which is above the first
 	bang     bool
 	arg      string
 
@@ -75,6 +76,7 @@ func init() {
 	}, "wqa", "wqall", "xa", "xall")
 
 	add(edit, "e", "edit")
+	add(readIn, "r", "read")
 	add(compareWith, "diff")
 	add(func(_ *Editor, v *View, _ exCommand) { v.compare(nil) }, "diffo", "diffoff")
 	add(restore, "rec", "recover")
@@ -98,6 +100,12 @@ func init() {
 	add(func(e *Editor, v *View, _ exCommand) { undo(e, v, command{}) }, "u", "undo")
 	add(func(e *Editor, v *View, _ exCommand) { redo(e, v, command{}) }, "red", "redo")
 	add(substitute, "s", "substitute")
+	add(moveLines, "m", "move")
+	add(copyLines, "t", "co", "copy")
+	add(sortLines, "sor", "sort")
+	add(global(false), "g", "global")
+	add(global(true), "v", "vglobal")
+	add(normal, "norm", "normal")
 	add(set, "se", "set")
 	for name := range mapCommands {
 		add(mapCommand(name), name)
@@ -171,6 +179,7 @@ func parseRange(v *View, s string) (exCommand, string, error) {
 	if x.from > x.to {
 		x.from, x.to = x.to, x.from
 	}
+	x.top = x.to < 0
 	x.from = max(0, min(x.from, v.Len()-1))
 	x.to = max(0, min(x.to, v.Len()-1))
 	return x, strings.TrimLeft(rest, " "), nil
@@ -230,7 +239,9 @@ func (e *Editor) linesOp(op string, v *View, x exCommand) {
 // succeeds; it may be nil.
 func (e *Editor) save(v *View, x exCommand, then func()) {
 	if x.ranged {
-		e.fail("Writing part of a file isn't supported")
+		if e.savePart(v.File, x) && then != nil {
+			then()
+		}
 		return
 	}
 	if x.arg == "" && v.Path == "" {
@@ -276,6 +287,47 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 			e.afterSaving(f, then)
 		}
 	})
+}
+
+// savePart writes some of a file's lines to another one.
+func (e *Editor) savePart(f *File, x exCommand) bool {
+	path := filepath.ToSlash(expandHome(x.arg))
+	if x.arg == "" || e.opened(path) == f {
+		e.fail("Say which other file these lines go in, as in :2,5w name")
+		return false
+	}
+	part := f.Part(x.from, x.to+1)
+	if err := part.SaveAs(path, x.bang); err != nil {
+		e.saveFailed(f, path, err)
+		return false
+	}
+	e.info(fmt.Sprintf("%q saved, %s", path, plural(part.Len(), "line")))
+	return true
+}
+
+// readIn is ":r", which puts what another file holds below a line.
+func readIn(e *Editor, v *View, x exCommand) {
+	if x.arg == "" {
+		e.fail("Usage: :r name")
+		return
+	}
+	b, err := buffer.Load(expandHome(x.arg))
+	if err == nil && b.IsNew() {
+		err = errors.New("there's no such file")
+	}
+	if err != nil {
+		e.fail("Can't read " + x.arg + ": " + err.Error())
+		return
+	}
+	at := x.to + 1
+	if x.top {
+		at = 0
+	}
+	v.Begin(v.Cursor)
+	defer v.Commit()
+	v.InsertLines(at, b.Slice(buffer.Pos{}, b.End()))
+	v.moveTo(v.firstNonBlank(at))
+	e.info(plural(b.Len(), "line") + " read from " + x.arg)
 }
 
 // finishSaving does a save that is still waiting, if there is one, without

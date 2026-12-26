@@ -123,6 +123,15 @@ func (b *Buffer) Copy() *Buffer {
 	return &Buffer{Path: b.Path, lines: slices.Clone(b.lines), format: b.format}
 }
 
+// Part returns a buffer without a path that holds the lines from first up to
+// end, stored in the same way.
+func (b *Buffer) Part(first, end int) *Buffer {
+	p := &Buffer{lines: slices.Clone(b.lines[first:end]), format: b.format}
+	p.noEOL = b.noEOL && end == len(b.lines)
+	p.blankLine = b.blankLine || len(b.lines) > 1
+	return p
+}
+
 // End returns the position after the last character.
 func (b *Buffer) End() Pos {
 	n := len(b.lines) - 1

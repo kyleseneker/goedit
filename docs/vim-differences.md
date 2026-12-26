@@ -13,6 +13,9 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `u` | It undoes a change to several files, such as a rename, only in the one you're in. [`Space` `u`](code.md#changing-code) undoes it in all of them |
 | Unsaved files | You can switch away from one without saving it, as with Vim's `hidden` |
 | `:w name` | It refuses if `name` exists, and `!` overwrites it |
+| `:g/pattern/` | With no command, it lists the lines [to choose from](commands.md#on-every-matching-line) |
+| `:sort` | `n` takes decimals too, and `u` drops lines that are the same all through, wherever they are |
+| `:norm` | Special keys are written out, as in `<Esc>` |
 | Key mappings | `map` and `noremap` are [the same](configuration.md#key-mappings): what a mapping stands for is never mapped again. `<Leader>` is `Space` |
 | Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
@@ -36,5 +39,5 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - `=` to reindent. New lines are [indented as you type](configuration.md#indentation), and `Space` `=` has the language
   server format the file.
 - Sentence and tag objects (`is`, `it`), and the `(` and `)` motions.
-- `:g`, `:!`, `:r`, and `:w` with a range.
+- `:!`, and anything else that runs another program.
 - Undo history after you close a file.
