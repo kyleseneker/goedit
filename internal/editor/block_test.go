@@ -1,9 +1,29 @@
 package editor
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+// Each operator does something with a block, even if it is only for lines.
+func TestOperatorsOnBlocks(t *testing.T) {
+	const text = "{\n\tb  B\nc\n}"
+	same := []string{"y", "gu", "gq"} // there is nothing to do for these, as gq leaves code alone
+	for name := range operators {
+		e := inLanguage(t, "go", strings.Replace(text, "b", "|b", 1))
+		typeKeys(e, "<C-v>j"+name+"<Esc>")
+		if e.mode != Normal {
+			t.Errorf("%s left it in %v mode", name, e.mode)
+		}
+		if msg, isError := e.Message(); isError {
+			t.Errorf("%s says %q", name, msg)
+		}
+		if changed := string(e.View().Bytes()) != text; changed == slices.Contains(same, name) {
+			t.Errorf("%s made it %q", name, e.View().Bytes())
+		}
+	}
+}
 
 func TestBlocks(t *testing.T) {
 	runKeys(t, []keyTest{
@@ -41,6 +61,7 @@ func TestBlocks(t *testing.T) {
 		{"upper case", "a|bcd\nefgh", "<C-v>jlU", "a|BCd\neFGh"},
 		{"swap case", "a|Bcd\nefgh", "<C-v>jl~", "a|bCd\neFGh"},
 		{"indent", "a|b\nc", "<C-v>j>", "\t|ab\n\tc"},
+		{"fill", "a|a bb\ncc\n\ndd", "<C-v>jgq", "|aa bb cc\n\ndd"},
 		{"join", "a|b\ncd\nef", "<C-v>jJ", "ab| cd\nef"},
 		{"delete the rest", "a|bcd\nefgh", "<C-v>jD", "|a\ne"},
 		{"change the rest", "a|bcd\nefgh", "<C-v>jCX<Esc>", "a|X\neX"},

@@ -99,10 +99,10 @@ func (e *Editor) operateOnBlock(v *View, b block, c command) {
 		if c.op == "c" {
 			e.typeAcross(v, places)
 		}
-	case ">", "<", "gc":
-		operators[c.op](e, v, span{buffer.Pos{Line: b.top}, buffer.Pos{Line: b.bottom}, true}, c)
-	default:
+	case "gu", "gU", "g~":
 		b.edit(v, cases[c.op])
+	default: // the rest are for whole lines
+		operators[c.op](e, v, span{buffer.Pos{Line: b.top}, buffer.Pos{Line: b.bottom}, true}, c)
 	}
 }
 
