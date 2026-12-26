@@ -39,7 +39,7 @@ There's no need to wait for the list. If you press `Enter` before it's ready, th
 `Space` `/` lists each matching line as you type. The [patterns](searching.md#patterns) are the same as for `/`.
 
 It looks at your text as it is now, saved or not, in the files you have open, and at what's on disk for the rest. It
-skips binary files and any over 4 MB, and stops at 2,000 lines.
+skips binary files, symlinks, and any file over 4 MB, and stops at 2,000 lines.
 
 To change what you find, [replace it in the whole project](searching.md#in-the-whole-project).
 
