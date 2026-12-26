@@ -36,6 +36,15 @@ to format. Of those for Python, only `pylsp` formats.
 `:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
 it. That also helps if one stops or gets confused.
 
+## Projects From Someone Else
+
+Some servers run code that comes with a project. Opening a Rust file, for example, has `rust-analyzer` run the project's
+build scripts, and `typescript-language-server` uses the TypeScript in its `node_modules` if there is one.
+
+To look at code that you don't trust, put `set nolsp` in your [config file](configuration.md#config-file), or type
+`:set nolsp` before you open anything. goedit itself never runs anything from a project unless you ask it to, as with
+`:make`.
+
 ## Using Another Server
 
 To choose the server for a language yourself, put a line like one of these in your
