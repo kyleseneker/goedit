@@ -31,7 +31,7 @@ needs it, so there's nothing to configure.
 
 Where there are several, goedit uses the first one that it finds and that starts. Language servers differ in what they
 do. If one can't do something, goedit says so. The one for shell scripts needs `shellcheck` to find mistakes and `shfmt`
-to format, and `pyright-langserver` doesn't format.
+to format. Of those for Python, only `pylsp` formats.
 
 `:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
 it. That also helps if one stops or gets confused.
