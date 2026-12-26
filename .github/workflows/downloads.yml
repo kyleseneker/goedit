@@ -44,7 +44,7 @@ jobs:
             mkdir "$1" && cd "$1"
             curl -fsSL --retry 3 -o "$FILE" "$2/$FILE"
             case $FILE in
-              *.zip) unzip -q "$FILE" ;;
+              *.zip) "$SYSTEMROOT/System32/tar.exe" -xf "$FILE" goedit.exe ;; # the shell has another tar
               *) tar -xzf "$FILE" goedit ;;
             esac
             cd ..
