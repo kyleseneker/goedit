@@ -22,6 +22,10 @@ func command(ctx context.Context, line string) *exec.Cmd {
 // apart does nothing: only the command itself can be stopped here.
 func apart(*exec.Cmd) {}
 
+// native gives text the line breaks that commands expect here. Without them, some
+// take a short text for UTF-16.
+func native(text string) string { return strings.ReplaceAll(text, "\n", "\r\n") }
+
 // fromKeys are the signals that keys send.
 var fromKeys = []os.Signal{os.Interrupt}
 

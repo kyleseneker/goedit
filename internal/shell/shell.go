@@ -25,7 +25,7 @@ func Filter(ctx context.Context, line, input string) (string, error) {
 	apart(cmd)
 	cmd.WaitDelay = patience
 	var out, why bytes.Buffer
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(input), &out, &why
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(native(input)), &out, &why
 	err := cmd.Run()
 	var status *exec.ExitError
 	switch {
@@ -70,7 +70,7 @@ func Visit(line string, input *string, note string) error {
 	cmd := command(context.Background(), line)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, out
 	if input != nil {
-		cmd.Stdin = strings.NewReader(*input)
+		cmd.Stdin = strings.NewReader(native(*input))
 	}
 	if err = cmd.Run(); err != nil {
 		_, _ = fmt.Fprintf(out, "\n(%v)", err)

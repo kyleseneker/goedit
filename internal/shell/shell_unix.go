@@ -23,6 +23,9 @@ func apart(cmd *exec.Cmd) {
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 }
 
+// native gives text the line breaks that commands expect here.
+func native(text string) string { return text }
+
 // fromKeys are the signals that keys send.
 var fromKeys = []os.Signal{syscall.SIGINT, syscall.SIGQUIT}
 
