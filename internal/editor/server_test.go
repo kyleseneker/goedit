@@ -501,6 +501,44 @@ func TestRealServers(t *testing.T) {
 	on := func(want string) func(*Editor) bool {
 		return func(e *Editor) bool { return strings.HasPrefix(e.View().line(), want) }
 	}
+	holds := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { return string(e.View().Bytes()) == want+"\n" }
+	}
+	suggests := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool { return slices.Contains(strings.Fields(offered(e)), want) }
+	}
+	explains := func(want string) func(*Editor) bool {
+		return func(e *Editor) bool {
+			return slices.ContainsFunc(e.Popup(), func(l PopupLine) bool { return strings.Contains(l.Text, want) })
+		}
+	}
+	// Some answer before they have read everything, and know more a moment later.
+	asking := func(keys string, ok func(*Editor) bool) func(*Editor) bool {
+		return func(e *Editor) bool {
+			if !ok(e) && e.jobs == 0 {
+				time.Sleep(50 * time.Millisecond)
+				typeKeys(e, keys)
+			}
+			return ok(e)
+		}
+	}
+	typescript := map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","strict":true}}`,
+		"a.ts":          "/** greet says hello. */\nexport function greet(name: string) {\n      return \"hello \" + name;\n}\n\nif (missing) {\n  greet(\"you\");\n}\n",
+		"b.ts":          "import { greet } from \"./a\";\nexport const other = greet(\"b\");\n",
+	}
+	typescriptSteps := []step{
+		{"", "a problem", problem("Cannot find name 'missing'")},
+		{":%s/missing/true/<Enter>", "it to go away", fine},
+		{"7G0fgK", "an explanation", explains("greet says hello")},
+		{"<Esc>gd", "the definition", on("export function greet")},
+		{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
+		{"<Enter>", "the new name", says("in 2 files")},
+		{`Gowelcome("x").toUpp`, "a suggestion", suggests("toUpperCase")},
+		{"<Tab>();<Esc> =", "a tidy file", holds("/** greet says hello. */\nexport function welcome(name: string) {\n  return \"hello \" + name;\n}\n\nif (true) {\n  welcome(\"you\");\n}\nwelcome(\"x\").toUpperCase();")},
+		{":wa<Enter>", "all to be saved", says("2 files saved")},
+	}
+	typescriptAfter := map[string]string{"b.ts": "import { welcome } from \"./a\";\nexport const other = welcome(\"b\");\n"}
 	tests := []struct {
 		server string
 		files  map[string]string // the first to open is main
@@ -515,9 +553,7 @@ func TestRealServers(t *testing.T) {
 		}, "main.go", []step{
 			{"", "a problem", problem("undefined: missing")},
 			{":%s/, missing//<Enter>", "it to go away", fine},
-			{`/greet\(<Enter>K`, "an explanation", func(e *Editor) bool {
-				return slices.ContainsFunc(e.Popup(), func(l PopupLine) bool { return strings.Contains(l.Text, "greet says hello") })
-			}},
+			{`/greet\(<Enter>K`, "an explanation", explains("greet says hello")},
 			{"<Esc>gd", "the definition", on("func greet")},
 			{"wgr", "where it's used", listed("b.go:3")},
 			{"<Esc> r<C-u>bye<Enter>", "a look at the new name", listed("func bye(name string)")},
@@ -545,6 +581,126 @@ func TestRealServers(t *testing.T) {
 		}, map[string]string{
 			"a.c": "int sum(int a, int b) { return a + b; }\nint main(void) { return sum(1, 2); }\n",
 		}},
+		{"pyright-langserver", map[string]string{
+			"a.py": "def greet(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(greet(\"you\"), missing)\n",
+			"b.py": "from a import greet\n\nother = greet(\"b\")\n",
+		}, "a.py", []step{
+			{"", "a problem", problem(`"missing" is not defined`)},
+			{":%s/, missing//<Enter>", "it to go away", fine},
+			{"GfgK", "an explanation", explains("greet says hello")},
+			{"<Esc>gd", "the definition", on("def greet")},
+			{" r<C-u>welcome<Enter>", "a look at the new name", listed(`other = welcome("b")`)},
+			{"<Enter>", "the new name", says("in 2 files")},
+			{"Gowel", "a suggestion", suggests("welcome")},
+			{"<Tab><Esc>u s", "the names", listed("welcome  function")},
+			{"<Esc>:wa<Enter>", "all to be saved", says("2 files saved")},
+		}, map[string]string{
+			"a.py": "def welcome(name: str) -> str:\n    \"\"\"greet says hello.\"\"\"\n    return \"hello \" + name\n\n\nprint(welcome(\"you\"))\n",
+			"b.py": "from a import welcome\n\nother = welcome(\"b\")\n",
+		}},
+		{"typescript-language-server", typescript, "a.ts", typescriptSteps, typescriptAfter},
+		{"tsc", typescript, "a.ts", typescriptSteps, typescriptAfter},
+		{"vscode-css-language-server", map[string]string{"a.css": "p {\n  color red;\n  margin :0;\n}\n"}, "a.css", []step{
+			{"", "a problem", problem("colon expected")},
+			{"jccbackground-c", "a property", suggests("background-color")},
+			{"<Tab>", "its values", func(e *Editor) bool { return offered(e) != "" }},
+			{"re", "fewer of them", suggests("red")},
+			{"d;<Esc>", "the problem to go away", fine},
+			{" =", "a tidy file", holds("p {\n  background-color: red;\n  margin: 0;\n}")},
+			{":w<Enter>", "it to be saved", says("saved")},
+		}, nil},
+		{"vscode-html-language-server", map[string]string{"a.html": "<div>\n<p>hi</p>\n\n</div>\n"}, "a.html", []step{
+			{"jlK", "an explanation", explains("represents a paragraph")},
+			{"<Esc>jcc<a hre", "an attribute", suggests("href")},
+			{"<Tab>x<Esc>A>y</", "the end of it", suggests("/a")},
+			{"<Tab><Esc>", "all of it", holds("<div>\n<p>hi</p>\n<a href=\"x\">y</a>\n</div>")},
+			{" =", "a tidy file", holds("<div>\n  <p>hi</p>\n  <a href=\"x\">y</a>\n</div>")},
+		}, nil},
+		{"vscode-json-language-server", map[string]string{"a.json": "{\"a\":1 \"b\":[2]}\n"}, "a.json", []step{
+			{"", "a problem", problem("xpected comma")},
+			{":s/1 /1, /<Enter>", "it to go away", fine},
+			{" =", "a tidy file", holds("{\n  \"a\": 1,\n  \"b\": [\n    2\n  ]\n}")},
+			{" s", "the names", listed("a  number")},
+		}, nil},
+		{"bash-language-server", map[string]string{
+			"a.sh": "#!/bin/bash\n# greet says hello.\ngreet() {\n      echo hello $1\n}\n\ngreet you\n",
+		}, "a.sh", []step{
+			{"", "a problem from shellcheck", problem("Double quote")},
+			{":4s/hello.*/\"hello $1\"/<Enter>", "it to go away", fine},
+			{"GK", "an explanation", explains("greet says hello")},
+			{"<Esc>gd", "the definition", on("greet()")},
+			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
+			{":set sw=2 et<Enter> =", "a tidy file, from shfmt", holds("#!/bin/bash\n# greet says hello.\nwelcome() {\n  echo \"hello $1\"\n}\n\nwelcome you")},
+		}, nil},
+		{"yaml-language-server", map[string]string{"a.yaml": "a: [1\nb:\n  - x\n"}, "a.yaml", []step{
+			{"", "a problem", func(e *Editor) bool { return len(e.View().problems) > 0 }},
+			{"A,   2]<Esc>", "it to go away", fine},
+			{" =", "a tidy file", holds("a: [1, 2]\nb:\n  - x")},
+			{" s", "the names", listed("b  array")},
+		}, nil},
+		{"taplo", map[string]string{"a.toml": "[a]\nb = = 1\nc = [1,2]\n"}, "a.toml", []step{
+			{"", "a problem", problem("expected value")},
+			{":2s/= =/=/<Enter>", "it to go away", fine},
+			{" =", "a tidy file", holds("[a]\nb = 1\nc = [1, 2]")},
+			{" s", "the names", listed("b  number")},
+		}, nil},
+		{"docker-langserver", map[string]string{"Dockerfile": "FROM alpine\nNOPE x\n"}, "Dockerfile", []step{
+			{"", "a problem", problem("nknown instruction")},
+			{"jcwCOP", "a suggestion", suggests("COPY")},
+			{"Y<Esc>A y<Esc>", "it to go away", fine},
+			{"ggK", "an explanation", explains("baseImage")},
+		}, nil},
+		{"marksman", map[string]string{"a.md": "# One\n\nSee [[#nosuch]] or [two](#two).\n\n## Two\n\ntext\n"}, "a.md", []step{
+			{"", "a problem", problem("nosuch")},
+			{":3s/nosuch/Two/<Enter>", "it to go away", fine},
+			{"3G/two\\)<Enter>gd", "the heading", on("## Two")},
+			{" s", "the headings", listed("Two")},
+		}, nil},
+		{"jdtls", map[string]string{
+			"Main.java": "/** Main greets. */\npublic class Main {\n    /** greet says hello. */\n    static String greet(String name) {\n          return \"hello \" + name;\n    }\n\n    public static void main(String[] args) {\n        System.out.println(greet(\"you\") + missing);\n    }\n}\n",
+		}, "Main.java", []step{
+			{"", "a problem", problem("missing cannot be resolved")},
+			{":%s/ . missing//<Enter>", "it to go away", fine},
+			{"9G0fgK", "an explanation", explains("greet says hello")},
+			{"<Esc>gd", "the definition", on("    static String greet")},
+			{" r<C-u>welcome<Enter>", "a new name", says("Changed")},
+			{" =", "a tidy file", func(e *Editor) bool {
+				return strings.Contains(string(e.View().Bytes()), "\n        return \"hello \" + name;")
+			}},
+			{"9Gowel", "a suggestion", suggests("welcome(String")},
+		}, nil},
+		{"ruby-lsp", map[string]string{
+			"a.rb": "# Greeter greets.\nclass Greeter\n  def greet(name)\n    \"hello #{name}\"\n  end\nend\n\nputs Greeter.new.greet(\"you\"\n",
+		}, "a.rb", []step{
+			{"", "a problem", problem("expected")},
+			{"GA)<Esc>", "it to go away", fine},
+			{"0fGK", "an explanation", asking("K", explains("Greeter greets"))},
+			{"<Esc>gd", "the definition", on("class Greeter")},
+			{" s", "the names", listed("greet  method")},
+		}, nil},
+		{"lua-language-server", map[string]string{
+			"a.lua": "--- greet says hello.\nlocal function greet(name)\n      return \"hello \" .. name\nend\n\nprint(greet(\"you\"), missing)\n",
+		}, "a.lua", []step{
+			{"", "a problem", problem("Undefined global `missing`")},
+			{":%s/, missing//<Enter>", "it to go away", fine},
+			{"GfgK", "an explanation", explains("greet says hello")},
+			{"<Esc>gd", "the definition", on("local function greet")},
+			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
+			{":set sw=2<Enter> =", "a tidy file", holds("--- greet says hello.\nlocal function welcome(name)\n  return \"hello \" .. name\nend\n\nprint(welcome(\"you\"))")},
+			{"Gowel", "a suggestion", suggests("welcome(name)")},
+		}, nil},
+		{"rust-analyzer", map[string]string{
+			"Cargo.toml":  "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+			"src/main.rs": "/// greet says hello.\nfn greet(name: &str) -> String {\n        format!(\"hello {name}\")\n}\n\nfn main() {\n    println!(\"{}\", greet(1));\n}\n",
+		}, "src/main.rs", []step{
+			{"", "a problem", problem("expected &str, found i32")},
+			{`:7s/1/"you"/<Enter>`, "it to go away", fine},
+			{"7GfgK", "an explanation", explains("greet says hello")},
+			{"<Esc>gd", "the definition", on("fn greet")},
+			{" r<C-u>welcome<Enter>", "a new name", says("Changed 2 places")},
+			{" =", "a tidy file", holds("/// greet says hello.\nfn welcome(name: &str) -> String {\n    format!(\"hello {name}\")\n}\n\nfn main() {\n    println!(\"{}\", welcome(\"you\"));\n}")},
+			{"7Gowel", "a suggestion", suggests("welcome")},
+		}, nil},
 	}
 	wanted := strings.Split(os.Getenv("GOEDIT_SERVERS"), ",")
 	for _, tt := range tests {
@@ -556,7 +712,12 @@ func TestRealServers(t *testing.T) {
 			for name, s := range tt.files {
 				write(t, name, s)
 			}
-			e.StartServer = lsp.Stream
+			e.StartServer = func(command []string, dir string) (io.ReadWriteCloser, error) {
+				if command[0] != tt.server { // there may be another for the language
+					return nil, exec.ErrNotFound
+				}
+				return lsp.Stream(command, dir)
+			}
 			t.Cleanup(e.Close)
 			t.Cleanup(func() {
 				if msg, _ := e.Message(); t.Failed() {
@@ -567,10 +728,17 @@ func TestRealServers(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.Do(func() {})
-			within(t, e, 30*time.Second, tt.server, func() bool { return e.View().doc.server.ready() })
+			within(t, e, time.Minute, tt.server, func() bool {
+				if why := e.View().doc.absent; why.what != "" {
+					t.Fatalf("%s: %s", why.what, why.why)
+				}
+				return e.View().doc.server.ready()
+			})
+			limit := time.Minute // as it may have a lot to read
 			for _, s := range tt.steps {
 				typeKeys(e, s.keys)
-				within(t, e, 30*time.Second, s.then, func() bool { return s.ok(e) })
+				within(t, e, limit, s.then, func() bool { return s.ok(e) })
+				limit = 10 * time.Second
 			}
 			for name, want := range tt.want {
 				if got := contents(t, name); got != want {
