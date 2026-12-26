@@ -118,6 +118,8 @@ type jump struct {
 type trail struct {
 	jumps []jump
 	at    int // where Ctrl-O has got to; len(jumps) when not going back
+
+	before *File // the one shown before this, for Ctrl-^; may be nil
 }
 
 // addJump records the cursor before a long move, for Ctrl-O and "“".

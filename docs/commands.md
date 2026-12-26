@@ -38,6 +38,7 @@ Type these after `:`. The short and long names do the same thing.
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
+| `:e #` | `:b #` | Go back to the file that was in this window before |
 | `:b 2` | `:buffer` | Go to a file by number, or part of its name |
 | `:bd` | `:bdelete` | Close this file; `:bd!` drops your changes |
 | `:diff` | | Mark where the text [differs from what's on disk](files-and-windows.md#comparing); `:diff name` compares another file |
@@ -58,6 +59,14 @@ Type these after `:`. The short and long names do the same thing.
 | `:wqa` `:xa` | `:wqall`, `:xall` | Save everything and quit |
 
 `:q!` and `:qa!` quit without saving.
+
+## Marks and Registers
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:marks` | | List the [marks](editing.md#marks) to choose from |
+| `:delm a b` | `:delmarks` | Delete marks; `:delm!` deletes all the small letters |
+| `:reg` | `:registers`, `:di`, `:display` | List what's in the [registers](editing.md#copying-and-pasting), and put the one you choose; `:reg ab` lists only those |
 
 ## Windows
 

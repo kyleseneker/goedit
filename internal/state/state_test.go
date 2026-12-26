@@ -68,6 +68,22 @@ func TestPrivate(t *testing.T) {
 	}
 }
 
+// Marks in temporary files are forgotten, but not that one was taken away.
+func TestTemporaryMarks(t *testing.T) {
+	s := store(t, t.TempDir())
+	s.temps = []string{filepath.FromSlash("/tmp")}
+	before := Memory{Marks: map[string]Place{"A": {Path: "/a"}, "B": {Path: "/b"}}}
+	now := Memory{Marks: map[string]Place{"A": {Path: filepath.FromSlash("/tmp/a")}, "B": {}}}
+	for _, m := range []Memory{before, now} {
+		if err := s.Remember(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.Recall().Marks; len(got) != 1 || got["A"].Path != "/a" || len(now.Marks) != 2 {
+		t.Errorf("got %v", got)
+	}
+}
+
 func TestTemporary(t *testing.T) {
 	s := &Store{temps: []string{filepath.FromSlash("/tmp"), filepath.FromSlash("/run/me")}}
 	tests := []struct {

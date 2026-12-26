@@ -13,6 +13,7 @@ type insertion struct {
 	again  func() // prepares each repeat after the first; may be nil
 	keys   []Key
 	indent bool // the line so far is only automatic indentation
+	naming bool // the next key is the name of a register, after Ctrl-R
 
 	over    bool      // typing replaces what is there
 	covered []covered // what it has replaced, up to the cursor
@@ -78,6 +79,11 @@ func plainText(keys []Key) (string, bool) {
 }
 
 func (e *Editor) insertKey(k Key) {
+	if e.insert.naming {
+		e.insert.keys = append(e.insert.keys, k)
+		e.typeKey(k)
+		return
+	}
 	if k.Code == Esc {
 		e.suggest = nil
 		e.stopInsert()
@@ -95,6 +101,12 @@ func (e *Editor) insertKey(k Key) {
 // typeKey carries out one key press in Insert mode.
 func (e *Editor) typeKey(k Key) {
 	v := e.View()
+	if e.insert.naming || k.String() == "<C-r>" {
+		if e.insert.naming = !e.insert.naming; !e.insert.naming {
+			e.typeRegister(k)
+		}
+		return
+	}
 	indent := e.insert.indent
 	e.insert.indent = false
 	switch k.Code {
@@ -108,12 +120,7 @@ func (e *Editor) typeKey(k Key) {
 			e.alignBracket(v, k.Text)
 		}
 	case Paste:
-		s := normalizeBreaks(k.Text)
-		if e.insert.over {
-			e.typeOver(v, s)
-		} else {
-			v.moveTo(v.Insert(v.Cursor, s))
-		}
+		e.typeText(v, normalizeBreaks(k.Text))
 	case Enter:
 		from := v.Cursor
 		in := e.indentAfter(v, v.Cursor)
@@ -140,6 +147,32 @@ func (e *Editor) typeKey(k Key) {
 		e.insert.covered = nil
 		e.moveWhileTyping(v, k)
 	}
+}
+
+// typeText puts text at the cursor as it is, without indenting it.
+func (e *Editor) typeText(v *View, s string) {
+	if e.insert.over {
+		e.typeOver(v, s)
+	} else {
+		v.moveTo(v.Insert(v.Cursor, s))
+	}
+}
+
+// typeRegister types what is in the register that a key names. Any other key
+// does nothing.
+func (e *Editor) typeRegister(k Key) {
+	if !k.isChar() {
+		return
+	}
+	r, ok := e.recall(k.Text)
+	if !ok {
+		return
+	}
+	if r.Lines {
+		r.Text += "\n"
+	}
+	e.insert.indent = false
+	e.typeText(e.View(), r.Text)
 }
 
 func (e *Editor) moveWhileTyping(v *View, k Key) {

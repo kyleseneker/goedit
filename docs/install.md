@@ -50,6 +50,11 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 
 - Commands for lines: `:m`, `:t`, `:sort`, `:g`, `:v`, and `:norm`. [They're listed here](commands.md#editing).
 - `:r name`, and `:2,5w name` to save part of a file.
+- [Marks](editing.md#marks) with capital letters go from one file to another, and `:marks` lists them.
+- [Macros](editing.md#changing-a-macro) are text in registers, so you can change them. `@:` repeats a command.
+- `Ctrl-R` puts in a register while you type, and `:reg` lists them.
+- `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
+  the one before.
 
 To get them now, install `@main` or build from source.
 

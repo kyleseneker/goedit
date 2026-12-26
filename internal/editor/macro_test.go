@@ -1,0 +1,112 @@
+package editor
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestMacros(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "|a\nb\nc", "qaAx<Esc>jq@a", "ax\nbx\n|c"},
+		{"stops when it fails", "|a\nb\nc", "qaAx<Esc>jq99@a", "ax\nbx\nc|x"},
+		{"", "|a\nb\nc", "qaAx<Esc>jq@a@@", "ax\nbx\nc|x"},
+		{"stops part way when it fails", "|abc", "qafzxq@a", "|bc"},
+		{"can undo inside", "|abc", "qaxuxq@a", "|c"},
+		{". after a macro repeats its last change", "|abcd", "qaxq@a.", "|d"},
+		{"unknown", "|abc", "@z", "|abc"},
+
+		{"recorded in a register", "|ab", "qaA!<Esc>0q\"aP", "A!<Esc>|0ab!"},
+		{"and changed there", "|ab", "qaA!<Esc>qo<Esc>\"apF!r?\"add@a", "ab!|?"},
+		{"added to", "|ab\ncd\nef", "qaA!<Esc>qqAjq@a", "ab!\ncd!\ne|f"},
+		{"added to when there is none", "|ab", "qBxq@b", "|"},
+		{"written in the text", "|3lx\nabcdef", "\"ayyj@a", "3lx\nabc|ef"},
+		{"of several lines, each ending in Enter", "|x\nx\na\nb\nc", "\"ayj2j@a", "x\nx\n\n|\nc"},
+		{"with Tab in it", "|iq\tr\nx", "\"ayyj@a<Esc>", "iq\tr\nq\t|rx"},
+		{"by any register", "|x\nabc", "yyj@\"@0", "x\n|c"},
+		{"by the name of the register in capitals", "|abc", "qaxq@A", "|c"},
+		{"a register that got something else since", "|abc x", "qaxqw\"ayl0@a", "|c x"},
+		{"the last command", "|a\na\na", ":s/a/b<Enter>j@:j@@", "b\nb\n|b"},
+		{"the last command several times", "|a\nb\nc\nd", ":d<Enter>2@:", "|d"},
+	})
+	runMessages(t, "a", []messageTest{
+		{"@z", "Nothing in register z", true},
+		{"@@", "Nothing to repeat yet", true},
+		{"q!", "named with a letter", true},
+		{"qaix<Esc>q@a", "", false},
+		{"@:", "Nothing in register :", true},
+	})
+}
+
+func TestMacroThatRunsItselfStops(t *testing.T) {
+	e := open(t, "|")
+	typeKeys(e, "qaix<Esc>@aq9@a")
+	if msg, isError := e.Message(); !isError || !strings.Contains(msg, "without end") {
+		t.Errorf("got message %q", msg)
+	}
+	if e.macroDepth != 0 {
+		t.Errorf("macro depth left at %d", e.macroDepth)
+	}
+}
+
+// What is recorded has to run the same whether or not it can be written down.
+func TestExactMacros(t *testing.T) {
+	e := open(t, "|\nb")
+	typeKeys(e, "qai")
+	e.HandleKey(Key{Code: Paste, Text: "\tx\n\t<Esc>y"})
+	typeKeys(e, "<Esc>q")
+	if got, want := e.registers["a"].Text, "i<Tab>x<Enter><Tab><lt>Esc>y<Esc>"; got != want {
+		t.Errorf("recorded as %q, want %q", got, want)
+	}
+	typeKeys(e, "G0@a")
+	if got, want := marked(e), "\tx\n\t<Esc>y\n\tx\n\t<Esc>|yb"; got != want {
+		t.Errorf("the macro gives %q, want %q", got, want)
+	}
+	typeKeys(e, "qAx<Esc>q")
+	if keys := e.keysIn("a"); keys[1].Code != Paste {
+		t.Errorf("once added to, it is %v", keys)
+	}
+}
+
+func TestWriteKeys(t *testing.T) {
+	tests := []struct {
+		keys []Key
+		want string
+	}{
+		{nil, ""},
+		{ParseKeys("A, b<Esc>0<C-r>a<Enter><Tab><BS>"), "A, b<Esc>0<C-r>a<Enter><Tab><BS>"},
+		{ParseKeys("<<<<j"), "<<<<j"},
+		{ParseKeys("a<b<lt>c>d"), "a<b<c>d"},
+		{ParseKeys("<lt>Esc>"), "<lt>Esc>"},
+		{ParseKeys("<<lt>esc>"), "<<lt>esc>"},
+		{ParseKeys("<lt>lt>"), "<lt>lt>"},
+		{ParseKeys("<lt>C-é>"), "<lt>C-é>"},
+		{ParseKeys("<lt>C-<Esc>"), "<C-<Esc>"},
+		{ParseKeys("<C-<>"), "<C-<>"},
+	}
+	for _, tt := range tests {
+		got := writeKeys(tt.keys)
+		if got != tt.want {
+			t.Errorf("%v is written %q, want %q", tt.keys, got, tt.want)
+		}
+		if again := keysOf(got); !slices.Equal(again, tt.keys) {
+			t.Errorf("%q is read as %v, want %v", got, again, tt.keys)
+		}
+	}
+}
+
+func FuzzWriteKeys(f *testing.F) {
+	for _, s := range []string{"<<Esc>", "<<lt>C-x>", "<C-<Esc>", "<C-é>", "a\tb\n<"} {
+		f.Add(s, s)
+	}
+	f.Fuzz(func(t *testing.T, a, b string) {
+		keys := keysOf(a) // and with keys that only look like the names of others
+		for i := 0; i < len(b); i++ {
+			keys = append(keys, Key{Text: b[i : i+1]})
+		}
+		keys = slices.DeleteFunc(keys, func(k Key) bool { return k.isChar() && (len(k.Text) > 1 || k.Text[0] < ' ' || k.Text[0] > '~') })
+		if got := keysOf(writeKeys(keys)); !slices.Equal(got, keys) {
+			t.Errorf("%v is written %q, and read as %v", keys, writeKeys(keys), got)
+		}
+	})
+}

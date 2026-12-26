@@ -228,19 +228,6 @@ func toLineEnd(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 	return buffer.Pos{Line: n, Col: len(v.Line(n))}, true
 }
 
-func toMark(e *Editor, v *View, c command) (buffer.Pos, bool) {
-	name := c.arg
-	if name == "'" {
-		name = "`"
-	}
-	p, ok := v.marks[name]
-	if !ok {
-		e.fail("Mark not set: " + c.arg)
-		return v.Cursor, false
-	}
-	return v.Clamp(p), true
-}
-
 // repeat adapts a single step into a motion that honours counts.
 func repeat(step func(*View, buffer.Pos, bool) buffer.Pos, big bool) func(*Editor, *View, command) (buffer.Pos, bool) {
 	return func(_ *Editor, v *View, c command) (buffer.Pos, bool) {

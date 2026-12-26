@@ -180,6 +180,7 @@ func (e *Editor) showFile(f *File) {
 	old.parked = e.focus.view
 	e.note(old.parked)
 	e.focus.show(e.viewOf(f))
+	e.View().before = old
 }
 
 // show puts a view in a window, which keeps its trail.
@@ -223,6 +224,7 @@ func (e *Editor) visible(f *File) bool {
 // an empty one that was never used.
 func (e *Editor) add(b *buffer.Buffer) *File {
 	f, old := e.newFile(b), e.View().File
+	e.findMarks(f)
 	e.files = slices.Insert(e.files, e.current()+1, f)
 	e.showFile(f)
 	if old.unused() && !e.visible(old) {
@@ -333,6 +335,7 @@ func (e *Editor) goTo(path string, p buffer.Pos) bool {
 // closeFile forgets a file. Windows showing it move on to the one before.
 func (e *Editor) closeFile(f *File) {
 	f.doc.closed(f)
+	e.noteMarks(f)
 	for _, w := range e.windows() {
 		if w.view.File == f {
 			e.note(w.view)

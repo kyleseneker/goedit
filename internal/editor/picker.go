@@ -125,6 +125,11 @@ func (e *Editor) Picker() *Picker { return e.picker }
 func (e *Editor) pickerKey(k Key) {
 	p := e.picker
 	p.eager = ""
+	before := p.input.text
+	if p.accept == nil && e.typeInto(&p.input, k) {
+		p.typed(before)
+		return
+	}
 	switch key := k.String(); key {
 	case "<Esc>":
 		e.closePicker()
@@ -159,15 +164,19 @@ func (e *Editor) pickerKey(k Key) {
 		if p.accept != nil {
 			return
 		}
-		before := p.input.text
-		if p.input.edit(k); p.input.text == before {
-			return
-		}
-		if p.search != nil {
-			p.search(p.input.text)
-		} else {
-			p.filter()
-		}
+		p.input.edit(k)
+		p.typed(before)
+	}
+}
+
+// typed follows up on what may have changed the text.
+func (p *Picker) typed(before string) {
+	switch {
+	case p.input.text == before:
+	case p.search != nil:
+		p.search(p.input.text)
+	default:
+		p.filter()
 	}
 }
 

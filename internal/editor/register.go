@@ -1,9 +1,13 @@
 package editor
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // Register holds yanked or deleted text.
@@ -103,10 +107,55 @@ func (e *Editor) recall(name string) (Register, bool) {
 		return Register{Text: s, Lines: lines}, true
 	}
 	r, ok := e.registers[strings.ToLower(name)]
+	if s := e.known(name); s != "" {
+		r, ok = Register{Text: s}, true
+	}
 	if !ok {
 		e.fail("Nothing in register " + name)
 	}
 	return r, ok
+}
+
+// known returns what is in the registers that can only be read, or "" for any
+// other.
+func (e *Editor) known(name string) string {
+	switch history := e.memory.History[":"]; {
+	case name == "%":
+		return e.View().Path
+	case name == "/" && e.search.re != nil:
+		return strings.TrimPrefix(e.search.re.String(), "(?i)")
+	case name == ":" && len(history) > 0:
+		return history[len(history)-1]
+	}
+	return ""
+}
+
+// listRegisters is ":reg", which lists what is in every register, or only in
+// those named. Choosing one puts it after the cursor.
+func listRegisters(e *Editor, _ *View, x exCommand) {
+	names := slices.Sorted(maps.Keys(e.registers))
+	names = append(names, "%", "/", ":")
+	if e.clipboard != nil {
+		names = append(names, "+")
+	}
+	if x.arg != "" {
+		names = slices.DeleteFunc(names, func(name string) bool { return !strings.Contains(strings.ToLower(x.arg), name) })
+	}
+	var all []choice
+	for _, name := range names {
+		r, _ := e.recall(name)
+		if e.failed = false; r.Text == "" {
+			continue
+		}
+		s := strings.NewReplacer("\n", "↵", "\t", " ").Replace(r.Text[:text.Snap(r.Text, min(len(r.Text), 500))])
+		all = append(all, choice{text: name + "  " + s, run: func() { put(e, e.View(), command{reg: name, name: "p"}) }})
+	}
+	if len(all) == 0 {
+		e.info("There's nothing in them")
+		return
+	}
+	e.info("")
+	e.pick("Registers", all).ordered = true
 }
 
 // normalizeBreaks makes every line break a "\n". Terminals send pasted ones as

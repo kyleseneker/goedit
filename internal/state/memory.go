@@ -2,6 +2,7 @@ package state
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,8 +11,9 @@ import (
 
 // Memory is what goedit remembers from one time to the next.
 type Memory struct {
-	Files   []Place             `json:"files"`   // the one used last is at the end
-	History map[string][]string `json:"history"` // by what it was typed after, the latest at the end
+	Files   []Place             `json:"files"`           // the one used last is at the end
+	History map[string][]string `json:"history"`         // by what it was typed after, the latest at the end
+	Marks   map[string]Place    `json:"marks,omitempty"` // by name; one without a path is there no longer
 }
 
 // Place is where the cursor was in a file, counting lines from 0 and bytes
@@ -50,6 +52,14 @@ func (m *Memory) Type(after, line string) {
 	m.History[after] = latest(m.History[after], line, maxHistory, func(s string) bool { return s == line })
 }
 
+// Mark gives a mark a place, or takes it away if that has no path.
+func (m *Memory) Mark(name string, p Place) {
+	if m.Marks == nil {
+		m.Marks = map[string]Place{}
+	}
+	m.Marks[name] = p
+}
+
 func latest[T any](all []T, one T, most int, same func(T) bool) []T {
 	all = append(slices.DeleteFunc(slices.Clone(all), same), one)
 	return all[max(0, len(all)-most):]
@@ -63,6 +73,11 @@ func (m *Memory) Add(later Memory) {
 	for after, lines := range later.History {
 		for _, line := range lines {
 			m.Type(after, line)
+		}
+	}
+	for name, p := range later.Marks {
+		if m.Mark(name, p); p.Path == "" {
+			delete(m.Marks, name)
 		}
 	}
 }
@@ -81,7 +96,9 @@ func (s *Store) Recall() Memory {
 // Remember adds to what is remembered, except for temporary files.
 func (s *Store) Remember(m Memory) error {
 	m.Files = slices.DeleteFunc(slices.Clone(m.Files), func(p Place) bool { return s.temporary(p.Path) })
-	if s.off || len(m.Files) == 0 && len(m.History) == 0 {
+	m.Marks = maps.Clone(m.Marks)
+	maps.DeleteFunc(m.Marks, func(_ string, p Place) bool { return p.Path != "" && s.temporary(p.Path) })
+	if s.off || len(m.Files) == 0 && len(m.History) == 0 && len(m.Marks) == 0 {
 		return nil
 	}
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {

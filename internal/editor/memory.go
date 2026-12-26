@@ -21,6 +21,9 @@ func (e *Editor) Recall(m state.Memory) {
 // Learned returns what is worth remembering from this time.
 func (e *Editor) Learned() state.Memory {
 	e.noteWindows()
+	for _, f := range e.files {
+		e.noteMarks(f)
+	}
 	if !e.Remember {
 		return state.Memory{}
 	}

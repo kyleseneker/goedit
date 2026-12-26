@@ -106,6 +106,35 @@ func TestInsertPaste(t *testing.T) {
 	}
 }
 
+func TestTypeRegister(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "|one two", "ywA <C-r>0<C-r>\"!<Esc>", "one two one one |!"},
+		{"lines", "|\tone\ntwo", "yyjI<C-r>0<Esc>", "\tone\n\tone\n|two"},
+		{"lines aren't indented again", "|if {\n\tx", "yjjo<C-r>0<Esc>", "if {\n\tx\n\tif {\n\tx\n|"},
+		{"over text", "|one two", "ywwR<C-r>0<Esc>", "one one| "},
+		{"typed over and back", "|one two", "ywwR<C-r>0<BS><BS><BS><BS><Esc>", "one| two"},
+		{"several times", "|ab", "yl3i<C-r>0-<Esc>", "a-a-a|-ab"},
+		{"again", "|ab\ncd", "ylA<C-r>0<Esc>j.", "aba\ncd|a"},
+		{"in a block", "|ab\ncd", "yl<C-v>jI<C-r>0<Esc>", "|aab\nacd"},
+		{"none", "|ab", "i<C-r><Esc>x<Esc>", "|xab"},
+		{"none, with the line's indentation", "\t|a", "o<C-r><Esc><Esc>", "\ta\n|"},
+		{"empty", "|ab", "i<C-r>zx<Esc>", "|xab"},
+		{"in a macro", "|ab", "ylqqa<C-r>0<Esc>q@q", "aa|ab"},
+	})
+	runMessages(t, "a", []messageTest{
+		{"i<C-r>z", "Nothing in register z", true},
+	})
+	e := open(t, "|ab")
+	typeKeys(e, ":imap 0 zero<Enter>yli<C-r>")
+	if got := e.Pending(); got != "<C-r>" {
+		t.Errorf("waiting for %q", got)
+	}
+	typeKeys(e, "0")
+	if got := marked(e); got != "a|ab" || e.Pending() != "" {
+		t.Errorf("a mapping in the way gives %q, waiting for %q", got, e.Pending())
+	}
+}
+
 func TestPagingWhileInserting(t *testing.T) {
 	e := open(t, "|1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12")
 	typeKeys(e, "i<PageDown>x")

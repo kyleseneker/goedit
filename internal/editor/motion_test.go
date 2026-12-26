@@ -104,18 +104,3 @@ func TestMotions(t *testing.T) {
 		{"", "|aéa", "fé", "a|éa"},
 	})
 }
-
-func TestMarks(t *testing.T) {
-	runKeys(t, []keyTest{
-		{"", "a |b\nc", "majgg`a", "a |b\nc"},
-		{"", "a |b\nc", "maj'a", "|a b\nc"},
-		{"", "|a\nb\nc", "G``", "|a\nb\nc"},
-		{"", "|a\nb\nc", "G''", "|a\nb\nc"},
-		{"unset", "a|b", "`z", "a|b"},
-		{"clamped after deletion", "a\nb|", "maggdG`a", "|"},
-	})
-	runMessages(t, "a", []messageTest{
-		{"`z", "Mark not set: z", true},
-		{"m1", "named with a letter", true},
-	})
-}

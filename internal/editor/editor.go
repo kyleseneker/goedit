@@ -115,8 +115,8 @@ type Editor struct {
 	lastChange   []Key
 	replaying    bool
 
-	macros     map[string][]Key
-	recording  string // name of the macro being recorded, or ""
+	macros     map[string]macro // by the register they are in
+	recording  string           // name of the macro being recorded, or ""
 	recorded   []Key
 	lastMacro  string
 	macroDepth int
@@ -162,7 +162,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 	e := &Editor{
 		Settings: s, clipboard: clipboard, width: 80, height: 24,
 		registers: map[string]Register{},
-		macros:    map[string][]Key{},
+		macros:    map[string]macro{},
 		tasks:     make(chan func()),
 		copyDelay: copyDelay,
 		mapDelay:  mapDelay,
@@ -202,6 +202,9 @@ func (e *Editor) Pending() string {
 	s := ""
 	for _, k := range slices.Concat(e.pending, e.held) {
 		s += k.String()
+	}
+	if e.mode == Insert && e.insert.naming {
+		s = "<C-r>"
 	}
 	return s
 }

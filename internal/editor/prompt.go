@@ -14,6 +14,7 @@ type prompt struct {
 	label  string
 	text   string
 	cursor int
+	naming bool // the next key is the name of a register, after Ctrl-R
 
 	change func(string) // called as the text changes; may be nil
 	submit func(string)
@@ -44,6 +45,12 @@ func (e *Editor) promptKey(k Key) {
 		return
 	}
 	before := p.text
+	if e.typeInto(p, k) {
+		if p.text != before && p.change != nil {
+			p.change(p.text)
+		}
+		return
+	}
 	switch k.Code {
 	case Esc:
 		e.closePrompt()
@@ -76,6 +83,25 @@ func (e *Editor) promptKey(k Key) {
 	if p.text != before && p.change != nil {
 		p.change(p.text)
 	}
+}
+
+// typeInto takes care of Ctrl-R in a line of input, and of the key after it: the
+// name of a register whose text to put in, or Ctrl-W for the word under the
+// cursor. It reports whether the key was either.
+func (e *Editor) typeInto(p *prompt, k Key) bool {
+	if !p.naming {
+		p.naming = k.String() == "<C-r>"
+		return p.naming
+	}
+	p.naming = false
+	if k.String() == "<C-w>" {
+		word, _ := e.View().wordHere()
+		p.insert(word)
+	} else if k.isChar() {
+		r, _ := e.recall(k.Text)
+		p.insert(strings.ReplaceAll(r.Text, "\n", " "))
+	}
+	return true
 }
 
 // closePrompt also ends Visual mode, which a ":" prompt leaves on so that the

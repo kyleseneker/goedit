@@ -205,6 +205,7 @@ func windowActions() map[string]action {
 		"c": func(e *Editor) { e.Execute("close") },
 		"q": func(e *Editor) { e.Execute("q") },
 		"o": func(e *Editor) { e.Execute("only") },
+		"f": (*Editor).goToFileBeside,
 		"w": func(e *Editor) { e.cycleWindow(1) },
 		"p": func(e *Editor) { e.cycleWindow(-1) },
 	}

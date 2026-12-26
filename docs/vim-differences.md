@@ -17,10 +17,11 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `:sort` | `n` takes decimals too, and `u` drops lines that are the same all through, wherever they are |
 | `:norm` | Special keys are written out, as in `<Esc>` |
 | Key mappings | `map` and `noremap` are [the same](configuration.md#key-mappings): what a mapping stands for is never mapped again. `<Leader>` is `Space` |
-| Macros | They're kept apart from registers, so recording in `a` leaves register `a` alone, and you can't put or edit a macro as text |
+| Macros | In a register, special keys are written out, as in `A;<Esc>j`. Running lines you've copied doesn't press `Enter` after the last one |
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
 | `Ctrl-A` and dashes | In `2026-01-05`, the dashes aren't minus signs, so `Ctrl-A` on the `05` gives `06` |
-| Marks | Capital letters are marks in the current file like any other, and don't jump between files |
+| `gf` | It goes to the line number after the name, as `gF` does |
+| `Ctrl-^` | It goes back to the file the window showed before only while that's open |
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
 | Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
 | Quickfix list | `]q`, `[q`, `:cn`, and `:cp` go through [the last results you chose from](finding.md#going-through-results). There's no `:copen`; `Space` `'` brings the list back |

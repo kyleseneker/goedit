@@ -190,7 +190,7 @@ func TestNormal(t *testing.T) {
 	if e.Execute("norm ix<Esc>j0iy"); marked(e) != "xab\n|yc" {
 		t.Errorf("with special keys, got %q", marked(e))
 	}
-	e.macros["a"] = ParseKeys(":norm @a<Enter>")
+	e.registers["a"] = Register{Text: ":norm @a<Enter>"}
 	typeKeys(e, "@a")
 	if msg, _ := e.Message(); !strings.Contains(msg, "without end") {
 		t.Errorf("a macro that types itself says %q", msg)

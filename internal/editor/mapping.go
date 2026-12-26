@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // mapping has some keys stand for others in one mode. The others mean what they
@@ -37,7 +35,7 @@ const mapDelay = time.Second
 func (e *Editor) awaited() mapMode {
 	mode := forNormal
 	switch {
-	case e.picker != nil || e.prompt != nil:
+	case e.picker != nil || e.prompt != nil || e.mode == Insert && e.insert.naming:
 		return noMapping
 	case e.mode == Insert:
 		return forInsert
@@ -226,20 +224,6 @@ func (e *Editor) listMappings(modes string) {
 	e.pick("Key mappings", all)
 }
 
-// The names of keys in mappings, along with those in codeNames. Vim takes them
-// in capitals or not.
-var keyNames = func() map[string]Key {
-	all := map[string]Key{
-		"cr": {Code: Enter}, "return": {Code: Enter}, "backspace": {Code: Backspace}, "delete": {Code: Delete},
-		"space": {Text: " "}, "leader": {Text: " "}, "lt": {Text: "<"}, "bar": {Text: "|"},
-		"c-i": {Code: Tab}, "c-m": {Code: Enter}, "c-[": {Code: Esc}, // which a terminal can't tell apart
-	}
-	for name, code := range codeNames {
-		all[strings.ToLower(name)] = Key{Code: code}
-	}
-	return all
-}()
-
 // noSuchKey is what Vim would take for a key or an option, and goedit can't.
 // Ctrl-C and Ctrl-Z always do the same. Anything else in angle brackets that
 // isn't a key is only text, such as "<b>".
@@ -249,26 +233,19 @@ var noSuchKey = regexp.MustCompile(`^(?:c-[cz]|c-..+|[samdt]-.+|f[0-9]+|insert|h
 // something that can't be mapped, it returns that.
 func parseMapped(s string) (keys []Key, bad string) {
 	for s != "" {
-		if name, rest, ok := strings.Cut(s[1:], ">"); ok && s[0] == '<' {
+		if s[0] == '<' {
+			name, rest, ok := strings.Cut(s[1:], ">")
 			lower := strings.ToLower(name)
-			if noSuchKey.MatchString(lower) {
+			if ok && noSuchKey.MatchString(lower) {
 				return nil, "<" + name + ">"
 			}
-			k, known := keyNames[lower]
-			if ch, ctrl := strings.CutPrefix(lower, "c-"); !known && ctrl && ch != "" {
-				k, known = Key{Text: ch, Ctrl: true}, true
-			}
-			if known {
-				keys = append(keys, k)
-			}
-			if known || lower == "nop" {
+			if ok && lower == "nop" {
 				s = rest
 				continue
 			}
 		}
-		n := text.Next(s, 0)
-		keys = append(keys, Key{Text: s[:n]})
-		s = s[n:]
+		k, n := readKey(s)
+		keys, s = append(keys, k), s[n:]
 	}
 	return keys, ""
 }

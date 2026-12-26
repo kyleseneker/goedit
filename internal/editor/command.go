@@ -107,6 +107,9 @@ func init() {
 	add(global(true), "v", "vglobal")
 	add(normal, "norm", "normal")
 	add(set, "se", "set")
+	add(listMarks, "marks")
+	add(deleteMarks, "delm", "delmarks")
+	add(listRegisters, "reg", "registers", "di", "display")
 	for name := range mapCommands {
 		add(mapCommand(name), name)
 	}
@@ -432,6 +435,10 @@ func (e *Editor) tryQuit(force bool) {
 func (e *Editor) Execute(command string) { e.execute(command) }
 
 func edit(e *Editor, v *View, x exCommand) {
+	if x.arg == "#" {
+		switchBack(e, v, command{})
+		return
+	}
 	if x.arg != "" {
 		if err := e.Open(expandHome(x.arg)); err != nil {
 			e.fail("Can't open " + x.arg + ": " + err.Error())
@@ -465,7 +472,11 @@ func (e *Editor) cycle(by int) {
 	e.info(e.View().describe())
 }
 
-func switchTo(e *Editor, _ *View, x exCommand) {
+func switchTo(e *Editor, v *View, x exCommand) {
+	if x.arg == "#" {
+		switchBack(e, v, command{})
+		return
+	}
 	n, err := strconv.Atoi(x.arg)
 	if err != nil {
 		n = 0

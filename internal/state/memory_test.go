@@ -82,12 +82,14 @@ func TestRemember(t *testing.T) {
 		then []Memory
 		want string
 	}{
-		{"nothing", nil, "{[] map[]}"},
-		{"nothing new", []Memory{{}}, "{[] map[]}"},
-		{"once", []Memory{a}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]]}"},
-		{"and nothing new", []Memory{a, {}}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]]}"},
-		{"and more", []Memory{a, {Files: []Place{{"/a", 5, 6}}, History: map[string][]string{":": {"w", "x"}}}}, "{[{/b 3 4} {/a 5 6}] map[/:[é<&>] ::[q w x]]}"},
-		{"only history", []Memory{{History: map[string][]string{":": {"w"}}}}, "{[] map[::[w]]}"},
+		{"nothing", nil, "{[] map[] map[]}"},
+		{"nothing new", []Memory{{}}, "{[] map[] map[]}"},
+		{"once", []Memory{a}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[]}"},
+		{"and nothing new", []Memory{a, {}}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[]}"},
+		{"and more", []Memory{a, {Files: []Place{{"/a", 5, 6}}, History: map[string][]string{":": {"w", "x"}}}}, "{[{/b 3 4} {/a 5 6}] map[/:[é<&>] ::[q w x]] map[]}"},
+		{"only history", []Memory{{History: map[string][]string{":": {"w"}}}}, "{[] map[::[w]] map[]}"},
+		{"marks", []Memory{marks("A /a B /b"), marks("B /c C /d")}, "{[] map[] map[A:{/a 0 0} B:{/c 0 0} C:{/d 0 0}]}"},
+		{"a mark taken away", []Memory{marks("A /a B /b"), marks("B ")}, "{[] map[] map[A:{/a 0 0}]}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,6 +104,15 @@ func TestRemember(t *testing.T) {
 			}
 		})
 	}
+}
+
+// marks makes a memory out of names and paths.
+func marks(s string) Memory {
+	var m Memory
+	for all := strings.Split(s, " "); len(all) > 1; all = all[2:] {
+		m.Mark(all[0], Place{Path: all[1]})
+	}
+	return m
 }
 
 // When a terminal closes, all that was in it ends at once.

@@ -126,15 +126,10 @@ const noWord = "No word under the cursor"
 // wordPattern returns a pattern for the word under the cursor or after it, and
 // where that starts. The pattern is empty if there is none in the line.
 func (v *View) wordPattern() (string, buffer.Pos) {
-	line, p := v.line(), v.Cursor
-	for p.Col < len(line) && v.classAt(p, false) != text.Word {
-		p.Col = text.Next(line, p.Col)
+	word, from := v.wordHere()
+	if word == "" {
+		return "", from
 	}
-	if p.Col == len(line) {
-		return "", p
-	}
-	from, to := v.runStart(p, false), v.runEnd(p, false)
-	word := line[from.Col:to.Col]
 	pattern := regexp.QuoteMeta(word)
 	// \b only knows ASCII letters, so leave it off next to any others.
 	if isASCIIWord(word[0]) {
@@ -144,6 +139,20 @@ func (v *View) wordPattern() (string, buffer.Pos) {
 		pattern += `\b`
 	}
 	return pattern, from
+}
+
+// wordHere returns the word under the cursor or after it, and where that
+// starts. It is empty if there is none in the line.
+func (v *View) wordHere() (string, buffer.Pos) {
+	line, p := v.line(), v.Cursor
+	for p.Col < len(line) && v.classAt(p, false) != text.Word {
+		p.Col = text.Next(line, p.Col)
+	}
+	if p.Col == len(line) {
+		return "", p
+	}
+	from := v.runStart(p, false)
+	return line[from.Col:v.runEnd(p, false).Col], from
 }
 
 func isASCIIWord(b byte) bool {

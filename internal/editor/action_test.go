@@ -147,35 +147,6 @@ func TestPasteOutsideInsertMode(t *testing.T) {
 	}
 }
 
-func TestMacros(t *testing.T) {
-	runKeys(t, []keyTest{
-		{"", "|a\nb\nc", "qaAx<Esc>jq@a", "ax\nbx\n|c"},
-		{"stops when it fails", "|a\nb\nc", "qaAx<Esc>jq99@a", "ax\nbx\nc|x"},
-		{"", "|a\nb\nc", "qaAx<Esc>jq@a@@", "ax\nbx\nc|x"},
-		{"stops part way when it fails", "|abc", "qafzxq@a", "|bc"},
-		{"can undo inside", "|abc", "qaxuxq@a", "|c"},
-		{". after a macro repeats its last change", "|abcd", "qaxq@a.", "|d"},
-		{"unknown", "|abc", "@z", "|abc"},
-	})
-	runMessages(t, "a", []messageTest{
-		{"@z", "No macro recorded in z", true},
-		{"@@", "No macro recorded in @", true},
-		{"q!", "named with a letter", true},
-		{"qaix<Esc>q@a", "", false},
-	})
-}
-
-func TestMacroThatRunsItselfStops(t *testing.T) {
-	e := open(t, "|")
-	typeKeys(e, "qaix<Esc>@aq9@a")
-	if msg, isError := e.Message(); !isError || !strings.Contains(msg, "without end") {
-		t.Errorf("got message %q", msg)
-	}
-	if e.macroDepth != 0 {
-		t.Errorf("macro depth left at %d", e.macroDepth)
-	}
-}
-
 // numbered returns the lines 1 to n.
 func numbered(n int) string {
 	var lines []string

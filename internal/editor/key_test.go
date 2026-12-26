@@ -16,6 +16,8 @@ func TestParseKeys(t *testing.T) {
 		{"<b>", []Key{{Text: "<"}, {Text: "b"}, {Text: ">"}}},
 		{"<C->", []Key{{Text: "<"}, {Text: "C"}, {Text: "-"}, {Text: ">"}}},
 		{"é👩‍🚀", []Key{{Text: "é"}, {Text: "👩‍🚀"}}},
+		{"<C-é", []Key{{Text: "<"}, {Text: "C"}, {Text: "-"}, {Text: "é"}}},
+		{"<C-xy>", []Key{{Text: "<"}, {Text: "C"}, {Text: "-"}, {Text: "x"}, {Text: "y"}, {Text: ">"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
@@ -31,6 +33,19 @@ func TestParseKeys(t *testing.T) {
 				t.Errorf("String gave back %q", s)
 			}
 		})
+	}
+	for in, want := range map[string]string{
+		"<cr><SPACE><lt>Esc><c-R><Del>": "<Enter> <Esc><C-r><Del>",
+		"<Bar><Backspace><c-i><C-[>":    "|<BS><Tab><Esc>",
+		"<İ>":                           "<İ>", // longer in small letters
+	} {
+		s := ""
+		for _, k := range ParseKeys(in) {
+			s += k.String()
+		}
+		if s != want {
+			t.Errorf("%q gives %q, want %q", in, s, want)
+		}
 	}
 	if got := (Key{Code: Paste, Text: "x"}).String(); got != "<Paste>" {
 		t.Errorf("a paste prints as %q", got)

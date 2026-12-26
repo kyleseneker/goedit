@@ -67,28 +67,43 @@ func (k Key) isDigit() bool {
 	return k.isChar() && len(k.Text) == 1 && k.Text[0] >= '0' && k.Text[0] <= '9'
 }
 
+// The names of keys that Vim has besides those in codeNames, all of which it
+// takes in capitals or not.
+var keyNames = func() map[string]Key {
+	all := map[string]Key{
+		"cr": {Code: Enter}, "return": {Code: Enter}, "backspace": {Code: Backspace}, "delete": {Code: Delete},
+		"space": {Text: " "}, "leader": {Text: " "}, "lt": {Text: "<"}, "bar": {Text: "|"},
+		"c-i": {Code: Tab}, "c-m": {Code: Enter}, "c-[": {Code: Esc}, // which a terminal can't tell apart
+	}
+	for name, code := range codeNames {
+		all[strings.ToLower(name)] = Key{Code: code}
+	}
+	return all
+}()
+
 // ParseKeys turns Vim notation into keys. A "<" that doesn't start a known key
 // name stands for itself.
 func ParseKeys(s string) []Key {
 	var keys []Key
-	for i := 0; i < len(s); {
-		if s[i] == '<' {
-			if name, _, ok := strings.Cut(s[i+1:], ">"); ok {
-				if c, known := codeNames[name]; known {
-					keys = append(keys, Key{Code: c})
-					i += len(name) + 2
-					continue
-				}
-				if ch, isCtrl := strings.CutPrefix(name, "C-"); isCtrl && ch != "" {
-					keys = append(keys, Key{Text: ch, Ctrl: true})
-					i += len(name) + 2
-					continue
-				}
-			}
-		}
-		n := text.Next(s, i)
-		keys = append(keys, Key{Text: s[i:n]})
-		i = n
+	for s != "" {
+		k, n := readKey(s)
+		keys, s = append(keys, k), s[n:]
 	}
 	return keys
+}
+
+// readKey returns the key that s starts with, and how much of s that is.
+func readKey(s string) (Key, int) {
+	if s[0] == '<' {
+		name, rest, ok := strings.Cut(s[1:], ">")
+		lower, n := strings.ToLower(name), len(s)-len(rest)
+		if k, known := keyNames[lower]; known && ok {
+			return k, n
+		}
+		if ch, ctrl := strings.CutPrefix(lower, "c-"); ctrl && ok && ch != "" && text.Next(ch, 0) == len(ch) {
+			return Key{Text: ch, Ctrl: true}, n
+		}
+	}
+	n := text.Next(s, 0)
+	return Key{Text: s[:n]}, n
 }

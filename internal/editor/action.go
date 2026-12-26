@@ -3,8 +3,6 @@ package editor
 import (
 	"maps"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/text"
@@ -124,6 +122,10 @@ func init() {
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
 		"]q":    {run: nextResult(1)},
 		"[q":    {run: nextResult(-1)},
+		"<C-^>": {run: switchBack},
+		"<C-6>": {run: switchBack}, // the same key without Shift
+		"gf":    both(goToFile),
+		"gF":    both(goToFile),
 		"<C-g>": {run: func(e *Editor, v *View, _ command) { e.info(v.describe()) }},
 		"<C-p>": {run: func(e *Editor, _ *View, _ command) { e.pickFile(root()) }},
 		"ZZ":    {run: func(e *Editor, _ *View, _ command) { e.execute("x") }},
@@ -180,7 +182,9 @@ func (e *Editor) run(c command) {
 		return
 	}
 	if _, ok := motions[c.name]; ok {
-		e.moveBy(c)
+		if !e.goToMark(v, c) {
+			e.moveBy(c)
+		}
 		return
 	}
 	do := actions[c.name].run
@@ -503,53 +507,6 @@ func (e *Editor) selectObject(v *View, c command) {
 	}
 	last, _ := v.backward(s.to)
 	v.moveTo(last)
-}
-
-func setMark(e *Editor, v *View, c command) {
-	if r, _ := utf8.DecodeRuneInString(c.arg); !unicode.IsLetter(r) {
-		e.fail("Marks are named with a letter")
-		return
-	}
-	v.marks[c.arg] = v.Cursor
-}
-
-func startMacro(e *Editor, _ *View, c command) {
-	if r, _ := utf8.DecodeRuneInString(c.arg); !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-		e.fail("Macros are named with a letter or digit")
-		return
-	}
-	e.recording, e.recorded = c.arg, nil
-}
-
-func (e *Editor) stopMacro() {
-	// The "q" that got us here has been recorded too.
-	e.macros[e.recording] = e.recorded[:max(0, len(e.recorded)-1)]
-	e.recording, e.recorded = "", nil
-}
-
-const maxMacroDepth = 200
-
-func runMacro(e *Editor, _ *View, c command) {
-	name := c.arg
-	if name == "@" {
-		name = e.lastMacro
-	}
-	keys, ok := e.macros[name]
-	if !ok {
-		e.fail("No macro recorded in " + c.arg)
-		return
-	}
-	if e.macroDepth >= maxMacroDepth {
-		e.fail("Macro runs itself without end")
-		return
-	}
-	e.lastMacro = name
-	e.macroDepth++
-	for i := 0; i < c.times() && !e.failed; i++ {
-		e.feed(keys)
-	}
-	e.macroDepth--
-	e.unrepeatable = true
 }
 
 // jumpBy moves through the positions that long moves started from.

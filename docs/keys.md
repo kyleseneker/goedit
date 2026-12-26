@@ -53,7 +53,7 @@ The capitals only count spaces as the end of a word.
 | `/` `?` | The next or previous match of a pattern |
 | `n` `N` | The next match, or the one before |
 | `*` `#` | The next or previous use of the word under the cursor |
-| `` ` `` and a letter | A mark |
+| `` ` `` and a letter | A [mark](editing.md#marks); a capital's may be in another file |
 | `'` and a letter | The first character of a mark's line |
 | `Ctrl-O` `Tab` | Back and forward through where long moves started, even in another file; Normal mode only |
 
@@ -117,9 +117,10 @@ These work after an operator and in Visual mode. `i` takes the inside, and `a` t
 |------|------|
 | `"` and a register | Use that [register](editing.md#copying-and-pasting) for the next command |
 | `m` and a letter | Mark this place |
-| `q` and a letter or digit | Record a macro; `q` again stops |
-| `@` and a letter or digit | Replay a macro |
+| `q` and a letter or digit | Record a [macro](editing.md#macros) in that register; `q` again stops, and a capital adds to what's there |
+| `@` and a register | Replay a macro, or whatever else is in there |
 | `@@` | Replay the last one again |
+| `@:` | Repeat the last `:` command |
 
 ### Scroll
 
@@ -143,6 +144,14 @@ The second key works whether or not `Ctrl` is still held.
 | `Ctrl-W` `c` | Close this window |
 | `Ctrl-W` `o` | Close all the others |
 | `Ctrl-W` `q` | The same as `:q` |
+
+### Files
+
+| Keys | Does |
+|------|------|
+| `gf` `gF` | Open the [file named under the cursor](files-and-windows.md#files-named-in-the-text) |
+| `Ctrl-W` `f` | Open it in a new window |
+| `Ctrl-^` | Go back to the file that was in this window before; `Ctrl-6` is the same key |
 
 ### Find
 
@@ -234,6 +243,7 @@ Motions stretch the selection, and operators act on it.
 | `Delete` | Delete the character under the cursor |
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start of the text on this line |
+| `Ctrl-R` and a register | Type what's in that [register](editing.md#copying-and-pasting) |
 | Arrows, `Home` `End`, `PageUp` `PageDown` | Move without leaving Insert mode |
 | `Ctrl-N` `Ctrl-P` | [Suggest](code.md#suggestions) ways to finish the word |
 
@@ -261,3 +271,7 @@ After `:`, `/`, or `?`:
 | `Left` `Right`, `Home` `End` | Move the cursor |
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start |
+| `Ctrl-R` and a register | Put in what's in that [register](editing.md#copying-and-pasting) |
+| `Ctrl-R` `Ctrl-W` | Put in the word under the cursor |
+
+`Ctrl-R` works in [lists](finding.md#using-the-list) too.

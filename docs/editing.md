@@ -31,7 +31,17 @@ Most take a count, so `5j` moves down five lines.
 ### Going Back
 
 Long moves such as `G`, `%`, and a search are remembered. `Ctrl-O` goes back to where you were, even if that was in
-another file, and `Tab` goes forward again. To mark a place yourself, press `ma`, and `` `a `` returns to it. Any letter works in place of `a`.
+another file, and `Tab` goes forward again.
+
+### Marks
+
+To mark a place yourself, press `ma`, and `` `a `` returns to it. Any letter works in place of `a`. Each file has its own
+small letters.
+
+There's only one of each capital letter, whichever file it's in. `mA` marks a place, and `` `A `` opens that file if need
+be and goes there. goedit [remembers](files-and-windows.md#picking-up-where-you-left-off) these for the next time.
+
+`:marks` lists them all to choose from, and `:delm a` deletes one.
 
 ## Operators
 
@@ -114,9 +124,15 @@ To use a particular register, name it first with `"`:
 | `"0` | Also the last thing copied, even if you've deleted something since |
 | `"+` or `"*` | The system clipboard |
 | `"_` | Nothing: what you delete is thrown away |
+| `"%` `"/` `":` | This file's name, the last search, and the last command; you can only put these |
 
 `"+yy` copies a line to the clipboard and `"+p` pastes from it. To use the clipboard for everything, turn on
 [`clipboard`](configuration.md#settings).
+
+`:reg` lists what's in them all, and choosing one puts it after the cursor.
+
+While typing, `Ctrl-R` and a register's letter types what's in it, and so it does after `:` or `/`. After those, `Ctrl-R`
+`Ctrl-W` puts in the word under the cursor: `:s/`, `Ctrl-R` `Ctrl-W`, `/new/`.
 
 Pasting with your terminal works too, in any mode. The text goes in as it is, with no extra indentation.
 
@@ -129,5 +145,17 @@ A macro records keys so you can play them back:
 3. Press `q` to stop.
 4. Press `@a` to replay it, or `20@a` to replay it 20 times.
 
-`@@` replays the last one again. A macro stops at the first command that fails, such as a search with no match, so a
+`@@` replays the last one again, and `@:` repeats the last `:` command. A macro stops at the first command that fails, such as a search with no match, so a
 count that's too high does no harm.
+
+### Changing a Macro
+
+A macro is text in a register like any other, with names for the keys that don't type anything: `A;<Esc>j`. To fix one
+you've recorded in `a`:
+
+1. Press `o` and `Esc` for an empty line, then `"ap` to put the macro there.
+2. Change it.
+3. Press `"add` to take it back into `a`.
+
+`qA` records more keys onto the end of what's in `a`. You can also write a macro from scratch and copy it to a register.
+The names are the ones for [key mappings](configuration.md#key-mappings), and a `<` that would be taken for one is `<lt>`.

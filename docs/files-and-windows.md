@@ -17,6 +17,8 @@ goedit main.go main_test.go
 | `:b test` | Go to a file by part of its name |
 | `:bd` | Close this file |
 
+`Ctrl-^`, which is `Ctrl-6` on many keyboards, goes back to the file this window showed before. Press it again to return.
+
 `Space` `f` finds a file by a few letters of its path, and `Space` `b` lists the open ones.
 [Finding Files and Text](finding.md) has more.
 
@@ -25,6 +27,14 @@ marks unsaved changes and brackets show the file you're in.
 
 `Tab` completes file names after commands such as `:e` and `:w`. `~` means your home folder.
 
+### Files Named in the Text
+
+`gf` opens the file whose name is under the cursor, and `Ctrl-W` `f` opens it in a new window. If a line number follows,
+as in `main.go:42`, it goes there. If the name has a space in it, select it first.
+
+It looks in the folder of the file you're in, then in the current folder, and then at the top of the project. `./util`
+finds `util.js` if you're in a `.js` file.
+
 ## Picking Up Where You Left Off
 
 When you open a file again, even days later, the cursor is where you left it. `goedit +1 name` starts at the top.
@@ -32,7 +42,8 @@ When you open a file again, even days later, the cursor is where you left it. `g
 searches from earlier sessions.
 
 goedit keeps this in `~/.local/state/goedit/memory.json`, or in `$XDG_STATE_HOME/goedit` if that's set. Only you can read
-it. It holds the last 500 files, and 200 commands and searches each. Delete it to forget them all.
+it. It holds the last 500 files, 200 commands and searches each, and the [marks](editing.md#marks) with capital letters.
+Delete it to forget them all.
 
 Files in the system's temporary folders aren't remembered, nor are Git's own, such as commit messages. goedit writes the
 rest down when you quit. `:set noremember` stops it, and it belongs in your [config file](configuration.md#config-file)

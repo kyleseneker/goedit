@@ -37,6 +37,15 @@ func TestPromptEditing(t *testing.T) {
 		{":foo<Enter>:dr<Up><Down>", ":dr|"},
 		{":foo<Enter>:dr<Down>", ":dr|"},
 		{":foo<Enter>/<Up>", "/|"},
+
+		{"yl:x<C-r>0y", ":xay|"},
+		{"yy:<C-r>0", ":abc|"},
+		{":x<Left><C-r><C-w>", ":abc|x"},
+		{":<C-r><Esc>x", ":x|"},
+		{":<C-r><BS>x", ":x|"},
+		{":<C-r>zx", ":x|"},
+		{":foo<Enter>:<C-r>:", ":foo|"},
+		{"/b<Enter>:s/<C-r>//x/", ":s/b/x/|"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.keys, func(t *testing.T) {
@@ -59,6 +68,24 @@ func TestPromptPaste(t *testing.T) {
 	e.HandleKey(Key{Code: Paste, Text: "a\r\nb"})
 	if _, text, _, _ := e.Prompt(); text != "a b" {
 		t.Errorf("got %q", text)
+	}
+}
+
+// What Ctrl-R puts in counts as typed.
+func TestPromptRegister(t *testing.T) {
+	e := open(t, "|x abc\ny abc")
+	typeKeys(e, "wyw0/<C-r>0")
+	if got := e.View().Cursor.Col; got != 2 {
+		t.Errorf("the search shows column %d", got)
+	}
+	e = library(t)
+	typeSlowly(e, "isub/<Esc>0yw<C-p><C-r>0<C-r><Esc>")
+	if n, _, _ := e.Picker().Count(); n != 2 || e.Picker().input.text != "sub" {
+		t.Errorf("%d match %q", n, e.Picker().input.text)
+	}
+	typeSlowly(e, "<Esc>:e sub/deep.txt<Enter> /<C-r><C-w>")
+	if n, _, _ := e.Picker().Count(); n == 0 {
+		t.Errorf("nothing is found for %q", e.Picker().input.text)
 	}
 }
 
