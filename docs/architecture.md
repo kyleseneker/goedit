@@ -27,7 +27,7 @@ flowchart LR
 | `internal/editor` | Modes, commands, windows, and everything the keys do |
 | `internal/buffer` | A file's text, undo history, loading, and saving |
 | `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
-| `internal/project` | Listing the files in a project, searching them, and reading Git's copy of one |
+| `internal/project` | Listing the files in a project, searching them, and asking Git about one |
 | `internal/state` | What goedit keeps for itself: copies of unsaved text, recent files, and earlier commands |
 | `internal/diff` | Finding the lines that differ between two texts |
 | `internal/help` | Laying out these docs for the terminal, and finding topics in them |

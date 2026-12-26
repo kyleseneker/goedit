@@ -443,6 +443,16 @@ func TestUndoTyping(t *testing.T) {
 	}
 }
 
+func TestEndLike(t *testing.T) {
+	for _, s := range []string{"a", "a\n", "b\r\nc", "b\r\nc\r\n"} {
+		b := FromString("x\ny\n")
+		b.EndLike(FromString(s))
+		if want := map[bool]string{true: "x\ny\n", false: "x\ny"}[strings.HasSuffix(s, "\n")]; string(b.Bytes()) != want {
+			t.Errorf("like %q it is %q", s, b.Bytes())
+		}
+	}
+}
+
 func TestUndoFormat(t *testing.T) {
 	const one, two = "a\r\nb\n", "a\r\nc\r\n"
 	b := FromString(one)

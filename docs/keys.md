@@ -228,8 +228,11 @@ These work on [what you've changed](files-and-windows.md#what-youve-changed) sin
 | `]c` `[c` | Go to the next or previous change |
 | `Space` `c` | Show what was here before |
 | `Space` `z` | Take back the change here |
+| `Space` `g` | Stage the change here |
+| `Space` `w` | Show who last changed this line, and why |
 
-After [`:diff`](files-and-windows.md#comparing), they work on the differences from another version of the file.
+After [`:diff`](files-and-windows.md#comparing), the first three work on the differences from another version of the
+file.
 
 ### Everything Else
 

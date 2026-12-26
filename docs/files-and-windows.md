@@ -99,6 +99,11 @@ In a Git repository, the margin beside the line numbers shows how a file differs
 | `]c` `[c` | Go to the next or previous change |
 | `Space` `c` | Show what was here before; any key closes it |
 | `Space` `z` | Take back the change here; `u` undoes that |
+| `Space` `g` | Stage the change here, and no other |
+| `Space` `w` | Show who last changed this line, and the message of that commit |
+
+`:!git commit` commits [without leaving goedit](running.md#running-something-else), and `:!git diff --staged` shows what
+that would be. `:!git add %` stages all of this file, and `:!git restore --staged %` unstages it.
 
 The marks follow what you type. After a commit in another terminal, they catch up when you switch back to goedit or save.
 Some terminals don't say when you switch back, and then it's when you save.

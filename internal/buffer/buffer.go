@@ -269,6 +269,9 @@ func (b *Buffer) Become(other *Buffer, cursor Pos) []diff.Hunk {
 	return hunks
 }
 
+// EndLike makes the text end the way another does, with a line break or without.
+func (b *Buffer) EndLike(other *Buffer) { b.noEOL = other.noEOL }
+
 // Same reports whether two buffers would be saved as the same file.
 func (b *Buffer) Same(other *Buffer) bool {
 	return b.format == other.format && slices.Equal(b.lines, other.lines)

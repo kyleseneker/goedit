@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -226,6 +227,139 @@ func TestGitCopyOrder(t *testing.T) {
 	}
 }
 
+// index stands in for Git's, with a single file in it.
+type index struct{ holds string }
+
+func (g *index) stage(_ string, was, now []byte) error {
+	if string(was) != g.holds {
+		return errors.New("something else was staged in the meantime")
+	}
+	g.holds = string(now)
+	return nil
+}
+
+func TestStageHunk(t *testing.T) {
+	const nothing = "No changes since Git's copy"
+	tests := []struct {
+		name, before, text, keys string
+		staged, signs, message   string
+	}{
+		{"changed", "a\nb\nc\n", "a\n|x\nc\n", " g", "a\nx\nc\n", "...", "Staged 1 line"},
+		{"one of two", "a\nb\nc\n", "|x\nb\ny\n", " g", "x\nb\nc\n", "..~", "Staged 1 line"},
+		{"one after the other", "a\nb\nc\n", "|x\nb\ny\n", " g]c g", "x\nb\ny\n", "...", "Staged 1 line"},
+		{"added", "a\nd\n", "a\n|b\nc\nd\n", " g", "a\nb\nc\nd\n", "....", "Staged 2 lines"},
+		{"removed", "a\nb\nc\nd\n", "|a\nd\n", " g", "a\nd\n", "..", "Staged 2 lines"},
+		{"everything removed", "a\nb\n", "|", " g", "", ".", "Staged 2 lines"},
+		{"into an empty file", "", "|a\nb\n", " g", "a\nb\n", "..", "Staged 2 lines"},
+		{"Git's line breaks stay", "a\r\nb\r\n", "a\n|x\n", " g", "a\r\nx\r\n", "..", "Staged 1 line"},
+		{"no line break at the end any more", "a\nb\n", "a\n|x", " g", "a\nx", "..", "Staged 1 line"},
+		{"one at the end now", "a\nb", "a\n|x\n", " g", "a\nx\n", "..", "Staged 1 line"},
+		{"the end isn't part of it", "a\nb\nc", "|x\nb\ny\n", " g", "x\nb\nc", "..~", "Staged 1 line"},
+		{"not saved", "a\nb\n", "a\n|b\n", "x g", "a\n\n", "..", "Staged 1 line, but the file isn't saved"},
+		{"not a change", "a\nb\nc\n", "|a\nb\nx\n", " g", "a\nb\nc\n", "..~", "No change here (]c goes to the next)"},
+		{"no changes", "a\n", "|a\n", " g", "a\n", ".", nothing},
+		{"staged already", "a\n", "|x\n", " g g", "x\n", ".", nothing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, git := compared(t, tt.before, tt.text), &index{tt.before}
+			e.Stage = git.stage
+			typeKeys(e, tt.keys)
+			if git.holds != tt.staged {
+				t.Errorf("Git has %q, want %q", git.holds, tt.staged)
+			}
+			if got := signs(e); got != tt.signs {
+				t.Errorf("the margin is %s, want %s", got, tt.signs)
+			}
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("it says %q, want %q", msg, tt.message)
+			}
+		})
+	}
+}
+
+func TestCantStage(t *testing.T) {
+	const notThere = "Git doesn't have this file"
+	tests := []struct{ name, keys, want string }{
+		{"no name", ":enew<Enter> g", notThere},
+		{"not in Git", ":e b<Enter> g", notThere + " (:!git add % adds it)"},
+		{"no Git", ":set nogit<Enter> g", notThere},
+		{"another comparison", "x:diff b<Enter> g", "These are differences from b, not from Git (:diffoff goes back)"},
+		{"Git's copy changed", "x g", "Can't stage this: something else was staged in the meantime"},
+		{"and is looked at again", "x g g", "Staged 2 lines, but the file isn't saved"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, git := workspace(t), &index{"b\naaa\n"}
+			copies := []string{"aaa\n", git.holds}
+			e.GitCopy = func(path string) ([]byte, bool) {
+				if path != "a" {
+					return nil, false
+				}
+				now := copies[0]
+				copies = copies[len(copies)-1:]
+				return []byte(now), true
+			}
+			e.Stage = git.stage
+			typeSlowly(e, ":e a<Enter>"+tt.keys)
+			if msg, _ := e.Message(); msg != tt.want {
+				t.Errorf("it says %q, want %q", msg, tt.want)
+			}
+		})
+	}
+}
+
+// What Git had before staging may only arrive afterwards.
+func TestStageBeforeAnswer(t *testing.T) {
+	e, git := compared(t, "a\n", "|x\n"), &index{"a\n"}
+	e.Stage = git.stage
+	e.Do(e.Refresh)
+	typeKeys(e, " g")
+	settle(e)
+	if got := signs(e); got != "." {
+		t.Errorf("the margin is %s", got)
+	}
+}
+
+func TestBlame(t *testing.T) {
+	tests := []struct {
+		name, keys, then string
+		says             string
+		err              error
+		want             string
+	}{
+		{"committed", " w", "", "12ab by Ada\n\nWhy\n\n", nil, "12ab by Ada||Why"},
+		{"not committed", " w", "", "", nil, "This line isn't committed yet"},
+		{"failed", " w", "", "", errors.New("no such path"), "no such path"},
+		{"gone somewhere else", " w", "j", "12ab by Ada", nil, ""},
+		{"no name", ":enew<Enter> w", "", "12ab by Ada", nil, "Git doesn't have this file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, asked := workspace(t), ""
+			write(t, "a", "one\ntwo\nthree\n")
+			e.Blame = func(path string, text []byte, line int) (string, error) {
+				asked = path + ":" + itoa(line) + " " + string(text)
+				return tt.says, tt.err
+			}
+			typeSlowly(e, ":e a<Enter>jx")
+			typeKeys(e, tt.keys+tt.then)
+			settle(e)
+			got, _ := e.Message()
+			var lines []string
+			for _, l := range e.Popup() {
+				lines = append(lines, l.Text)
+			}
+			if got += strings.Join(lines, "|"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if asked != "" && asked != "a:1 one\nwo\nthree\n" {
+				t.Errorf("it asked about %q", asked)
+			}
+		})
+	}
+}
+
 // Taking back every change, one at a time, has to give what Git has.
 func FuzzHunks(f *testing.F) {
 	f.Add("abc", "axc", uint8(0))
@@ -248,6 +382,21 @@ func FuzzHunks(f *testing.F) {
 			typeKeys(e, "]c z")
 		}
 		text := func() string { return strings.Join(e.View().Lines(), "\n") }
+
+		// Staging them all has to give what the text has.
+		other, git := compared(t, before, after), &index{before}
+		other.Stage = git.stage
+		typeKeys(other, strings.Repeat("j", int(down%20)))
+		for range 50 {
+			if len(other.hunks(other.View().File)) == 0 {
+				break
+			}
+			typeKeys(other, "]c g")
+		}
+		if want := string(other.View().Bytes()); git.holds != want {
+			t.Fatalf("%q against %q: staged %q, want %q", after, before, git.holds, want)
+		}
+
 		if got := text(); got != before {
 			t.Fatalf("%q against %q: ended up with %q", after, before, got)
 		}

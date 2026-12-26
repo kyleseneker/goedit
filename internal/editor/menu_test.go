@@ -22,15 +22,15 @@ func TestHints(t *testing.T) {
 }
 
 func TestHintsForMappings(t *testing.T) {
-	const config = "nmap <Space>w :w<CR>\nnmap <Space>f x\nvmap <Space>v y\nnmap <Space>gs dd\nimap <Space>i x\nnmap g<Space> x"
+	const config = "nmap <Space>y :w<CR>\nnmap <Space>f x\nvmap <Space>v y\nnmap <Space>ks dd\nimap <Space>i x\nnmap g<Space> x"
 	tests := []struct {
 		keys, want string // the first few
 		n          int
 	}{
-		{" ", "w: :w<Enter>, f: x, gs: dd", len(menu) + 2},
-		{"3 ", "w: :w<Enter>, f: x, gs: dd", len(menu) + 2},
+		{" ", "y: :w<Enter>, f: x, ks: dd", len(menu) + 2},
+		{"3 ", "y: :w<Enter>, f: x, ks: dd", len(menu) + 2},
 		{"v ", "v: y, f: find a file, o: open a recent file", len(menu) + 1},
-		{" g", "", 0},
+		{" k", "", 0},
 		{"i ", "", 0},
 	}
 	for _, tt := range tests {

@@ -26,6 +26,8 @@ var menu = []struct {
 	{Hint{"t", "run the tests"}, func(e *Editor) { e.test(e.lastArgs["testprg"]) }},
 	{Hint{"c", "show what was here before"}, (*Editor).showHunk},
 	{Hint{"z", "take back the change here"}, (*Editor).undoHunk},
+	{Hint{"g", "stage the change here"}, (*Editor).stageHunk},
+	{Hint{"w", "who last changed this line"}, (*Editor).blame},
 	{Hint{"?", "find help"}, func(e *Editor) { e.findHelp("") }},
 	{Hint{"'", "back to the last list"}, (*Editor).pickAgain},
 }

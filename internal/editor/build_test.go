@@ -67,14 +67,14 @@ func TestTools(t *testing.T) {
 			e := makeProject(t, tt.files, tt.opened)
 			got := ""
 			e.Run = func(_ context.Context, dir, line string) (string, error) {
-				got = short(realPath(dir)) + " " + line
+				got = short(realPath(dir)) + " " + filepath.ToSlash(line)
 				return "", nil
 			}
 			typeSlowly(e, tt.keys)
 			if msg, isError := e.Message(); isError {
 				got = msg
 			}
-			if got = filepath.ToSlash(got); got != tt.want {
+			if got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})

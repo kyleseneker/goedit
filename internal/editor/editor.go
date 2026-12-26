@@ -150,6 +150,15 @@ type Editor struct {
 	// the background, and may be nil.
 	GitCopy func(path string) (data []byte, ok bool)
 
+	// Stage replaces Git's copy of a file, which has to be what it was. It is
+	// there if GitCopy is.
+	Stage func(path string, was, now []byte) error
+
+	// Blame says who last changed a line of a file, and why, or nothing if that
+	// isn't committed. text is what the file would hold if it were saved. It is
+	// called in the background, and may be nil.
+	Blame func(path string, text []byte, line int) (string, error)
+
 	// Filter runs a command, gives it some text, and returns what it makes of
 	// that. If the user stops it, the error is context.Canceled.
 	Filter func(command, input string) (output string, err error)

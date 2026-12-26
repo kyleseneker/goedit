@@ -4,6 +4,8 @@ package project
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,6 +13,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -86,6 +89,75 @@ func GitCopy(path string) ([]byte, bool) {
 	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1") // not from the network
 	data, err := cmd.Output()
 	return data, err == nil && !bytes.HasPrefix(data, []byte("version https://git-lfs."))
+}
+
+// Stage replaces a file as Git has it, for the next commit. That has to be what
+// it was, so that nothing staged by others in the meantime gets lost.
+func Stage(path string, was, now []byte) error {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	entry, err := git(dir, nil, "ls-files", "--stage", "--full-name", "-z", "--", filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	// It is the mode, the name of the contents, 0, a tab, and the path.
+	about, name, _ := strings.Cut(strings.TrimSuffix(string(entry), "\x00"), "\t")
+	fields := strings.Fields(about)
+	if len(fields) != 3 || fields[2] != "0" {
+		return errors.New("the file isn't in Git, or in conflict there")
+	}
+	has, err := git(dir, nil, "cat-file", "blob", fields[1])
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(has, was) {
+		return errors.New("something else was staged in the meantime")
+	}
+	id, err := git(dir, now, "hash-object", "-w", "--stdin")
+	if err != nil {
+		return err
+	}
+	entry = fmt.Appendf(nil, "%s %s 0\t%s\x00", fields[0], bytes.TrimSpace(id), name)
+	_, err = git(dir, entry, "update-index", "-z", "--index-info")
+	return err
+}
+
+// Blame returns who last changed a line of a file, counted from 0, and the
+// message of that commit. It returns "" if the line isn't committed. text is what
+// the file holds, saved or not.
+func Blame(path string, text []byte, line int) (string, error) {
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	dir, at := filepath.Dir(path), strconv.Itoa(line+1)
+	out, err := git(dir, text, "blame", "--porcelain", "--no-textconv", "-L", at+","+at, "--contents", "-", "--", filepath.Base(path))
+	if err != nil {
+		return "", err
+	}
+	commit, _, _ := strings.Cut(string(out), " ")
+	if strings.Trim(commit, "0") == "" {
+		return "", nil
+	}
+	out, err = git(dir, nil, "show", "-s", "--no-color", "--no-show-signature", "--date=short", "--format=%h by %an, %ar (%ad)%n%n%B", commit)
+	return string(out), err
+}
+
+// git runs Git for something that the user asked for, and returns what it prints.
+// If it fails, the error is what it says about that.
+func git(dir string, input []byte, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"--literal-pathspecs", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd.Dir, cmd.Stdin = dir, bytes.NewReader(input)
+	out, err := cmd.Output()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) && len(failed.Stderr) > 0 {
+		first, _, _ := strings.Cut(string(failed.Stderr), "\n")
+		err = errors.New(strings.TrimPrefix(first, "fatal: "))
+	}
+	return out, err
 }
 
 // Hit is a line that matches a search.
