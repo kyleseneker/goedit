@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/gdamore/tcell/v3"
 
@@ -236,9 +237,16 @@ func systemClipboard(c *clipboard.Clipboard) editor.Clipboard {
 	return c
 }
 
-// say prints a message. If even that fails, there is nobody left to tell.
+// say prints a message. If even that fails, there is nobody left to tell. The name
+// of a file can hold anything, so what would have an effect on the terminal is
+// left out.
 func say(w io.Writer, format string, args ...any) {
-	_, _ = fmt.Fprintf(w, format, args...)
+	_, _ = io.WriteString(w, strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' || unicode.IsPrint(r) {
+			return r
+		}
+		return '?'
+	}, fmt.Sprintf(format, args...)))
 }
 
 func version(info *debug.BuildInfo, ok bool) string {

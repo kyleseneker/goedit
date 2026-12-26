@@ -134,7 +134,7 @@ func TestRun(t *testing.T) {
 		{"bad option", session{args: "--zap", code: 2, err: "unknown option --zap"}, "", ""},
 		{"directory", session{args: "sub", send: "\x1b" + ":e deep\rx:wq\r"}, "deep", "ne\n"},
 		{"directory among files", session{args: "a sub", send: "\x1b" + "x:wq\r"}, "a", "ne\ntwo\n"},
-		{"impossible name", session{args: "a\x00", code: 1, err: "can't open a\x00: "}, "", ""},
+		{"impossible name", session{args: "a\x00", code: 1, err: "can't open a?: "}, "", ""},
 		{"edit and save", session{args: "a", send: "ihi \x1b:wq\r"}, "a", "hi one\ntwo\n"},
 		{"give up", session{args: "a", send: "x:cq\r", code: 1}, "a", "one\ntwo\n"},
 		{"start on a line", session{args: "+2 a", send: "x:wq\r"}, "a", "one\nwo\n"},
@@ -321,6 +321,23 @@ func TestLocales(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The name of a file can hold anything.
+func TestSay(t *testing.T) {
+	tests := []struct{ name, want string }{
+		{"a.txt", "can't open a.txt\n"},
+		{"é 世", "can't open é 世\n"},
+		{"a\x1b]52;c;eA==\x07\r", "can't open a?]52;c;eA==??\n"},
+		{"a\u009b2J\xff", "can't open a?2J\ufffd\n"},
+		{"main.go:1\n\tmain.go:2", "can't open main.go:1\n\tmain.go:2\n"},
+	}
+	for _, tt := range tests {
+		var out strings.Builder
+		if say(&out, "can't open %s\n", tt.name); out.String() != tt.want {
+			t.Errorf("%q gave %q, want %q", tt.name, out.String(), tt.want)
+		}
 	}
 }
 
