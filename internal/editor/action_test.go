@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,11 @@ func TestActions(t *testing.T) {
 		{"", "|a \nb", "J", "a |b"},
 		{"", "|a\n\nb", "J", "|a\nb"},
 		{"J on the last line", "|a", "J", "|a"},
+		{"", "|a\nb\nc", "9J", "a b| c"},
+		{"", "|a\n\n  \n\tb \n)\nc", "6J", "a b )| c"},
+		{"", "|\n\n  a\nb", "4J", "a| b"},
+		{"", "|a\n  b\n\nc", "4gJ", "a  b|c"},
+		{"", "|a\nb\nc", "3Ju", "|a\nb\nc"},
 
 		{"", "|abc", "x.", "|c"},
 		{"", "|abcdef", "x3.", "|ef"},
@@ -243,6 +249,27 @@ func TestActionMessages(t *testing.T) {
 	}
 }
 
+// Joining many lines at once is the same as joining them one at a time.
+func TestJoiningOneByOne(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	parts := []string{"a", "b.", " ", "\t", ")", "é", "\n", "\n", "\n"}
+	for range 500 {
+		s := "|"
+		for range r.Intn(20) {
+			s += parts[r.Intn(len(parts))]
+		}
+		for _, key := range []string{"J", "gJ"} {
+			n := 1 + min(strings.Count(s, "\n"), 1+r.Intn(8))
+			all, each := open(t, s), open(t, s)
+			typeKeys(all, itoa(n)+key)
+			typeKeys(each, strings.Repeat(key, max(1, n-1)))
+			if got, want := marked(all), marked(each); got != want {
+				t.Fatalf("%d%s on %q gives %q, and one by one %q", n, key, s, got, want)
+			}
+		}
+	}
+}
+
 // No sequence of keys may crash the editor or lose track of the cursor, and
 // undoing everything must bring back the original text.
 func FuzzKeys(f *testing.F) {
@@ -251,6 +278,8 @@ func FuzzKeys(f *testing.F) {
 		"o<Tab>x<Esc>>>..", "\"ayiw\"Ap", "d}dapci(", ":e!<Enter>", "v$o~gvp", "ylv9p", "<C-d><C-o><Tab>",
 		"O/*<Esc>jo*/<Esc>ggdju", "i`<Enter>`<Esc>u<C-r>", "gjgkg$dgjg0", "Gzt<C-e><C-y>LHM",
 		"<C-v>jlIx<Esc>gvA y<Esc>u.", "j$<C-v>jjy3Gp<C-v>klp", "<C-v>3j$Ab<BS><Esc>.", "<C-v>jOocz<Enter><Esc>gvr<Enter>",
+		"*cgnx<Esc>.g;g,gix<C-o>2w<C-t><Esc>", "gqGu`[v`]gqgvgn", "i<C-v><Tab><C-v>u4e16<C-d><C-r>\"<Esc>",
+		"<C-w>s<C-w>v2<C-w>+<C-w>Hdd<C-w>jggP<C-w>=", "ma[{d]}50%g*`.=G", "yis(cit<Esc>)dat&",
 	} {
 		f.Add(s)
 	}

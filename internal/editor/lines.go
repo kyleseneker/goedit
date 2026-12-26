@@ -366,22 +366,22 @@ func (w *follow) next() (line int, ok bool) {
 }
 
 func (w *follow) changed(c buffer.Change) {
-	if len(w.lines) == 0 {
-		return
+	// Those further down only move, and there may be very many. So look at the
+	// rest alone, from the last one up, and close the gaps that this leaves.
+	near := 0
+	for near < len(w.lines) && w.lines[near]+w.by <= c.To.Line {
+		near++
 	}
-	if c.To.Line < w.lines[0]+w.by { // which is what mostly happens
-		w.by += c.End.Line - c.To.Line
-		return
-	}
-	left := w.lines[:0]
-	for _, n := range w.lines {
+	by, first := w.by+c.End.Line-c.To.Line, near
+	for _, n := range slices.Backward(w.lines[:near]) {
 		at := buffer.Pos{Line: n + w.by}
 		// A line goes on if its beginning does, or if it is given other text.
 		inside := c.From.Before(at) && !c.To.Before(at) && (at.Before(c.To) || c.End.Col > 0)
 		whole := c.From == at && c.To.Line > at.Line && c.To.Col == 0 && c.End == c.From
 		if !inside && !whole {
-			left = append(left, c.Adjust(at).Line-w.by)
+			first--
+			w.lines[first] = c.Adjust(at).Line - by
 		}
 	}
-	w.lines = left
+	w.lines, w.by = w.lines[first:], by
 }

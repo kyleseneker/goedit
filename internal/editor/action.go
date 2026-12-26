@@ -438,22 +438,28 @@ func joinLines(e *Editor, v *View, c command) {
 		e.fail("")
 		return
 	}
-	v.Begin(v.Cursor)
-	defer v.Commit()
-	for range min(n, v.Len()-1-first) {
-		line, next := v.Line(first), v.Line(first+1)
-		skip, sep := 0, ""
+	last := min(first+n, v.Len()-1)
+	var joined strings.Builder
+	end, at := v.lineEnd(first), 0
+	before := v.Line(first) // what the next line goes after, or the last part of it
+	for i := first + 1; i <= last; i++ {
+		line := v.Line(i)
 		if c.name == "J" {
-			skip = len(text.Indent(next))
-			rest := next[skip:]
-			if line != "" && rest != "" && rest[0] != ')' && !strings.HasSuffix(line, " ") && !strings.HasSuffix(line, "\t") {
-				sep = " "
+			line = line[len(text.Indent(line)):]
+			if before != "" && line != "" && line[0] != ')' && !strings.HasSuffix(before, " ") && !strings.HasSuffix(before, "\t") {
+				line = " " + line
 			}
 		}
-		at := v.lineEnd(first)
-		v.Replace(at, buffer.Pos{Line: first + 1, Col: skip}, sep)
-		v.moveTo(at)
+		at = joined.Len()
+		joined.WriteString(line)
+		if line != "" {
+			before = line
+		}
 	}
+	v.Begin(v.Cursor)
+	defer v.Commit()
+	v.Replace(end, v.lineEnd(last), joined.String())
+	v.moveTo(buffer.Pos{Line: first, Col: end.Col + at})
 }
 
 // repeatLast replays the keys of the last change. A count replaces the one

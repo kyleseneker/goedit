@@ -42,6 +42,17 @@ func BenchmarkTyping(b *testing.B) {
 	}
 }
 
+func BenchmarkJoin(b *testing.B) {
+	content := strings.Repeat("line of a large file, with some text\n", 100_000)
+	for b.Loop() {
+		e := New(DefaultSettings(), nil)
+		e.reset(buffer.FromString(content))
+		for _, k := range ParseKeys("VGJ") {
+			e.HandleKey(k)
+		}
+	}
+}
+
 func BenchmarkSubstituteEveryLine(b *testing.B) {
 	content := strings.Repeat("line of a large file, with some text\n", 1_000_000)
 	for b.Loop() {
