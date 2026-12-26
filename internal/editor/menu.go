@@ -22,6 +22,8 @@ var menu = []struct {
 	{Hint{"r", "rename this"}, (*Editor).rename},
 	{Hint{"u", "undo a change to several files"}, (*Editor).undoWide},
 	{Hint{"=", "format the file"}, (*Editor).formatFile},
+	{Hint{"m", "build the project"}, func(e *Editor) { e.build(e.lastArgs["makeprg"]) }},
+	{Hint{"t", "run the tests"}, func(e *Editor) { e.test(e.lastArgs["testprg"]) }},
 	{Hint{"c", "show what was here before"}, (*Editor).showHunk},
 	{Hint{"z", "take back the change here"}, (*Editor).undoHunk},
 	{Hint{"?", "find help"}, func(e *Editor) { e.findHelp("") }},

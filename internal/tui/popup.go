@@ -44,7 +44,8 @@ func drawBox(s tcell.Screen, a area, title string) area {
 	return area{a.x + 1, a.y + 1, a.w - 2, a.h - 2}
 }
 
-// drawHints lists the keys that could come next, in the bottom right corner.
+// drawHints lists the keys that could come next, in the bottom right corner. If
+// there are too many for the height, they go in several columns.
 func drawHints(s tcell.Screen, hints []editor.Hint, w, h int) {
 	if len(hints) == 0 {
 		return
@@ -53,15 +54,20 @@ func drawHints(s tcell.Screen, hints []editor.Hint, w, h int) {
 	for _, hint := range hints {
 		widest = max(widest, width(hint.Key+"  "+hint.Text))
 	}
-	a := area{w: min(w, widest+4), h: min(h-1, len(hints)+2)}
-	if a.h < 3 || a.w < 10 {
+	const gap = 3
+	room := h - 3
+	if room < 1 || w < 10 {
 		return
 	}
+	columns := max(1, min((len(hints)+room-1)/room, (w-4+gap)/(widest+gap)))
+	rows := min(room, (len(hints)+columns-1)/columns)
+	a := area{w: min(w, columns*(widest+gap)-gap+4), h: rows + 2}
 	a.x, a.y = w-a.w, h-1-a.h
 	in := drawBox(s, a, "")
-	for i := range min(in.h, len(hints)) {
-		x := put(s, in.x+1, in.y+i, in.x+in.w, hints[i].Key, colored(5).Bold(true))
-		put(s, x+2, in.y+i, in.x+in.w, hints[i].Text, plain)
+	for i := range min(rows*columns, len(hints)) {
+		x, y := in.x+1+i/rows*(widest+gap), in.y+i%rows
+		x = put(s, x, y, in.x+in.w, hints[i].Key, colored(5).Bold(true))
+		put(s, x+2, y, in.x+in.w, hints[i].Text, plain)
 	}
 }
 

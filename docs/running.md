@@ -1,16 +1,55 @@
 # Running Commands
 
-You can run a build, a test, or anything else your shell knows without leaving goedit, and send text through commands
-such as `sort` and `jq`.
+You can build and test your project, or run anything else your shell knows, without leaving goedit. You can also send
+text through commands such as `sort` and `jq`.
 
-## Running Something
+## Building and Testing
 
-`:!` and a command runs it, as in `:!go test ./...`. The command has the terminal to itself until it's done, so you can
+`:test` runs your project's tests, and `:make` builds it. You can go on editing in the meantime.
+
+If something fails, the output comes up as a [list](finding.md#using-the-list), with the code beside it. `Enter` on a
+line that names a file and a line number goes there, and `]q` goes to the next one. If you've started on something else
+by then, the bottom line says how it went, and `]q` goes to the first failure.
+
+| Keys | Command | Does |
+|------|---------|------|
+| `Space` `t` | `:test` | Run the tests; with the key, the same ones as last time |
+| `Space` `m` | `:make` | Build, or whatever else you gave `:make` last time |
+| `]q` `[q` | `:cn` `:cp` | Go to the next or previous place in the output |
+| `Space` `'` | | Bring back all of the output, even if nothing failed |
+| `Ctrl-C` | | Stop what's running |
+
+What you add goes to the command: `:test ./parser -run Empty` runs `go test ./parser -run Empty` in a Go project.
+
+They work on what's on disk. If you have files that aren't saved, goedit says so.
+
+### What They Run
+
+goedit goes by what's in the folder of the file you're in, or the nearest one above it:
+
+| File | `:make` | `:test` |
+|------|---------|---------|
+| `Makefile` | `make` | `make test`, if there's none of the others |
+| `go.mod` | `go vet ./...`, which also compiles everything | `go test ./...` |
+| `Cargo.toml` | `cargo build` | `cargo test` |
+| `package.json` | `npm run build` | `npm test` |
+| `pyproject.toml`, `pytest.ini`, `setup.py` | | `pytest` |
+| `pom.xml` | `mvn -q compile` | `mvn -q test` |
+| `gradlew` | `./gradlew build` | `./gradlew test` |
+
+If your project needs something else, say so with `:set testprg=go test -race ./...` and `:set makeprg=ninja -C out`, or
+in the [config file](configuration.md#config-file). These run in the folder you started goedit in.
+
+`]q` only stops at files in your project, not at those of a library or the language itself.
+
+## Running Something Else
+
+`:!` and a command runs it, as in `:!git push`. The command has the terminal to itself until it's done, so you can
 answer its questions, and `Ctrl-C` stops it. `Enter` then brings you back.
 
 | Command | Does |
 |---------|------|
-| `:!make` | Run `make` |
+| `:!git log` | Run `git log` |
 | `:!!` | Run the last one again |
 | `:!! -v` | Run it again with ` -v` at the end |
 | `:!gofmt -w %` | Run something on this file |

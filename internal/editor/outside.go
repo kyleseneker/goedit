@@ -11,6 +11,8 @@ import (
 	"github.com/kyleseneker/goedit/internal/shell"
 )
 
+const cantRun = "Can't run anything from here"
+
 // bang is ":!", which runs a command. With lines, it gives them to the command
 // and puts what comes out in their place.
 func bang(e *Editor, v *View, x exCommand) {
@@ -60,12 +62,12 @@ func bang(e *Editor, v *View, x exCommand) {
 
 // filter gives a command some text and returns what it makes of that.
 func (e *Editor) filter(v *View, line, input string) (out string, ok bool) {
-	run, ok := e.fillIn(v, line)
+	run, ok := e.fillIn(v.Path, line)
 	if !ok {
 		return "", false
 	}
 	if e.Filter == nil {
-		e.fail("Can't run anything from here")
+		e.fail(cantRun)
 		return "", false
 	}
 	out, err := e.Filter(run, input)
@@ -82,12 +84,12 @@ func (e *Editor) filter(v *View, line, input string) (out string, ok bool) {
 // visit gives a command the terminal until the user has seen what it does. If
 // there is an input, it gets that instead of what is typed.
 func (e *Editor) visit(v *View, line string, input *string) {
-	run, ok := e.fillIn(v, line)
+	run, ok := e.fillIn(v.Path, line)
 	if !ok {
 		return
 	}
 	if e.Visit == nil {
-		e.fail("Can't run anything from here")
+		e.fail(cantRun)
 		return
 	}
 	note := ""
@@ -130,7 +132,7 @@ func askFilter(e *Editor, v *View, s span, _ command) {
 // fillIn puts the name of the file being edited in place of "%", unless that is
 // part of a word, as in "date +%Y". Letters after a colon pick a part of it, as
 // in "%:h" for its folder. "\%" is an ordinary "%".
-func (e *Editor) fillIn(v *View, line string) (string, bool) {
+func (e *Editor) fillIn(file, line string) (string, bool) {
 	var sb strings.Builder
 	in := func(i int) bool { // whether there is something that a "%" would be part of
 		if i < 0 || i >= len(line) {
@@ -146,11 +148,11 @@ func (e *Editor) fillIn(v *View, line string) (string, bool) {
 			sb.WriteByte('%')
 		case line[i] != '%' || in(i-1) || in(i+1):
 			sb.WriteByte(line[i])
-		case v.Path == "":
+		case file == "":
 			e.fail(`This file has no name to put in place of % (\% is an ordinary one)`)
 			return "", false
 		default:
-			name := v.Path
+			name := file
 			for i+2 < len(line) && line[i+1] == ':' && strings.IndexByte("phtre", line[i+2]) >= 0 && !in(i+3) {
 				name = partOf(name, line[i+2])
 				i += 2

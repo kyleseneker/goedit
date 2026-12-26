@@ -4,6 +4,7 @@
 package editor
 
 import (
+	"context"
 	"io"
 	"io/fs"
 	"slices"
@@ -50,6 +51,9 @@ type Settings struct {
 	Clipboard      bool // yank to and put from the system clipboard by default
 	Recovery       bool // keep copies of unsaved text
 	Remember       bool // go on from where the user left off the last time
+
+	// What ":make" and ":test" run, or "" to go by what kind of project it is.
+	MakeProgram, TestProgram string
 }
 
 // DefaultSettings returns the settings in effect at startup.
@@ -156,6 +160,12 @@ type Editor struct {
 	Visit    func(command string, input *string, note string) error
 	lastBang string // for ":!!"
 
+	// Run runs a command in a folder, and returns what it prints. If it fails, it
+	// returns an error as well. It is called in the background.
+	Run      func(ctx context.Context, dir, command string) (output string, err error)
+	running  *run              // what is running now, or nil
+	lastArgs map[string]string // what ":make" and ":test" were given, by setting
+
 	// Copies may be nil, and then there aren't any.
 	Copies    Copies
 	copyDelay time.Duration
@@ -181,6 +191,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		tasks:     make(chan func()),
 		copyDelay: copyDelay,
 		mapDelay:  mapDelay,
+		lastArgs:  map[string]string{},
 	}
 	e.reset(buffer.New(""))
 	return e
@@ -241,8 +252,14 @@ func (e *Editor) Resize(width, height int) {
 func (e *Editor) HandleKey(k Key) {
 	e.message, e.isError, e.failed = "", false, false
 	e.popup = nil
+	if e.running != nil {
+		e.running.left = true
+	}
 	if k.Ctrl && k.Text == "c" {
-		if e.idle() {
+		if e.idle() && e.running != nil {
+			e.info("Stopped " + e.running.line)
+			e.stopRunning()
+		} else if e.idle() {
 			e.info("Type :q and press Enter to quit, or :q! to discard changes")
 		}
 		k = Key{Code: Esc}

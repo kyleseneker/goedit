@@ -25,6 +25,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `Ctrl-^` | It goes back to the file the window showed before only while that's open |
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
 | Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
+| `:make` | It runs in the background, and [goes by what kind of project it is](running.md#what-they-run) unless you set `makeprg`. It finds places in the output without an `errorformat`. `:test` does the same for tests |
 | `:!` | `%` is this file only where it's [a word of its own](running.md#the-name-of-this-file), and the name is quoted for you. `!` inside a command is just that |
 | Filters that fail | [The text stays as it was](running.md#sending-lines-through-a-command), and you see why. Vim puts the error in its place |
 | Quickfix list | `]q`, `[q`, `:cn`, and `:cp` go through [the last results you chose from](finding.md#going-through-results). There's no `:copen`; `Space` `'` brings the list back |
@@ -43,7 +44,8 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 
 - Vimscript, plugins, and abbreviations. The config file holds settings and key mappings, and nothing else.
 - Folds, tabs, and spell checking.
-- `:make`, `:grep`, and a terminal in a window. [`:!`](running.md) runs commands.
+- `:grep` and a terminal in a window. `Space` `/` [searches the project](finding.md), and [`:!`](running.md) runs
+  commands.
 - Undo history after you close a file.
 - Some keys that few people use: `gp`, `ga`, `gx`, `g?`, `gw`, `]p`, `[[`, `]]`, `]m`, `q:`, and `U`. Nor can you swap two
   windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.

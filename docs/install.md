@@ -48,7 +48,9 @@ If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, un
 
 These pages describe the newest commit. It has a few things that v0.5.0 doesn't:
 
-- [`:!`](running.md) runs a command, and `!` sends lines through one. `:r !` and `:w !` read from one and write to one.
+- [`:test` and `:make`](running.md#building-and-testing) test and build your project, and `]q` goes through what failed.
+- [`:!`](running.md#running-something-else) runs a command, and `!` sends lines through one. `:r !` and `:w !` read from
+  one and write to one.
 - One `u` takes back everything that a [macro](editing.md#macros) or a [key mapping](configuration.md#key-mappings) did.
 
 To get them now, install `@main` or build from source.

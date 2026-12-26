@@ -71,8 +71,9 @@ Once you've opened one result, you can reach the others without the list:
 | `]q` | `:cn` | Go to the next result |
 | `[q` | `:cp` | Go to the one before |
 
-They work for a search of the project, for places such as [where a name is used](code.md#looking-around), and for
-problems. The bottom line says which one you're at. After the last comes the first again.
+They work for a search of the project, for places such as [where a name is used](code.md#looking-around), for problems,
+and for [tests that failed](running.md#building-and-testing). The bottom line says which one you're at. After the last
+comes the first again.
 
 If you had narrowed the list down, they keep to what was left. They still find the right place after you've changed the
 text around it. Finding a file in between doesn't disturb them.

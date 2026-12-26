@@ -17,9 +17,10 @@ func command(ctx context.Context, line string) *exec.Cmd {
 }
 
 // apart keeps a command and what it starts together, so that all of it can be
-// stopped.
+// stopped, and away from the terminal. If it wants to ask for a password there, it
+// fails instead of waiting forever.
 func apart(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 }
 
@@ -31,6 +32,9 @@ var fromKeys = []os.Signal{syscall.SIGINT, syscall.SIGQUIT}
 
 // Where the terminal is, for reading and for writing.
 var keyboard, screen = "/dev/tty", "/dev/tty"
+
+// Here comes before the name of a program that is in the current folder.
+const Here = "./"
 
 var plain = regexp.MustCompile(`^[\w@+=:,./-]+$`)
 

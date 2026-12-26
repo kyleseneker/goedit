@@ -63,11 +63,37 @@ func set(e *Editor, v *View, x exCommand) {
 		e.fail("Usage: :set number, :set nonumber, :set tabstop=8")
 		return
 	}
+	if e.setProgram(x.arg) {
+		return
+	}
 	for _, arg := range strings.Fields(x.arg) {
 		if !e.setOne(v, arg) {
 			return
 		}
 	}
+}
+
+// program returns the setting of that name if it holds a command.
+func (e *Editor) program(name string) *string {
+	switch name {
+	case "makeprg", "mp":
+		return &e.MakeProgram
+	case "testprg":
+		return &e.TestProgram
+	}
+	return nil
+}
+
+// setProgram handles "name=value" for those, and reports whether it was that. The
+// value has spaces in it, which Vim wants a backslash before.
+func (e *Editor) setProgram(arg string) bool {
+	name, value, _ := strings.Cut(arg, "=")
+	p := e.program(strings.TrimSpace(name))
+	if p == nil || name == arg {
+		return false
+	}
+	*p = strings.ReplaceAll(strings.TrimSpace(value), `\ `, " ")
+	return true
 }
 
 // Configure applies a configuration file. Each line holds settings, written as
@@ -100,6 +126,9 @@ func (e *Editor) Configure(config string) error {
 		}
 		if len(args) > 1 && args[0] == "set" {
 			args = args[1:]
+		}
+		if e.setProgram(strings.Join(args, " ")) {
+			continue
 		}
 		for _, arg := range args {
 			if !e.setOne(e.View(), arg) && first == nil {
@@ -151,6 +180,9 @@ func (e *Editor) setOne(v *View, arg string) bool {
 		}
 		return true
 	}
+	if e.program(name) != nil {
+		return e.showSetting(v, name)
+	}
 	on := true
 	f := e.flag(name)
 	if f == nil {
@@ -189,6 +221,10 @@ func (e *Editor) showSetting(v *View, name string) bool {
 			width = v.ShiftWidth
 		}
 		e.info(name + "=" + strconv.Itoa(width))
+		return true
+	}
+	if p := e.program(name); p != nil {
+		e.info(name + "=" + *p)
 		return true
 	}
 	f := e.flag(name)

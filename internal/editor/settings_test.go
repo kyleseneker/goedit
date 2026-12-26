@@ -28,7 +28,13 @@ func TestSettings(t *testing.T) {
 		{"sw=2", "", false, func(e *Editor) bool { return e.ShiftWidth == 2 && e.View().ShiftWidth == 2 }},
 		{"tw=100", "", false, func(e *Editor) bool { return e.TextWidth == 100 && e.ShiftWidth == 4 }},
 
+		{"makeprg=make -j8 all", "", false, func(e *Editor) bool { return e.MakeProgram == "make -j8 all" }},
+		{`mp=make\ -j8`, "", false, func(e *Editor) bool { return e.MakeProgram == "make -j8" }},
+		{"testprg=x nonumber", "", false, func(e *Editor) bool { return e.TestProgram == "x nonumber" && e.Number }},
+
 		{"nu?", "nu", false, nil},
+		{"makeprg", "makeprg=", false, nil},
+		{"testprg?", "testprg=", false, nil},
 		{"rnu?", "nornu", false, nil},
 		{"et?", "noet", false, nil},
 		{"ts?", "ts=4", false, nil},
@@ -81,6 +87,7 @@ func TestConfigure(t *testing.T) {
 		{"written as commands", "set et\n  set nohls", with(func(s *Settings) { s.ExpandTab = true; s.HighlightFound = false }), ""},
 		{"Windows line endings", "et\r\nsw=2\r\n", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), ""},
 		{"mistakes don't stop the rest", "et\nzap\nts=0 sw=2", with(func(s *Settings) { s.ExpandTab = true; s.ShiftWidth = 2 }), "line 2: Unknown setting: zap"},
+		{"commands", "makeprg=make -j8 all # fast\nset testprg=go test\n", with(func(s *Settings) { s.MakeProgram, s.TestProgram = "make -j8 all", "go test" }), ""},
 		{"set alone", "set", usual, "line 1: Unknown setting: set"},
 		{"mappings", "nmap Y y$\net", with(func(s *Settings) { s.ExpandTab = true }), ""},
 		{"mistakes in mappings", "et\nnmap <F5> x\nnmap <F6> x", with(func(s *Settings) { s.ExpandTab = true }), "line 2: Can't map <F5>"},

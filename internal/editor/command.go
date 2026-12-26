@@ -97,6 +97,8 @@ func init() {
 	add(edit, "e", "edit")
 	add(readIn, "r", "read")
 	add(bang, "!")
+	add(func(e *Editor, _ *View, x exCommand) { e.build(x.arg) }, "mak", "make")
+	add(func(e *Editor, _ *View, x exCommand) { e.test(x.arg) }, "test")
 	add(compareWith, "diff")
 	add(func(_ *Editor, v *View, _ exCommand) { v.compare(nil) }, "diffo", "diffoff")
 	add(restore, "rec", "recover")

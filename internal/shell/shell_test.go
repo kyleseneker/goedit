@@ -3,6 +3,7 @@ package shell
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -53,6 +54,62 @@ func TestStopFilter(t *testing.T) {
 	}
 	if took := time.Since(start); took > 10*time.Second {
 		t.Errorf("it took %v to stop", took)
+	}
+}
+
+func TestRun(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "inside"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ name, line, want, err string }{
+		{"prints", "echo hi", "hi\n", ""},
+		{"prints both ways, and fails", "echo one&& echo two>&2&& exit 3", "one\ntwo\n", "exit status 3"},
+		{"in the folder", "cd inside&& echo there", "there\n", ""},
+		{"nothing to read", "sort", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := Run(t.Context(), dir, tt.line)
+			if got = strings.ReplaceAll(got, "\r\n", "\n"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if (err != nil) != (tt.err != "") || err != nil && err.Error() != tt.err {
+				t.Errorf("got the error %v, want %q", err, tt.err)
+			}
+		})
+	}
+}
+
+func TestStopRun(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	time.AfterFunc(100*time.Millisecond, stop)
+	start := time.Now()
+	if _, err := Run(ctx, ".", waiting()); err == nil {
+		t.Error("it wasn't stopped")
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("it took %v to stop", took)
+	}
+}
+
+// A command that never stops printing doesn't take all the memory there is.
+func TestEnd(t *testing.T) {
+	line := strings.Repeat("x", 99)
+	var e end
+	for i := range 3 * maxOutput / 100 {
+		if n, err := fmt.Fprintf(&e, "%s%d\n", line, i%10); n != 101 || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	s := e.String()
+	if len(s) > 2*maxOutput || len(s) < maxOutput {
+		t.Errorf("%d bytes are left", len(s))
+	}
+	for l := range strings.Lines(s) {
+		if len(l) != 101 {
+			t.Fatalf("a line is cut to %q", l)
+		}
 	}
 }
 

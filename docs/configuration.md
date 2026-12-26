@@ -23,6 +23,8 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `lsp` | | on | Use [language servers](code.md) |
 | `suggest` | | on | Suggest ways to finish a word as you type, and show what a function takes |
 | `formatonsave` | `fos` | off | Have the language server format a file when you save it |
+| `makeprg=make` | `mp` | by project | What [`:make`](running.md#what-they-run) runs |
+| `testprg=make test` | | by project | What `:test` runs |
 | `filetype=go` | `ft` | detected | The file's language, for colors and language servers |
 
 | Command | Does |
@@ -32,7 +34,7 @@ goedit works without any configuration. Settings change with `:set`, and a file 
 | `:set tabstop=8` | Give it a value |
 | `:set wrap?` | Show what it is now |
 
-`:set` takes several at once: `:set expandtab shiftwidth=2`.
+`:set` takes several at once: `:set expandtab shiftwidth=2`. `makeprg` and `testprg` take the rest of the line.
 
 With both `number` and `relativenumber` on, the current line shows its real number and the others show their distance.
 

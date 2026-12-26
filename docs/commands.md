@@ -68,7 +68,9 @@ Type these after `:`. The short and long names do the same thing.
 
 | Command | Long Name | Does |
 |---------|-----------|------|
-| `:!` | | [Run a command](running.md), as in `:!make`; `:%!sort` sends lines through it |
+| `:test` | | [Run the project's tests](running.md#building-and-testing); what you add goes to the command that does it |
+| `:make` | `:mak` | Build the project, the same way |
+| `:!` | | [Run a command](running.md#running-something-else), as in `:!git push`; `:%!sort` sends lines through it |
 | `:!!` | | Run the last one again |
 | `:w !wc` | `:write` | Give the text to a command to read |
 

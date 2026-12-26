@@ -2,6 +2,7 @@ package editor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -44,6 +45,7 @@ type Picker struct {
 	ordered bool // matches that are equally good stay in order, or else the shortest comes first
 
 	places bool            // the choices are places, to go through one by one with ]q
+	fresh  bool            // none of them was gone to yet
 	in     map[*File][]int // which of them are in a file, once that is needed
 }
 
@@ -53,7 +55,9 @@ type choice struct {
 	at   []int  // what to pick out in the text, if not what was typed
 	run  func() // what choosing it does, or nil to go to the place below
 
-	apart bool // it goes in a window of its own
+	apart bool   // it goes in a window of its own
+	plain bool   // it is only there to read
+	about string // what to say about the place, if not the text
 
 	show     *File  // what to show beside the list, or nil to go by path
 	path     string // a file to show beside the list; may be ""
@@ -63,9 +67,13 @@ type choice struct {
 
 // pick opens a picker.
 func (e *Editor) pick(title string, all []choice) *Picker {
+	e.picker = newPicker(title, all)
+	return e.picker
+}
+
+func newPicker(title string, all []choice) *Picker {
 	p := &Picker{Title: title, all: all, cancel: func() {}}
 	p.filter()
-	e.picker = p
 	return p
 }
 
@@ -145,10 +153,13 @@ func (e *Editor) pickerKey(k Key) {
 			p.eager = key
 			return
 		}
+		if p.chosen < len(p.found) && p.all[p.found[p.chosen]].plain {
+			return
+		}
 		e.closePicker()
 		if p.chosen < len(p.found) {
 			if p.places {
-				e.results = p
+				e.results, p.fresh = p, false
 			}
 			e.choose(p.all[p.found[p.chosen]], key)
 		}
@@ -218,18 +229,31 @@ func (e *Editor) pickAgain() {
 // chosen from, and round again at the ends.
 func nextResult(dir int) func(*Editor, *View, command) {
 	return func(e *Editor, _ *View, c command) {
+		var places []int // positions in what was found
 		p := e.results
-		if p == nil || len(p.found) == 0 {
+		if p != nil {
+			for i, at := range p.found {
+				if !p.all[at].plain {
+					places = append(places, i)
+				}
+			}
+		}
+		n := len(places)
+		if n == 0 {
 			e.fail("No results to go through")
 			return
 		}
-		n := len(p.found)
-		p.chosen = ((p.chosen+dir*c.times())%n + n) % n
+		at, on := slices.BinarySearch(places, p.chosen)
+		if dir > 0 && (p.fresh || !on) {
+			at-- // so that the next one is the first to come
+		}
+		at = ((at+dir*c.times())%n + n) % n
+		p.chosen, p.fresh = places[at], false
 		to := p.all[p.found[p.chosen]]
 		opened := e.opened(to.path) != nil
 		e.choose(to, "<Enter>")
 		if !e.failed && (opened || len(e.rescues(e.View().File)) == 0) { // or else there is something more important to say
-			e.info(fmt.Sprintf("%d of %d: %s", p.chosen+1, n, strings.TrimSpace(to.text)))
+			e.info(fmt.Sprintf("%d of %d: %s", at+1, n, strings.TrimSpace(cmp.Or(to.about, to.text))))
 		}
 	}
 }

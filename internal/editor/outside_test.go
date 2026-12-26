@@ -256,9 +256,7 @@ func TestFillIn(t *testing.T) {
 		{"main.go", "x %:h", "x ."},
 	}
 	for _, tt := range tests {
-		e := open(t, "")
-		e.View().Path = tt.path
-		got, ok := e.fillIn(e.View(), tt.line)
+		got, ok := open(t, "").fillIn(tt.path, tt.line)
 		if filepath.ToSlash(got) != filepath.ToSlash(tt.want) || !ok { // Windows has them the other way round
 			t.Errorf("%q in %s became %q, want %q", tt.line, tt.path, got, tt.want)
 		}

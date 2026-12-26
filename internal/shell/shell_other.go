@@ -32,6 +32,9 @@ var fromKeys = []os.Signal{os.Interrupt}
 // Where the terminal is, for reading and for writing.
 var keyboard, screen = "CONIN$", "CONOUT$"
 
+// Here comes before the name of a program that is in the current folder.
+const Here = ""
+
 var plain = regexp.MustCompile(`^[\w@+=:,./\\-]+$`)
 
 // Quote returns a file's name in the form that the shell takes for just that. It

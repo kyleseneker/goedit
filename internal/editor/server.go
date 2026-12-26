@@ -245,9 +245,15 @@ func (e *Editor) dropServer(s *server, why absence) {
 	}
 }
 
-// Close stops the language servers. Pressing another key would start them
-// again.
-func (e *Editor) Close() { e.stopServers(func(string) bool { return true }) }
+// Close stops everything that was started. Pressing another key would start the
+// language servers again.
+func (e *Editor) Close() {
+	if r := e.running; r != nil {
+		e.stopRunning()
+		<-r.done // or it might go on for longer than goedit
+	}
+	e.stopServers(func(string) bool { return true })
+}
 
 func (e *Editor) stopServers(of func(language string) bool) {
 	for _, s := range slices.Clone(e.servers) {
@@ -380,9 +386,13 @@ func (e *Editor) hear(s *server, method string, params json.RawMessage) any {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// Busy says what the language server for a file is doing, if anything.
+// Busy says what goes on in the background: a build or a test, or else whatever
+// the language server for a file is doing.
 func (e *Editor) Busy(f *File) string {
 	s := f.doc.server
+	if e.running != nil {
+		return "running " + e.running.line
+	}
 	if s == nil {
 		return ""
 	}

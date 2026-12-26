@@ -42,6 +42,34 @@ func Filter(ctx context.Context, line, input string) (string, error) {
 	return out.String(), nil
 }
 
+// maxOutput is how much of what a command prints is kept.
+const maxOutput = 4 << 20
+
+// Run runs a command in a folder and returns what it printed, or the end of that
+// if it is a lot. The error says how it failed, if it did. Ending ctx stops it,
+// along with anything it has started.
+func Run(ctx context.Context, dir, line string) (string, error) {
+	cmd := command(ctx, line)
+	apart(cmd)
+	cmd.Dir, cmd.WaitDelay = dir, patience
+	var out end
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	return out.String(), err
+}
+
+// end keeps the last lines of what is written to it.
+type end struct{ bytes.Buffer }
+
+func (e *end) Write(p []byte) (int, error) {
+	n, err := e.Buffer.Write(p)
+	if e.Len() > 2*maxOutput {
+		e.Next(e.Len() - maxOutput)
+		_, _ = e.ReadBytes('\n') // the rest of a line is of no use
+	}
+	return n, err
+}
+
 // Visit gives a command the terminal, and waits for the user to have seen what it
 // did. If there is an input, the command reads that instead of what is typed.
 func Visit(line string, input *string, note string) error {

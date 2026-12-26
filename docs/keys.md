@@ -193,6 +193,14 @@ These open a [list to choose from](finding.md#using-the-list).
 | `Space` `?` | [Find help](finding.md#finding-help) |
 | `]q` `[q` | Go to the next or previous [result](finding.md#going-through-results), without the list |
 
+### Build and Test
+
+| Keys | Does |
+|------|------|
+| `Space` `t` | [Run the tests](running.md#building-and-testing), the same ones as last time |
+| `Space` `m` | Build the project |
+| `Ctrl-C` | Stop that |
+
 ### Code
 
 These need a [language server](code.md).

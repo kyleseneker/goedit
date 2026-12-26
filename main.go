@@ -20,6 +20,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/editor"
 	"github.com/kyleseneker/goedit/internal/lsp"
 	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/shell"
 	"github.com/kyleseneker/goedit/internal/state"
 	"github.com/kyleseneker/goedit/internal/tui"
 )
@@ -100,6 +101,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
 	ed.StartServer = lsp.Stream
 	ed.GitCopy = project.GitCopy
+	ed.Run = shell.Run
 	ed.Docs, _ = fs.Sub(docs, "docs") // which can't fail for a name like that
 	defer ed.Close()
 	dir, _ := userDir("XDG_STATE_HOME", ".local/state") // or else it is "", for nowhere
