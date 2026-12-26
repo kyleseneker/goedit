@@ -129,6 +129,8 @@ type scanner struct {
 	st    State
 	spans []Span
 	prev  byte // the last character that wasn't a space, or 0
+
+	misses int // how often the rest of the line was searched for an end that isn't there
 }
 
 func (s *scanner) add(start, end int, k Kind) {
@@ -253,8 +255,12 @@ func (s *scanner) str(start int) {
 			s.add(start, s.i, s.stringKind())
 			s.prev = '"'
 			return
-		case q.holes && s.at("${"):
-			s.i += max(2, hole(s.line[s.i:]))
+		case q.holes && s.misses < maxMisses && s.at("${"):
+			n := hole(s.line[s.i:])
+			if n == 0 {
+				s.misses++
+			}
+			s.i += max(2, n)
 		default:
 			s.i++
 		}
@@ -388,6 +394,9 @@ func (s *scanner) regex() bool {
 	if s.prev == '}' && s.at("/>") { // the end of a tag in JSX
 		return false
 	}
+	if s.misses == maxMisses {
+		return false
+	}
 	set := false // inside [ ], where a slash is ordinary
 	for i := s.i + 1; i < len(s.line); i++ {
 		switch c := s.line[i]; {
@@ -405,5 +414,10 @@ func (s *scanner) regex() bool {
 			return true
 		}
 	}
+	s.misses++
 	return false
 }
+
+// maxMisses is how often the rest of a line may be searched for the end of
+// something without finding it. One full of beginnings would take forever.
+const maxMisses = 20

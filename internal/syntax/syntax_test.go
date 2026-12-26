@@ -176,6 +176,17 @@ func TestLine(t *testing.T) {
 	})
 }
 
+// Each of these would have the rest of the line searched for an end.
+func TestLineOfBeginnings(t *testing.T) {
+	for _, start := range []string{"`${", "(/[", "`${`", "${"} {
+		line := strings.Repeat(start, maxLine/len(start))
+		s := scanner{l: Named("javascript"), line: line}
+		if s.run(); s.misses > maxMisses {
+			t.Errorf("%s: searched %d times", start, s.misses)
+		}
+	}
+}
+
 func TestBlocks(t *testing.T) {
 	tests := []struct {
 		language         string
