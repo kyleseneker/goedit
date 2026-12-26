@@ -44,21 +44,6 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
-## What Isn't Released Yet
-
-These pages describe the newest commit. It has a few things that v0.3.0 doesn't:
-
-- goedit [picks up where you left off](files-and-windows.md#picking-up-where-you-left-off) in a file, and remembers your
-  commands and searches.
-- `Space` `o`, which lists your [recent files](finding.md#recent-files).
-- [Key mappings](configuration.md#key-mappings), such as `imap jk <Esc>`.
-- What a function takes, [as you type a call](code.md#suggestions).
-- A choice of [language server](code.md#using-another-server), such as `lsp python pylsp` in the config file.
-- Suggestions and formatting for CSS, HTML, and JSON, and support for TypeScript 7. `:lsp` explains
-  [why there's no language server](code.md#setting-up) and what to install.
-
-To get them now, install `@main` or build from source.
-
 ## From Source
 
 ```bash
