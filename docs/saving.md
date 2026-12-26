@@ -42,13 +42,16 @@ With [`formatonsave`](configuration.md#settings), the language server gets up to
 If you change, close, or reread the file before it answers, goedit saves what was there when you typed `:w`, without
 formatting it.
 
-If the path is a symlink, goedit saves to the file it points to and leaves the link alone.
+If the path is a symlink, goedit saves to the file it points to and leaves the link alone. If the path leads to another
+file than when you opened it, `:w` stops and tells you where it leads now. Someone who can write to that folder may have
+put a link there to make you change a file that only you can write to.
 
 ## When It Refuses
 
 | Reason | What It Says |
 |--------|--------------|
 | Another program changed the file since you opened it | `it has changed on disk` |
+| The path has become a symlink, or leads to another file | `it leads somewhere else now`, and where |
 | `:w name`, and that file exists | `file already exists` |
 | A new file, and something else has created it since | `file already exists` |
 | The file is read-only | `permission denied` |

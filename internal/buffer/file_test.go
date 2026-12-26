@@ -286,6 +286,31 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// A path that the system can't make anything of is an error, however it is used.
+func TestImpossiblePath(t *testing.T) {
+	const path = "a\x00"
+	b := New("f")
+	tests := []struct {
+		name string
+		do   func() error
+	}{
+		{"load", func() error { _, err := Load(path); return err }},
+		{"save", func() error { return New(path).Save(true) }},
+		{"save as", func() error { return b.SaveAs(path, true) }},
+		{"move to", func() error { return b.MoveTo(path, true) }},
+		{"write", func() error { return writeFile(path, nil, stamp{}, true) }},
+	}
+	for _, tt := range tests {
+		var want *fs.PathError
+		if err := tt.do(); !errors.As(err, &want) || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+	if b.Path != "f" {
+		t.Errorf("the buffer moved to %q", b.Path)
+	}
+}
+
 // Another program can get in between looking at a file and writing it, so there
 // is one more look just before.
 func TestLateChange(t *testing.T) {
@@ -400,6 +425,214 @@ func TestSaveThroughDanglingLinks(t *testing.T) {
 	}
 	if err := New(round).Save(true); err == nil {
 		t.Error("saved to a link that goes in a circle")
+	}
+}
+
+// links makes symlinks, each given as where it is and where it leads. On Windows
+// that takes extra privileges.
+func links(t *testing.T, pairs ...string) {
+	t.Helper()
+	for i := 0; i < len(pairs); i += 2 {
+		if err := os.Symlink(pairs[i+1], pairs[i]); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skip(err)
+			}
+			t.Fatal(err)
+		}
+	}
+}
+
+// Whoever may write to a folder can put a link in there, and have a file made or
+// changed that only the user may write to.
+func TestPathLeadsElsewhere(t *testing.T) {
+	const text = "a\n"
+	remove := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mkdir := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Mkdir(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nothing := func(*testing.T) {}
+	tests := []struct {
+		name, path     string
+		before, change func(t *testing.T)
+		want           error
+		to             string // what is written to in the end
+	}{
+		{"link to no file", "f", func(t *testing.T) { write(t, "f", text, 0o644) }, func(t *testing.T) {
+			remove(t, "f")
+			links(t, "f", "other")
+		}, ErrElsewhere, "other"},
+		{"link to a file", "f", func(t *testing.T) { write(t, "f", text, 0o644) }, func(t *testing.T) {
+			write(t, "other", "b\n", 0o644)
+			remove(t, "f")
+			links(t, "f", "other")
+		}, ErrElsewhere, "other"},
+		{"link to a file that holds the same", "f", func(t *testing.T) { write(t, "f", text, 0o644) }, func(t *testing.T) {
+			write(t, "other", text, 0o644)
+			remove(t, "f")
+			links(t, "f", "other")
+		}, ErrElsewhere, "other"},
+		{"link for a folder", "sub/f", func(t *testing.T) {
+			mkdir(t, "sub")
+			write(t, "sub/f", text, 0o644)
+		}, func(t *testing.T) {
+			mkdir(t, "other")
+			remove(t, "sub")
+			links(t, "sub", "other")
+		}, ErrElsewhere, "other/f"},
+		{"another link", "f", func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			links(t, "f", "one")
+		}, func(t *testing.T) {
+			remove(t, "f")
+			links(t, "f", "two")
+		}, ErrElsewhere, "two"},
+		{"file for a link", "f", func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			links(t, "f", "one")
+		}, func(t *testing.T) {
+			remove(t, "f")
+			write(t, "f", text, 0o644)
+		}, ErrElsewhere, "f"},
+		{"link for a new file", "f", nothing, func(t *testing.T) { links(t, "f", "other") }, ErrElsewhere, "other"},
+		{"link for a new folder", "sub/f", nothing, func(t *testing.T) {
+			mkdir(t, "other")
+			links(t, "sub", "other")
+		}, ErrElsewhere, "other/f"},
+
+		{"the same link again", "f", func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			links(t, "f", "one")
+		}, func(t *testing.T) {
+			remove(t, "f")
+			links(t, "f", "one")
+		}, nil, "one"},
+		{"the same place by way of another link", "f", func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			links(t, "f", "one")
+		}, func(t *testing.T) {
+			remove(t, "f")
+			links(t, "f", "two", "two", "one")
+		}, nil, "one"},
+		{"link to a file that is gone", "f", func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			links(t, "f", "one")
+		}, func(t *testing.T) { remove(t, "one") }, nil, "one"},
+		{"file that is gone", "f", func(t *testing.T) { write(t, "f", text, 0o644) }, func(t *testing.T) { remove(t, "f") }, nil, "f"},
+		{"new file", "f", nothing, nothing, nil, "f"},
+		{"new folder", "sub/deep/f", nothing, func(t *testing.T) {
+			mkdir(t, "sub")
+			mkdir(t, "sub/deep")
+		}, nil, "sub/deep/f"},
+	}
+	for _, tt := range tests {
+		for _, full := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, full path %v", tt.name, full), func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				path := filepath.FromSlash(tt.path)
+				if full {
+					dir, err := os.Getwd()
+					if err != nil {
+						t.Fatal(err)
+					}
+					path = filepath.Join(dir, path)
+				}
+				tt.before(t)
+				b := load(t, path)
+				b.Insert(Pos{}, "x")
+				ours := string(b.Bytes())
+				tt.change(t)
+				was, _ := os.ReadFile(tt.to)
+				if err := b.Save(false); !errors.Is(err, tt.want) || b.Modified() != (tt.want != nil) {
+					t.Errorf("got %v, want %v, modified %v", err, tt.want, b.Modified())
+				}
+				if now, _ := os.ReadFile(tt.to); tt.want != nil && string(now) != string(was) {
+					t.Errorf("%s held %q, and now %q", tt.to, was, now)
+				}
+				if err := b.Save(true); err != nil || b.Modified() {
+					t.Errorf("forced: got %v, modified %v", err, b.Modified())
+				}
+				b.Insert(Pos{}, "y")
+				if err := b.Save(false); err != nil || contents(t, tt.to) != "y"+ours {
+					t.Errorf("once more: got %v, the file has %q", err, contents(t, tt.to))
+				}
+			})
+		}
+	}
+}
+
+// It is the same place whether there is anything at the end or not.
+func TestFollow(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("dir", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	links(t, "way", "dir", "file", "way/f", "dir/up", "../new", "missing", "nowhere/f", "folder", "nowhere/",
+		"round", "round", "there", "back", "back", "there", "within", "within/within")
+	tests := []struct{ path, want string }{
+		{"f", "f"},
+		{"dir/f", "dir/f"},
+		{"way/f", "dir/f"},
+		{"file", "dir/f"},
+		{"way/up", "new"},
+		{"missing", "nowhere/f"},
+		{"way/no/such/f", "dir/no/such/f"},
+		{"no/such/f", "no/such/f"},
+	}
+	for _, exists := range []bool{false, true} {
+		for _, tt := range tests {
+			if got := follow(filepath.FromSlash(tt.path)); got != filepath.FromSlash(tt.want) {
+				t.Errorf("%s, exists %v: got %s, want %s", tt.path, exists, got, tt.want)
+			}
+		}
+		for _, tt := range tests {
+			if err := os.MkdirAll(filepath.Dir(tt.want), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			write(t, tt.want, "", 0o644)
+		}
+	}
+	// What these give doesn't matter, as there is no file to be had.
+	for _, path := range []string{"round", "round/f", "there", "within", "within/f", "folder", "no/", "/", "."} {
+		follow(path)
+		if err := New(path).Save(true); err == nil {
+			t.Errorf("saved to %s", path)
+		}
+	}
+}
+
+// Taking on what is there now doesn't mean that the user agrees to the place.
+func TestRereadElsewhere(t *testing.T) {
+	t.Chdir(t.TempDir())
+	write(t, "f", "a\n", 0o644)
+	write(t, "other", "b\n", 0o644)
+	b := load(t, "f")
+	if err := os.Remove("f"); err != nil {
+		t.Fatal(err)
+	}
+	links(t, "f", "other")
+	now, err := b.Newer()()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Reread(now, Pos{})
+	b.Insert(Pos{}, "x")
+	if err := b.Save(false); !errors.Is(err, ErrElsewhere) || contents(t, "other") != "b\n" {
+		t.Errorf("read again: got %v, the file has %q", err, contents(t, "other"))
+	}
+	if err := b.SaveAs("./f", false); !errors.Is(err, ErrElsewhere) || contents(t, "other") != "b\n" {
+		t.Errorf("under its own name: got %v, the file has %q", err, contents(t, "other"))
+	}
+	b.Follow(now)
+	if err := b.Save(false); err != nil || contents(t, "other") != "xb\n" {
+		t.Errorf("agreed: got %v, the file has %q", err, contents(t, "other"))
 	}
 }
 

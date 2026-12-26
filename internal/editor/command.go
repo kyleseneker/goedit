@@ -462,6 +462,8 @@ func (e *Editor) saveFailed(f *File, path string, err error) {
 	case errors.Is(err, buffer.ErrChanged):
 		hint = " (:diff compares, :w! overwrites)"
 		e.look([]*File{f}, true)
+	case errors.Is(err, buffer.ErrElsewhere):
+		hint = " (:w! saves there)"
 	case errors.Is(err, buffer.ErrExists):
 		hint = " (add ! to overwrite)"
 	}
@@ -549,6 +551,7 @@ func edit(e *Editor, v *View, x exCommand) {
 		return
 	}
 	e.reread(v.File, b)
+	v.Follow(b)
 	e.info(v.describe())
 }
 

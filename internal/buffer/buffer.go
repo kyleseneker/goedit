@@ -86,6 +86,7 @@ type Buffer struct {
 	lines []string
 	format
 	disk stamp
+	real string // where the path led by then, or "" if that isn't known
 
 	undo, redo []change
 	open       change

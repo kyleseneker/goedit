@@ -19,6 +19,9 @@ var (
 	// ErrChanged means the file was modified by something else since it was
 	// read, so saving would discard that change.
 	ErrChanged = errors.New("it has changed on disk")
+	// ErrElsewhere means the path leads to another place than when the file was
+	// read, because something put a symlink there or changed one.
+	ErrElsewhere = errors.New("it leads somewhere else now")
 	// ErrExists means saving would overwrite a file that was never opened.
 	ErrExists = errors.New("file already exists")
 	// ErrNoName means the buffer has no file name to save to.
@@ -65,39 +68,42 @@ func (s stamp) checkFile(f *os.File) error {
 // create it on saving. Any other problem is an error: handing back an empty
 // buffer for a file that couldn't be read would invite overwriting it.
 func Load(path string) (*Buffer, error) {
-	data, disk, err := readFile(path)
+	data, disk, real, err := readFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return loaded(path, data, disk), nil
+	return loaded(path, data, disk, real), nil
 }
 
-func loaded(path string, data []byte, disk stamp) *Buffer {
+func loaded(path string, data []byte, disk stamp, real string) *Buffer {
 	b := New(path)
 	b.decode(data)
-	b.disk = disk
+	b.disk, b.real = disk, real
 	return b
 }
 
-// readFile returns what a file holds. One that doesn't exist holds nothing.
-func readFile(path string) ([]byte, stamp, error) {
+// readFile returns what a file holds, and where the path leads. A file that
+// doesn't exist holds nothing.
+func readFile(path string) (data []byte, disk stamp, real string, err error) {
 	// Check before opening, because opening a pipe can block forever.
 	fi, err := os.Stat(path)
+	real = follow(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, stamp{}, nil
+		return nil, stamp{}, real, nil
 	case err != nil:
-		return nil, stamp{}, err
+		return nil, stamp{}, "", err
 	case fi.IsDir():
-		return nil, stamp{}, fmt.Errorf("%s is a directory", path)
+		return nil, stamp{}, "", fmt.Errorf("%s is a directory", path)
 	case !fi.Mode().IsRegular():
-		return nil, stamp{}, fmt.Errorf("%s is not a regular file", path)
+		return nil, stamp{}, "", fmt.Errorf("%s is not a regular file", path)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, stamp{}, err
+	// Read what it was found to lead to, or else that needn't be where the
+	// contents are from.
+	if data, err = os.ReadFile(real); err != nil {
+		return nil, stamp{}, "", err
 	}
-	return data, stampOf(data), nil
+	return data, stampOf(data), real, nil
 }
 
 // Newer returns a function that reads the file again. It gives nil if the file
@@ -107,11 +113,11 @@ func readFile(path string) ([]byte, stamp, error) {
 func (b *Buffer) Newer() func() (*Buffer, error) {
 	path, seen := b.Path, b.disk
 	return func() (*Buffer, error) {
-		data, now, err := readFile(path)
+		data, now, real, err := readFile(path)
 		if err != nil || now == seen {
 			return nil, err
 		}
-		return loaded(path, data, now), nil
+		return loaded(path, data, now, real), nil
 	}
 }
 
@@ -119,13 +125,17 @@ func (b *Buffer) Newer() func() (*Buffer, error) {
 func (b *Buffer) SameAs(other *Buffer) bool { return b.disk == other.disk }
 
 // Reread takes on what was read from the buffer's file later on. That can be
-// undone, which leaves the old text to be saved like any other change.
+// undone, which leaves the old text to be saved like any other change. If the
+// path leads somewhere else by now, saving there still takes the user to agree.
 func (b *Buffer) Reread(now *Buffer, cursor Pos) []diff.Hunk {
 	hunks := b.Become(now, cursor)
 	b.disk = now.disk
 	b.saved()
 	return hunks
 }
+
+// Follow agrees to where the path led when another buffer was read from it.
+func (b *Buffer) Follow(now *Buffer) { b.real = now.real }
 
 // IsNew reports whether the buffer has no file on disk yet.
 func (b *Buffer) IsNew() bool { return !b.disk.exists }
@@ -135,16 +145,28 @@ func (b *Buffer) IsNew() bool { return !b.disk.exists }
 func (b *Buffer) CheckDisk() error { return b.disk.check(b.Path) }
 
 // Save writes the buffer to its own file. Unless force is set, it refuses to
-// overwrite changes made by something else or a file marked read-only.
+// overwrite changes made by something else or a file marked read-only, and to
+// write anywhere but where the path led when the file was read.
 func (b *Buffer) Save(force bool) error {
 	if b.Path == "" {
 		return ErrNoName
 	}
-	data := b.Bytes()
-	if err := writeFile(b.Path, data, b.disk, force); err != nil {
+	real, err := resolve(b.Path)
+	if err != nil {
 		return err
 	}
-	b.disk = stampOf(data)
+	// Windows gives the name of a file that exists in the case that it has, and
+	// not as it was typed.
+	if b.real != "" && !strings.EqualFold(b.real, real) && !force {
+		// Whoever put a link there may want a file to be written in the user's
+		// name, in a place where they can't.
+		return fmt.Errorf("%w, to %s", ErrElsewhere, real)
+	}
+	data := b.Bytes()
+	if err := writeFile(real, data, b.disk, force); err != nil {
+		return err
+	}
+	b.disk, b.real = stampOf(data), real
 	b.saved()
 	return nil
 }
@@ -155,20 +177,27 @@ func (b *Buffer) SaveAs(path string, force bool) error {
 	if b.Path == "" || samePath(b.Path, path) {
 		return b.MoveTo(path, force)
 	}
-	return writeFile(path, b.Bytes(), stamp{}, force)
+	real, err := resolve(path)
+	if err != nil {
+		return err
+	}
+	return writeFile(real, b.Bytes(), stamp{}, force)
 }
 
 // MoveTo writes the buffer to a path that is its own from then on. The file it
 // had before stays as it is.
 func (b *Buffer) MoveTo(path string, force bool) error {
-	old, disk := b.Path, b.disk
+	old, disk, real := b.Path, b.disk, b.real
 	if !samePath(old, path) {
 		b.disk = stamp{}
+	}
+	if filepath.Clean(old) != filepath.Clean(path) {
+		b.real = ""
 	}
 	b.Path = path
 	err := b.Save(force)
 	if err != nil {
-		b.Path, b.disk = old, disk
+		b.Path, b.disk, b.real = old, disk, real
 	}
 	return err
 }
@@ -230,10 +259,20 @@ func samePath(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
-// writeFile replaces a file's contents. Where it can, it writes a new file and
-// renames it into place, so that a crash or full disk leaves the original
-// intact. Renaming would break hard links and change ownership, so those files
-// are written in place instead.
+// resolve returns what a path leads to by way of symlinks, so that they aren't
+// themselves replaced. The file at the end needn't exist. It is an error if the
+// system doesn't let the user follow them, as may be so for someone else's.
+func resolve(path string) (string, error) {
+	if _, err := os.Stat(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return follow(path), nil
+}
+
+// writeFile replaces the contents of a file, given by a path without symlinks.
+// Where it can, it writes a new file and renames it into place, so that a crash
+// or full disk leaves the original intact. Renaming would break hard links and
+// change ownership, so those files are written in place instead.
 //
 // Unless force is set, the file has to be as it was last seen. That is checked
 // at the last moment, which leaves other programs next to no time to get in
@@ -243,8 +282,7 @@ func samePath(a, b string) bool {
 // any in there, or a link to one that is none of their business. So what happens
 // to a file happens to one that is open, and not to whatever has its name.
 func writeFile(path string, data []byte, seen stamp, force bool) error {
-	path = follow(path)
-	fi, err := os.Stat(path)
+	fi, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return create(path, data)
 	}
@@ -342,24 +380,25 @@ func (t target) overwrite(data []byte) error {
 	return writeAndClose(f, data)
 }
 
-// follow returns what a path leads to by way of symlinks, so that they aren't
-// themselves replaced. The file at the end needn't exist.
-func follow(path string) string {
-	for range 100 { // in case they go in a circle
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			return real
-		}
-		to, err := os.Readlink(path)
-		if err != nil {
-			break
-		}
+// follow does so even if the system wouldn't. The result is the same whether the
+// file at the end exists or not, and its folders too.
+func follow(path string) string { return followTo(path, 255) }
+
+// followTo gives up after a number of steps, as links can go in a circle, or
+// into themselves for ever.
+func followTo(path string, steps int) string {
+	real, err := filepath.EvalSymlinks(path)
+	dir, name := filepath.Split(path)
+	if err == nil || name == "" || steps == 0 {
+		return cmp.Or(real, path)
+	}
+	if to, err := os.Readlink(path); err == nil {
 		if !filepath.IsAbs(to) {
-			dir, _ := filepath.Split(path)
 			to = dir + to // not joined, as ".." may come after another link
 		}
-		path = to
+		return followTo(to, steps-1)
 	}
-	return path
+	return filepath.Join(followTo(filepath.Dir(path), steps-1), name)
 }
 
 // create writes a file that doesn't exist. If it turns out to after all, it is

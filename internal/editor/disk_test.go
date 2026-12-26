@@ -115,6 +115,64 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
+// A link in the place of a file may have been put there by someone who wants the
+// user to write to where it leads.
+func TestLinkInPlaceOfFile(t *testing.T) {
+	const (
+		text   = "one\n"
+		refuse = "Can't save f: it leads somewhere else now, to other (:w! saves there)"
+	)
+	tests := []struct {
+		name, keys string
+		other      string // what the link leads to
+		then       string
+		want       string
+		message    string
+		saved      string // what that holds in the end
+	}{
+		{"no file", "x", gone, ":w<Enter>", "|ne", refuse, gone},
+		{"no file, agreed", "x", gone, ":w!<Enter>", "|ne", `"f" saved, 1 line`, "ne\n"},
+		{"no file, saving all", "x", gone, ":wa<Enter>", "|ne", refuse, gone},
+		{"no file, saving to leave", "x", gone, ":x<Enter>", "|ne", refuse, gone},
+		{"the same", "x", text, ":w<Enter>", "|ne", refuse, text},
+		{"the same as ours", "x", "ne\n", "x:w<Enter>", "|e", refuse, "ne\n"},
+		{"another text", "x", "two\n", ":w<Enter>", "|ne", refuse, "two\n"},
+		{"another text, read again", "", "two\n", "", "|two", again, "two\n"},
+		{"another text, read again and changed", "", "two\n", "x:w<Enter>", "|wo", refuse, "two\n"},
+		{"another text, asked for", "x", "two\n", ":e!<Enter>", "|two", `"f" 1 line`, "two\n"},
+		{"another text, asked for and changed", "x", "two\n", ":e!<Enter>x:w<Enter>", "|wo", `"f" saved, 1 line`, "wo\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			meddle(t, "f", text)
+			meddle(t, "other", tt.other)
+			e.Execute("e f")
+			typeSlowly(e, tt.keys)
+			meddle(t, "f", gone)
+			if err := os.Symlink("other", "f"); err != nil {
+				t.Skip(err) // on Windows that takes extra privileges
+			}
+			e.Refresh()
+			settle(e)
+			typeSlowly(e, tt.then)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if msg, _ := e.Message(); msg != tt.message {
+				t.Errorf("got message %q, want %q", msg, tt.message)
+			}
+			got := gone
+			if _, err := os.Stat("other"); err == nil {
+				got = contents(t, "other")
+			}
+			if got != tt.saved {
+				t.Errorf("the other file holds %q, want %q", got, tt.saved)
+			}
+		})
+	}
+}
+
 // Not every terminal says when the user comes back to it.
 func TestNoticedOnTheFirstChange(t *testing.T) {
 	tests := []struct{ name, keys, want, message string }{
