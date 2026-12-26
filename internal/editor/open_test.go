@@ -53,6 +53,7 @@ func TestGoToFile(t *testing.T) {
 		{"with a line that isn't there", "sub/|deep.txt:99", "gf", "sub/deep.txt:2:10", ""},
 		{"with line 0", "sub/|deep.txt:0", "gf", "sub/deep.txt:1:1", ""},
 		{"at the end of a sentence", "It's in |other.md.", "gf", "docs/other.md:1:1", ""},
+		{"at the end of an unfinished one", "It's in |../a...", "gf", "a:1:1", ""},
 		{"in a link", "[a](|other.md#part)", "gf", "docs/other.md:1:1", ""},
 		{"in quotes", `import "|./other.md"`, "gf", "docs/other.md:1:1", ""},
 		{"with the end left out", `import "|./other"`, "gf", "docs/other.md:1:1", ""},

@@ -49,6 +49,9 @@ var (
 	fileName = regexp.MustCompile("[^\\s\"'`<>()\\[\\]{}|;,*?]+")
 	// lineAfter is a place in a file, as compilers write it.
 	lineAfter = regexp.MustCompile(`^(.+?):(\d{1,9})(?::(\d{1,9}))?\D*$`)
+	// nameBeforeStop has a name before the marks that a sentence may end in. In
+	// "a/.." they are part of it.
+	nameBeforeStop = regexp.MustCompile(`^(.*[^./\\:!])[.:!]+$`)
 )
 
 // fileNamed finds a file that the text under the cursor, or else further along
@@ -75,14 +78,18 @@ func (e *Editor) fileNamed(v *View) (path string, p buffer.Pos, ok bool) {
 		name string
 		p    buffer.Pos
 	}
-	tries := []try{{name: name}}
+	var tries []try
+	if m := nameBeforeStop.FindStringSubmatch(name); m != nil {
+		tries = append(tries, try{name: m[1]}) // first, as "a." opens the file "a" on Windows
+	}
+	tries = append(tries, try{name: name})
 	if m := lineAfter.FindStringSubmatch(name); m != nil {
 		line, _ := strconv.Atoi(m[2])
 		col, _ := strconv.Atoi(m[3])
 		tries = append(tries, try{m[1], buffer.Pos{Line: max(0, line-1), Col: max(0, col-1)}})
 	}
 	page, _, _ := strings.Cut(name, "#") // as in a link to part of a page
-	tries = append(tries, try{name: page}, try{name: strings.TrimRight(name, ".:!")}, try{name: name[strings.LastIndexByte(name, '=')+1:]})
+	tries = append(tries, try{name: page}, try{name: name[strings.LastIndexByte(name, '=')+1:]})
 	for _, t := range tries {
 		if path := v.findFile(t.name); path != "" {
 			return path, t.p, true
