@@ -1,6 +1,9 @@
 package lsp
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseSnippet(t *testing.T) {
 	tests := []struct{ name, snippet, want string }{
@@ -37,6 +40,15 @@ func TestParseSnippet(t *testing.T) {
 				t.Errorf("%q gives %q, want %q", tt.snippet, got, tt.want)
 			}
 		})
+	}
+}
+
+// Going as deep as the text says would end goedit, with no way to save anything.
+func TestDeepSnippet(t *testing.T) {
+	const deep = 1_500_000
+	before, after := ParseSnippet(strings.Repeat("${1:", deep) + "x" + strings.Repeat("}", deep))
+	if !strings.Contains(before+after, "x") {
+		t.Errorf("the text inside is lost: %d bytes are left", len(before)+len(after))
 	}
 }
 

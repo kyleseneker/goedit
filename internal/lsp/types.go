@@ -187,32 +187,26 @@ func kindName(names []string, kind int) string {
 // them.
 func ParseSymbols(data json.RawMessage) ([]Symbol, error) {
 	type symbol struct {
-		Name     string            `json:"name"`
-		Kind     int               `json:"kind"`
-		Location Location          `json:"location"`
-		Range    *Range            `json:"selectionRange"`
-		Children []json.RawMessage `json:"children"`
+		Name     string   `json:"name"`
+		Kind     int      `json:"kind"`
+		Location Location `json:"location"`
+		Range    *Range   `json:"selectionRange"`
+		Children []symbol `json:"children"`
 	}
 	var all []Symbol
-	var add func(items []json.RawMessage, depth int) error
-	add = func(items []json.RawMessage, depth int) error {
-		for _, item := range items {
-			var s symbol
-			if err := json.Unmarshal(item, &s); err != nil {
-				return err
-			}
+	var add func(items []symbol, depth int)
+	add = func(items []symbol, depth int) {
+		for _, s := range items {
 			if s.Range != nil {
 				s.Location.Range = *s.Range
 			}
 			all = append(all, Symbol{s.Name, kindName(symbolKinds, s.Kind), depth, s.Location})
-			if err := add(s.Children, depth+1); err != nil {
-				return err
-			}
+			add(s.Children, depth+1)
 		}
-		return nil
 	}
-	items, err := oneOrMore[json.RawMessage](data)
-	return all, errors.Join(err, add(items, 0))
+	items, err := oneOrMore[symbol](data)
+	add(items, 0)
+	return all, err
 }
 
 // Completion is a suggestion for what to type.

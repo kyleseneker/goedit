@@ -58,7 +58,14 @@ func eachPlace(parts []part, visit func(number int)) {
 	}
 }
 
-type snippet struct{ rest string }
+type snippet struct {
+	rest  string
+	depth int // of the place that is being read
+}
+
+// maxDepth is how deep places may be inside of others. No real snippet comes near
+// it, and one that went on and on would use up all memory for the stack.
+const maxDepth = 100
 
 // parts reads up to the end or, inside of something, the "}" that closes it.
 func (p *snippet) parts(inside bool) (all []part) {
@@ -87,6 +94,11 @@ func (p *snippet) parts(inside bool) (all []part) {
 
 // dollar reads what comes after a "$".
 func (p *snippet) dollar() part {
+	if p.depth == maxDepth {
+		return part{text: "$"}
+	}
+	p.depth++
+	defer func() { p.depth-- }()
 	braces := strings.HasPrefix(p.rest, "{")
 	p.rest = strings.TrimPrefix(p.rest, "{")
 	end := 0

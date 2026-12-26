@@ -74,6 +74,25 @@ func TestCall(t *testing.T) {
 	}
 }
 
+// Whatever a server sends, it can still answer the next question.
+func TestAnsweredTwice(t *testing.T) {
+	c, p := connect(t, nil)
+	go func() {
+		p.read()
+		for range 5 {
+			p.write(`{"id":1,"result":"first"}`)
+		}
+		p.read()
+		p.write(`{"id":2,"result":"second"}`)
+	}()
+	for _, want := range []string{"first", "second"} {
+		var got string
+		if err := c.Call(t.Context(), "x", nil, &got); err != nil || got != want {
+			t.Errorf("got %q (%v), want %q", got, err, want)
+		}
+	}
+}
+
 // A server that lags has to show that it has dealt with every change to a file
 // before it hears a question.
 func TestLags(t *testing.T) {

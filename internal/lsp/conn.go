@@ -220,8 +220,10 @@ func (c *Conn) read() {
 		}
 		switch {
 		case m.Method == "":
+			id := strings.Trim(string(m.ID), `"`)
 			c.mu.Lock()
-			answer := c.waiting[strings.Trim(string(m.ID), `"`)]
+			answer := c.waiting[id]
+			delete(c.waiting, id) // or a second answer would have nowhere to go
 			c.mu.Unlock()
 			if answer != nil {
 				answer <- m
