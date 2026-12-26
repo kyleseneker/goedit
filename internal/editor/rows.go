@@ -89,7 +89,7 @@ func (v *View) inRow(s spot) buffer.Pos {
 	_, from := v.cursorRow()
 	line, to := v.Line(s.line), v.rows(s.line)[s.row]
 	col := len(line)
-	if v.want != endOfLine {
+	if v.aim() != endOfLine {
 		v.want += to.Col - from.Col
 		col = text.AtColumn(line, v.want, v.TabWidth)
 	}

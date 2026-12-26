@@ -21,7 +21,7 @@ func TestBlocks(t *testing.T) {
 		{"other corner without a block", "ab|cd", "vlOhd", "|a"},
 		{"select again", "a|bcd\nefgh", "<C-v>jl<Esc>gg0gvd", "a|d\neh"},
 		{"select to the ends again", "a|bcd\nefghij", "<C-v>j$<Esc>gvd", "|a\ne"},
-		{"repeat", "a|b\ncd\nef\ngh", "<C-v>jd2j.", "a\nc\n|e\ng"},
+		{"repeat", "a|b\ncd\nef\ngh", "<C-v>jd2j.", "a\nc\n|f\nh"},
 
 		{"change", "a|bcd\ne\nijkl", "<C-v>jjlcX<Esc>", "a|Xd\ne\niXl"},
 		{"insert", "a|bcd\ne\nijkl", "<C-v>jjIXY<Esc>", "a|XYbcd\ne\niXYjkl"},

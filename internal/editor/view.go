@@ -22,7 +22,7 @@ type View struct {
 	wrap          bool // whether long lines continue on the next row
 	wrapped       wrapped
 
-	want   int        // display column that vertical movement aims for
+	want   int        // display column that vertical movement aims for, or one of those below
 	anchor buffer.Pos // the fixed end of the visual selection
 	last   selection  // for gv
 
@@ -35,7 +35,11 @@ type selection struct {
 	mode           Mode
 }
 
-const endOfLine = math.MaxInt // a want column meaning "stay at the line's end"
+// Columns to want that aren't a number.
+const (
+	endOfLine  = math.MaxInt // the end of the line, however long it is
+	cursorsOwn = -1          // the one the cursor is in
+)
 
 // copy returns a separate view of the same place.
 func (v *View) copy() *View {
@@ -54,13 +58,21 @@ func (v *View) CursorColumn() int {
 // moveTo puts the cursor at p and makes its column the one to aim for.
 func (v *View) moveTo(p buffer.Pos) {
 	v.Cursor = v.Clamp(p)
-	v.want = v.CursorColumn()
+	v.want = cursorsOwn // finding out which that is takes a while in a long line
+}
+
+// aim returns the column that vertical movement aims for, or endOfLine.
+func (v *View) aim() int {
+	if v.want == cursorsOwn {
+		v.want = v.CursorColumn()
+	}
+	return v.want
 }
 
 // inLine returns the position in line n nearest the wanted column.
 func (v *View) inLine(n int) buffer.Pos {
 	line := v.Line(n)
-	if v.want == endOfLine {
+	if v.aim() == endOfLine {
 		return buffer.Pos{Line: n, Col: len(line)}
 	}
 	return buffer.Pos{Line: n, Col: text.AtColumn(line, v.want, v.TabWidth)}
