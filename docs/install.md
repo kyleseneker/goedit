@@ -15,8 +15,8 @@ On Windows, run this in PowerShell. It puts goedit in a folder that's in your `P
 
 ```powershell
 curl.exe -fLO https://github.com/kyleseneker/goedit/releases/latest/download/goedit_windows_amd64.zip
-tar -xf goedit_windows_amd64.zip goedit.exe
-mv -Force goedit.exe $env:LOCALAPPDATA\Microsoft\WindowsApps
+Expand-Archive -Force goedit_windows_amd64.zip goedit
+mv -Force goedit\goedit.exe $env:LOCALAPPDATA\Microsoft\WindowsApps
 ```
 
 Swap the file's name for the one that fits:
