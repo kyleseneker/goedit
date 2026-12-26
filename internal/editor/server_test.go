@@ -262,6 +262,9 @@ func TestServerFiles(t *testing.T) {
 		{"in another language", ":set ft=rust<Enter>", "didOpen didClose didOpen"},
 		{"in the same language", ":set ft=go<Enter>", "didOpen"},
 		{"without colors", ":set ft=text<Enter>", "didOpen didClose"},
+		{"under another name", "x:sav b.go<Enter>", "didOpen didChange didClose didOpen"},
+		{"under another language's name", ":sav b.py<Enter>", "didOpen didClose didOpen"},
+		{"under a name that says nothing", ":sav b.txt<Enter>", "didOpen didClose"},
 		{"given a name", ":enew<Enter>ipackage x<Esc>:w new.go<Enter>", "didOpen didOpen"},
 		{"in two windows", "<C-w>sx", "didOpen didChange"},
 	}

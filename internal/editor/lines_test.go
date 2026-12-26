@@ -55,6 +55,34 @@ func TestCopyLines(t *testing.T) {
 	runMessages(t, "a", []messageTest{{":t<Enter>", "Say which line they go below", true}})
 }
 
+func TestJoinCommand(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"several", "  a\nb|b\nc\nd", ":1,3j<Enter>", "  |a bb c\nd"},
+		{"one, with the next", "a\nb\n|c", ":1j<Enter>", "|a b\nc"},
+		{"everything", "a\nb\n|c", ":%join<Enter>", "|a b c"},
+		{"as they are", "|a\n  b\nc", ":j!<Enter>", "|a  b\nc"},
+		{"every match", "|x1\nx2\nx3\nz", ":g/x/j<Enter>", "x1 x2\n|x3 z"},
+		{"a selection", "a\n|b\nc\nd", "Vj:j<Enter>", "a\n|b c\nd"},
+	})
+	runMessages(t, "a\nb", []messageTest{
+		{":2j<Enter>", "Say which lines, such as :2,5j", true},
+		{":j 3<Enter>", "Say which lines, such as :2,5j", true},
+	})
+}
+
+func TestPutLines(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"lines", "  a|b\ncd\nef", "yyj:pu<Enter>", "  ab\ncd\n  |ab\nef"},
+		{"several", "a\n|  b\n  c\nd", "yjgg:put<Enter>", "a\n  b\n  |c\n  b\n  c\nd"},
+		{"part of a line", "|ab\ncd", "ylj:pu<Enter>", "ab\ncd\n|a"},
+		{"at the top", "a\n|b", "yy:0pu<Enter>", "|b\na\nb"},
+		{"above", "|a\nb", "yy:2pu!<Enter>", "a\n|a\nb"},
+		{"another register", "|a\nb", "\"xyyjyy:pu x<Enter>", "a\nb\n|a"},
+		{"after every match", "|x\ny\nx", "jyyk:g/x/pu<Enter>", "x\ny\ny\nx\n|y"},
+	})
+	runMessages(t, "a", []messageTest{{":pu x<Enter>", "Nothing in register x", true}})
+}
+
 func TestSortLines(t *testing.T) {
 	runKeys(t, []keyTest{
 		{"everything", "c\na\n|b", ":sort<Enter>", "|a\nb\nc"},
@@ -200,7 +228,7 @@ func TestNormal(t *testing.T) {
 // harmless reports whether a command keeps to the text of the current file, and
 // can't make it grow without end.
 func harmless(s string) bool {
-	m := regexp.MustCompile(`^[ :0-9,.$%+-]*(m|move|t|co|copy|sort|s|d|>|<|norm|g|v)(\W.*)?$`).FindStringSubmatch(s)
+	m := regexp.MustCompile(`^[ :0-9,.$%+-]*(m|move|t|co|copy|j|pu|sort|s|d|>|<|norm|g|v)(\W.*)?$`).FindStringSubmatch(s)
 	if m == nil || len(s) > 40 {
 		return false
 	}
@@ -218,7 +246,7 @@ func harmless(s string) bool {
 
 func FuzzCommands(f *testing.F) {
 	for _, s := range []string{
-		"2,3m0", "1t$", "sort! iu", "g/o/m0", "v/o/d", "g/^/t.", "%s/o/\\n/g", "g/e/s//x/|d", "g/./norm J", "g/t/.,+2d", "2,4>", "g/o/norm yyP", "sort /e/ r",
+		"2,3m0", "1t$", "sort! iu", "g/o/m0", "v/o/d", "g/^/t.", "%s/o/\\n/g", "g/e/s//x/|d", "g/./norm J", "g/t/.,+2d", "2,4>", "g/o/norm yyP", "sort /e/ r", "g/o/j", "2,4j!", "g/t/d|pu", "1,3d", "0pu",
 	} {
 		f.Add(s, s)
 	}

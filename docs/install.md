@@ -48,8 +48,9 @@ If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, un
 
 These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 
-- Commands for lines: `:m`, `:t`, `:sort`, `:g`, `:v`, and `:norm`. [They're listed here](commands.md#editing).
+- Commands for lines: `:m`, `:t`, `:j`, `:pu`, `:sort`, `:g`, `:v`, and `:norm`. [They're listed here](commands.md#editing).
 - `:r name`, and `:2,5w name` to save part of a file.
+- `:sav` saves under another name, `:up` saves if there's a need, and `:cq` calls off a `git commit`.
 - [Marks](editing.md#marks) with capital letters go from one file to another, and `:marks` lists them.
 - [Macros](editing.md#changing-a-macro) are text in registers, so you can change them. `@:` repeats a command.
 - `Ctrl-R` puts in a register while you type, and `:reg` lists them.

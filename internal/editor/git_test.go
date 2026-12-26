@@ -54,6 +54,17 @@ func TestSigns(t *testing.T) {
 	}
 }
 
+// A file that goes on under another name isn't compared with the old one.
+func TestSignsUnderAnotherName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	e := compared(t, "a\nb\n", "|a\nx\n")
+	for _, s := range []struct{ keys, want string }{{"", ".~"}, {":sav c<Enter>", ".."}, {":sav f<Enter>", ".~"}} {
+		if typeSlowly(e, s.keys); signs(e) != s.want {
+			t.Errorf("after %q got %s, want %s", s.keys, signs(e), s.want)
+		}
+	}
+}
+
 func TestNextHunk(t *testing.T) {
 	const before, text = "a\nb\nc\nd\ne\nf\ng\n", "a\n\tx\nc\ne\nf\ng\nh\ni"
 	tests := []struct {

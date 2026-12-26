@@ -45,3 +45,4 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Undo history after you close a file.
 - Some keys that few people use: `gp`, `ga`, `gx`, `g?`, `gw`, `]p`, `[[`, `]]`, `]m`, `q:`, and `U`. Nor can you swap two
   windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.
+- `:cd`, `:retab`, and commands that go through all files or windows, such as `:bufdo` and `:argdo`.

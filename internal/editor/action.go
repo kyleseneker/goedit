@@ -438,13 +438,18 @@ func joinLines(e *Editor, v *View, c command) {
 		e.fail("")
 		return
 	}
-	last := min(first+n, v.Len()-1)
+	v.join(first, min(first+n, v.Len()-1), c.name == "J")
+}
+
+// join makes one line of several. Unless they are to stay as they are, there is
+// a space between them in place of their indentation.
+func (v *View) join(first, last int, spaced bool) {
 	var joined strings.Builder
 	end, at := v.lineEnd(first), 0
 	before := v.Line(first) // what the next line goes after, or the last part of it
 	for i := first + 1; i <= last; i++ {
 		line := v.Line(i)
-		if c.name == "J" {
+		if spaced {
 			line = line[len(text.Indent(line)):]
 			if before != "" && line != "" && line[0] != ')' && !strings.HasSuffix(before, " ") && !strings.HasSuffix(before, "\t") {
 				line = " " + line

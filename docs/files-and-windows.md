@@ -111,6 +111,7 @@ Files that Git doesn't have get no marks, and nor do ones kept in Git LFS. `:set
 |---------|------|
 | `:w` | Save |
 | `:w name` | Save a copy as `name`, and carry on with the original |
+| `:sav name` | Save as `name`, and carry on with that |
 | `:wa` | Save every file that has changed |
 | `:e!` | Go back to what's on disk, dropping your changes; `u` brings them back |
 

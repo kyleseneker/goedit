@@ -10,6 +10,7 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/syntax"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -43,6 +44,7 @@ type exCommand struct {
 	bang     bool
 	arg      string
 
+	move bool   // the file is to have the name in arg from now on
 	note string // to add to the message after saving
 }
 
@@ -67,8 +69,18 @@ func init() {
 		}
 		e.save(v, x, func() { e.leave(x.bang) })
 	}, "x", "xit")
+	add(func(e *Editor, v *View, x exCommand) {
+		if v.Modified() || v.IsNew() && v.Path != "" || x.arg != "" {
+			e.save(v, x, nil)
+		}
+	}, "up", "update")
+	add(saveUnder, "sav", "saveas")
 	add(func(e *Editor, _ *View, x exCommand) { e.leave(x.bang) }, "q", "quit")
-	add(func(e *Editor, _ *View, x exCommand) { e.tryQuit(x.bang) }, "qa", "qall")
+	add(func(e *Editor, _ *View, x exCommand) { e.tryQuit(x.bang) }, "qa", "qall", "quita", "quitall")
+	add(func(e *Editor, _ *View, _ exCommand) {
+		e.tryQuit(true)
+		e.gaveUp = e.quit
+	}, "cq", "cquit")
 	add(func(e *Editor, _ *View, x exCommand) { e.saveAll(x.bang) }, "wa", "wall")
 	add(func(e *Editor, _ *View, x exCommand) {
 		if e.saveAll(x.bang) {
@@ -95,9 +107,12 @@ func init() {
 	add(func(e *Editor, v *View, _ exCommand) { nextResult(-1)(e, v, command{}) }, "cp", "cprevious")
 	add(deleteFile, "bd", "bdelete")
 	add(listFiles, "ls", "files", "buffers")
+	add(describe, "f", "file")
 
 	add(func(e *Editor, v *View, x exCommand) { e.linesOp("d", v, x) }, "d", "delete")
 	add(func(e *Editor, v *View, x exCommand) { e.linesOp("y", v, x) }, "y", "yank")
+	add(putLines, "pu", "put")
+	add(joinCommand, "j", "join")
 	add(func(e *Editor, v *View, x exCommand) { e.linesOp(">", v, x) }, ">")
 	add(func(e *Editor, v *View, x exCommand) { e.linesOp("<", v, x) }, "<")
 	add(func(e *Editor, v *View, _ exCommand) { undo(e, v, command{}) }, "u", "undo")
@@ -295,6 +310,35 @@ func (e *Editor) save(v *View, x exCommand, then func()) {
 	})
 }
 
+// saveUnder is ":saveas", which saves a file under another name and goes on with
+// that one.
+func saveUnder(e *Editor, v *View, x exCommand) {
+	if x.arg == "" || x.ranged {
+		e.fail("Usage: :sav name")
+		return
+	}
+	x.move = true
+	e.save(v, x, nil)
+}
+
+// moveTo saves a file under a name that is its own from then on.
+func (e *Editor) moveTo(f *File, path string, force bool) error {
+	if o := e.opened(path); o != nil && o != f {
+		return errors.New("it's open already (:bd closes it)")
+	}
+	f.doc.closed(f) // the server knows it by its old name
+	f.problems = nil
+	if err := f.MoveTo(path, force); err != nil {
+		return err
+	}
+	f.git = tracked{times: f.git.times}
+	if l := syntax.Detect(path, f.Line(0)); l != f.language {
+		f.setLanguage(l)
+		e.chooseIndent(f)
+	}
+	return nil
+}
+
 // savePart writes some of a file's lines to another one.
 func (e *Editor) savePart(f *File, x exCommand) bool {
 	path := filepath.ToSlash(expandHome(x.arg))
@@ -336,6 +380,15 @@ func readIn(e *Editor, v *View, x exCommand) {
 	e.info(plural(b.Len(), "line") + " read from " + x.arg)
 }
 
+// describe is ":f", which does the same as Ctrl-G.
+func describe(e *Editor, v *View, x exCommand) {
+	if x.arg != "" {
+		e.fail("Use :sav to save this under another name")
+		return
+	}
+	e.info(v.describe())
+}
+
 // finishSaving does a save that is still waiting, if there is one, without
 // formatting. It has to come before anything that changes the text or lets go
 // of it, as what is saved must be what was there when the user said so. It
@@ -355,8 +408,13 @@ func (e *Editor) write(f *File, x exCommand) bool {
 	path, err := f.Path, error(nil)
 	if x.arg != "" {
 		path = filepath.ToSlash(expandHome(x.arg))
+	}
+	switch {
+	case x.move:
+		err = e.moveTo(f, path, x.bang)
+	case x.arg != "":
 		err = f.SaveAs(path, x.bang)
-	} else {
+	default:
 		err = f.Save(x.bang)
 	}
 	if err != nil {

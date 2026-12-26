@@ -168,12 +168,32 @@ func TestFiles(t *testing.T) {
 		{name: "unusual files stay as they are", keys: ":e crlf<Enter>:w<Enter>", showing: "crlf", total: 1, file: "crlf", want: "\ufeffx\r\ny"},
 		{name: "write all", keys: ":e a<Enter>x:e b<Enter>x:wa<Enter>", showing: "b", total: 2, message: "2 files saved", file: "a", want: "aa\n"},
 
+		{name: "update", keys: ":e a<Enter>x:up<Enter>", showing: "a", total: 1, message: `"a" saved`, file: "a", want: "aa\n"},
+		{name: "update with nothing to save", keys: ":e a<Enter>:up<Enter>", showing: "a", total: 1},
+		{name: "update a new file", keys: ":e c<Enter>:update<Enter>", showing: "c", total: 1, message: `"c" saved`, file: "c", want: ""},
+		{name: "update a copy", keys: ":e a<Enter>:up c<Enter>", showing: "a", total: 1, message: `"c" saved`, file: "c", want: "aaa\n"},
+		{name: "update nothing", keys: ":up<Enter>", total: 1},
+
+		{name: "under another name", keys: ":e a<Enter>x:sav c<Enter>x:w<Enter>", showing: "c", total: 1, message: `"c" saved, 1 line`, file: "c", want: "a\n"},
+		{name: "under another name, the old file", keys: ":e a<Enter>x:saveas c<Enter>", showing: "c", total: 1, file: "a", want: "aaa\n"},
+		{name: "under the name of a file", keys: ":e a<Enter>:sav crlf<Enter>", showing: "a", total: 1, message: "already exists (add ! to overwrite)", file: "crlf", want: "\ufeffx\r\ny"},
+		{name: "in place of a file", keys: ":e a<Enter>:sav! b<Enter>", showing: "b", total: 1, file: "b", want: "aaa\n"},
+		{name: "under the name of an open file", keys: ":e b<Enter>:e a<Enter>:sav! b<Enter>", showing: "a", total: 2, message: "it's open already", file: "b", want: "bbb\n"},
+		{name: "under its own name", keys: ":e a<Enter>x:sav a<Enter>", showing: "a", total: 1, file: "a", want: "aa\n"},
+		{name: "under a first name", keys: "ihi<Esc>:sav c<Enter>", showing: "c", total: 1, file: "c", want: "hi\n"},
+		{name: "under no name", keys: ":e a<Enter>:sav<Enter>", showing: "a", total: 1, message: "Usage: :sav name"},
+		{name: "under another name, but only a part", keys: ":e a<Enter>:1sav c<Enter>", showing: "a", total: 1, message: "Usage: :sav name"},
+
+		{name: "describe", keys: ":e a<Enter>:e b<Enter>:f<Enter>", showing: "b", total: 2, message: `"b" 1 line`},
+		{name: "describe under another name", keys: ":e a<Enter>:f c<Enter>", showing: "a", total: 1, message: "Use :sav"},
+
 		{name: "reload", keys: ":e a<Enter>x:e!<Enter>", showing: "a", total: 1, message: `"a" 1 line`},
 		{name: "reload refused", keys: ":e a<Enter>x:e<Enter>", showing: "a", total: 1, message: ":e! discards"},
 
 		{name: "quit", keys: ":q<Enter>", total: 1, quit: true},
 		{name: "quit refused", keys: ":e a<Enter>x:e b<Enter>:q<Enter>", showing: "a", total: 2, message: "Unsaved changes in a"},
 		{name: "quit discarding", keys: ":e a<Enter>x:q!<Enter>", showing: "a", total: 1, quit: true, file: "a", want: "aaa\n"},
+		{name: "give up", keys: ":e a<Enter>x:cq<Enter>", showing: "a", total: 1, quit: true, file: "a", want: "aaa\n"},
 		{name: "wq", keys: ":e a<Enter>x:wq<Enter>", showing: "a", total: 1, quit: true, file: "a", want: "aa\n"},
 		{name: "wq with another unsaved", keys: ":e a<Enter>x:e b<Enter>x:wq<Enter>", showing: "a", total: 2, message: "Unsaved changes in a", file: "b", want: "bb\n"},
 		{name: "wqa", keys: ":e a<Enter>x:e b<Enter>x:wqa<Enter>", showing: "b", total: 2, quit: true, file: "a", want: "aa\n"},
@@ -201,6 +221,9 @@ func TestFiles(t *testing.T) {
 			}
 			if e.Quitting() != tt.quit {
 				t.Errorf("Quitting() = %v", e.Quitting())
+			}
+			if gaveUp := strings.Contains(tt.keys, ":cq"); e.GaveUp() != gaveUp {
+				t.Errorf("GaveUp() = %v", e.GaveUp())
 			}
 			if tt.file != "" {
 				if got := contents(t, tt.file); got != tt.want {

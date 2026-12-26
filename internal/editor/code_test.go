@@ -288,6 +288,7 @@ func TestFormat(t *testing.T) {
 		{"nonsense", "3", " =", "|abc", "abc\n", "gopls: json: cannot unmarshal number"},
 		{"not when saving", better, "x:w<Enter>", "|bc", "bc\n", `"main.go" saved, 1 line`},
 		{"when saving", better, ":set fos<Enter>:w<Enter>", "|Abc", "Abc\n", `"main.go" saved, 1 line`},
+		{"when saving under another name", better, ":set fos<Enter>:sav b.go<Enter>", "|Abc", "abc\n", `"b.go" saved, 1 line`},
 		{"backwards", "[" + textEdit(0, 1, 0, 0, "A") + "]", " =", "|abc", "abc\n", "gopls: the changes to main.go make no sense, so none were made"},
 		{"saved without nonsense", "[" + textEdit(0, 1, 0, 0, "A") + "]", ":set fos<Enter>x:w<Enter>", "|bc", "bc\n",
 			`"main.go" saved, 1 line, not formatted: the changes to main.go make no sense`},

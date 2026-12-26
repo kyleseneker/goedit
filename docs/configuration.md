@@ -145,4 +145,5 @@ goedit goes by the file's name, or by a first line such as `#!/bin/sh`. If it gu
 | Patches | `diff` |
 | Commit messages | `commit` |
 
-goedit works as Git's editor with `git config --global core.editor goedit`, and colors commit messages.
+goedit works as Git's editor with `git config --global core.editor goedit`, and colors commit messages. `:cq` calls off
+the commit.

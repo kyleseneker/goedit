@@ -147,15 +147,24 @@ func (b *Buffer) Save(force bool) error {
 // path as its own; otherwise it writes a copy and stays with its own file.
 func (b *Buffer) SaveAs(path string, force bool) error {
 	if b.Path == "" || samePath(b.Path, path) {
-		old := b.Path
-		b.Path = path
-		if err := b.Save(force); err != nil {
-			b.Path = old
-			return err
-		}
-		return nil
+		return b.MoveTo(path, force)
 	}
 	return writeFile(path, b.Bytes(), stamp{}, force)
+}
+
+// MoveTo writes the buffer to a path that is its own from then on. The file it
+// had before stays as it is.
+func (b *Buffer) MoveTo(path string, force bool) error {
+	old, disk := b.Path, b.disk
+	if !samePath(old, path) {
+		b.disk = stamp{}
+	}
+	b.Path = path
+	err := b.Save(force)
+	if err != nil {
+		b.Path, b.disk = old, disk
+	}
+	return err
 }
 
 const recoverySuffix = ".goedit-save"

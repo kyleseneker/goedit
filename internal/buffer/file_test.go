@@ -417,6 +417,46 @@ func TestSaveAs(t *testing.T) {
 	}
 }
 
+func TestMoveTo(t *testing.T) {
+	dir := t.TempDir()
+	a, c, taken := filepath.Join(dir, "a"), filepath.Join(dir, "c"), filepath.Join(dir, "taken")
+	write := func(path, s string) {
+		if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(a, "a\n")
+	write(taken, "taken\n")
+	b, err := Load(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Insert(Pos{}, "x")
+	steps := []struct {
+		name, path string
+		force      bool
+		want       error
+		is         string // its path then
+	}{
+		{"to one that is there", taken, false, ErrExists, a},
+		{"to a new one", c, false, nil, c},
+		{"to where it is", c, false, nil, c},
+		{"back to the old one", a, false, ErrExists, c},
+		{"back, and never mind", a, true, nil, a},
+	}
+	for _, s := range steps {
+		if err := b.MoveTo(s.path, s.force); !errors.Is(err, s.want) || b.Path != s.is || b.Modified() != (s.path == taken) {
+			t.Errorf("%s: %v, path %q, modified %v", s.name, err, b.Path, b.Modified())
+		}
+		if err := b.CheckDisk(); err != nil {
+			t.Errorf("%s: %v", s.name, err)
+		}
+	}
+	if contents(t, a) != "xa\n" || contents(t, c) != "xa\n" || contents(t, taken) != "taken\n" {
+		t.Errorf("a has %q, c has %q, and the other %q", contents(t, a), contents(t, c), contents(t, taken))
+	}
+}
+
 func TestNewer(t *testing.T) {
 	const gone = "nothing"
 	tests := []struct{ name, was, is, want string }{

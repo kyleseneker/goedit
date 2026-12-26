@@ -21,7 +21,7 @@ With several files, goedit shows the first, and `+line` applies to that one. Wit
 | Exit Code | Means |
 |-----------|-------|
 | 0 | You quit normally |
-| 1 | A file couldn't be opened, the terminal couldn't be used, or goedit was stopped or crashed |
+| 1 | You quit with `:cq`, a file couldn't be opened, the terminal couldn't be used, or goedit was stopped or crashed |
 | 2 | An option wasn't recognized |
 
 ## Files
@@ -32,11 +32,14 @@ Type these after `:`. The short and long names do the same thing.
 |---------|-----------|------|
 | `:w` | `:write` | Save; `:w name` saves a copy, and `:2,5w name` only those lines |
 | `:wa` | `:wall` | Save every file that has changed |
+| `:up` | `:update` | Save, but only if something has changed |
+| `:sav name` | `:saveas` | Save under another name, and go on with that file; the old one stays as it was |
 | `:e name` | `:edit` | Open a file, or list the files in a folder |
 | `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes, and `u` brings them back |
 | `:r name` | `:read` | Put what another file holds below this line |
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
+| `:f` | `:file` | Show this file's name and how long it is, as `Ctrl-G` does |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
 | `:e #` | `:b #` | Go back to the file that was in this window before |
 | `:b 2` | `:buffer` | Go to a file by number, or part of its name |
@@ -55,8 +58,9 @@ Type these after `:`. The short and long names do the same thing.
 | `:q` | `:quit` | Close this window, or quit if it's the only one |
 | `:wq` | | Save, then do the same |
 | `:x` | `:xit` | The same as `:wq`, but only saves if something changed |
-| `:qa` | `:qall` | Quit, whatever windows are open |
+| `:qa` | `:qall`, `:quita`, `:quitall` | Quit, whatever windows are open |
 | `:wqa` `:xa` | `:wqall`, `:xall` | Save everything and quit |
+| `:cq` | `:cquit` | Quit without saving, and call off what goedit was opened for, such as a `git commit` |
 
 `:q!` and `:qa!` quit without saving.
 
@@ -86,6 +90,8 @@ Type these after `:`. The short and long names do the same thing.
 | `:s/old/new/` | `:substitute` | [Replace](searching.md#replacing); `:s` alone does the last one again, without its flags |
 | `:d` | `:delete` | Delete lines; `:d a` keeps them in register `a` |
 | `:y` | `:yank` | Copy lines; `:y a` puts them in register `a` |
+| `:pu` | `:put` | Put what you copied below this line, as lines of its own; `:pu!` puts it above, and `:pu a` takes register `a` |
+| `:j` | `:join` | Join this line with the next, or all lines in a range; `:j!` leaves the spaces as they are |
 | `:>` `:<` | | Indent, unindent lines |
 | `:m 12` | `:move` | Move lines below line 12; `:m 0` puts them at the top, and `:m +1` moves this line down |
 | `:t 12` | `:co`, `:copy` | Copy lines below line 12; `:t .` doubles this one |

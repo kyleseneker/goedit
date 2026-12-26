@@ -145,6 +145,8 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 			store.Leave() // which is better than nothing
 		}
 		code = 1
+	} else if ed.GaveUp() {
+		code = 1
 	}
 	if err := store.Remember(ed.Learned()); err != nil {
 		say(stderr, "goedit: can't remember where you were: %v\n", err)

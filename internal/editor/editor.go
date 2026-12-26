@@ -158,7 +158,8 @@ type Editor struct {
 	tasks chan func() // see background
 	jobs  int         // how many are still to come
 
-	quit bool
+	quit   bool
+	gaveUp bool // the user wants whatever started goedit to know that nothing came of it
 }
 
 // New returns an editor with one empty buffer. clipboard may be nil.
@@ -197,6 +198,10 @@ func (e *Editor) Mode() Mode {
 
 // Quitting reports whether the user has asked to leave.
 func (e *Editor) Quitting() bool { return e.quit }
+
+// GaveUp reports whether the user quit with ":cq", so that Git, for one, drops
+// the commit that it asked for a message for.
+func (e *Editor) GaveUp() bool { return e.gaveUp }
 
 // Message returns the last thing the editor had to say.
 func (e *Editor) Message() (msg string, isError bool) { return e.message, e.isError }

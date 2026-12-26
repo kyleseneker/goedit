@@ -73,6 +73,35 @@ func copyLines(e *Editor, v *View, x exCommand) {
 	v.moveTo(v.firstNonBlank(to + 1 + x.to - x.from))
 }
 
+// joinCommand is ":join". One line is joined with the next, as for "J".
+func joinCommand(e *Editor, v *View, x exCommand) {
+	last := max(x.to, x.from+1)
+	if x.arg != "" || last >= v.Len() {
+		e.fail("Say which lines, such as :2,5j")
+		return
+	}
+	v.join(x.from, last, !x.bang)
+	v.moveTo(v.firstNonBlank(x.from))
+}
+
+// putLines is ":put", which puts what a register holds below a line, or above it
+// with "!". It makes lines of it if it isn't.
+func putLines(e *Editor, v *View, x exCommand) {
+	r, ok := e.recall(x.arg)
+	if !ok {
+		return
+	}
+	at := x.to + 1
+	if x.top || x.bang {
+		at = x.to
+	}
+	s := strings.TrimSuffix(r.Text, "\n")
+	v.Begin(v.Cursor)
+	defer v.Commit()
+	v.InsertLines(at, s)
+	v.moveTo(v.firstNonBlank(at + strings.Count(s, "\n")))
+}
+
 // sortLines is ":sort", for every line unless some are given.
 func sortLines(e *Editor, v *View, x exCommand) {
 	if !x.ranged {
