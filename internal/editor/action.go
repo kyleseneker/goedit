@@ -124,8 +124,8 @@ func init() {
 		"q": {run: startMacro},
 		"@": {run: runMacro},
 
-		"<C-e>":      both(func(_ *Editor, v *View, c command) { scrollRows(v, c.times()) }),
-		"<C-y>":      both(func(_ *Editor, v *View, c command) { scrollRows(v, -c.times()) }),
+		"<C-e>":      both(func(e *Editor, v *View, c command) { e.scrollRows(v, c.times()) }),
+		"<C-y>":      both(func(e *Editor, v *View, c command) { e.scrollRows(v, -c.times()) }),
 		"<C-d>":      both(func(e *Editor, v *View, c command) { e.halfPage(v, 1) }),
 		"<C-u>":      both(func(e *Editor, v *View, c command) { e.halfPage(v, -1) }),
 		"<C-f>":      both(func(e *Editor, v *View, c command) { e.page(v, true, c.times()) }),

@@ -332,7 +332,8 @@ func (e *Editor) press(k Key) {
 	}
 }
 
-// feed processes keys as if typed, stopping if a command fails.
+// feed processes keys as if typed, stopping if a command fails. The windows don't
+// scroll along, which takes long, so keys that go by the screen see to that.
 func (e *Editor) feed(keys []Key) {
 	for _, k := range keys {
 		if e.failed {

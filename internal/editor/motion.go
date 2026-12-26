@@ -99,17 +99,15 @@ func init() {
 			}
 			return v.firstNonBlank(min(c.count, v.Len()) - 1), true
 		}},
-		"H": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
-			return v.firstNonBlank(min(v.Top+c.times()-1, v.Len()-1)), true
-		}},
-		"M": {shape: linewise, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
+		"H": onScreen(func(v *View, count int) int { return min(v.Top+count-1, v.Len()-1) }),
+		"M": onScreen(func(v *View, _ int) int {
 			rows := v.Rows()
-			return v.firstNonBlank(rows[(len(rows)-1)/2].Line), true
-		}},
-		"L": {shape: linewise, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+			return rows[(len(rows)-1)/2].Line
+		}),
+		"L": onScreen(func(v *View, count int) int {
 			rows := v.Rows()
-			return v.firstNonBlank(max(v.Top, rows[len(rows)-1].Line-c.times()+1)), true
-		}},
+			return max(v.Top, rows[len(rows)-1].Line-count+1)
+		}),
 		"%": {shape: inclusive, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.matchingBracket(v.Cursor)
 		}},
@@ -151,6 +149,14 @@ func init() {
 	// These depend on which of f, F, t and T was last used, so the entries
 	// only mark them as motions; resolveMotion picks the real one.
 	motions[";"], motions[","] = motions["f"], motions["f"]
+}
+
+// onScreen makes a motion to a line that depends on which ones are in view.
+func onScreen(line func(v *View, count int) int) motion {
+	return motion{shape: linewise, jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
+		e.arrange() // in case a macro has moved on
+		return v.firstNonBlank(line(v, c.times())), true
+	}}
 }
 
 // resolveMotion turns ";" and "," into the search they repeat, and "50%" into a line.

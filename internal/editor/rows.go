@@ -187,9 +187,13 @@ func (e *Editor) scrollBy(v *View, n int) {
 	v.Cursor = v.inRow(to)
 }
 
-func (e *Editor) halfPage(v *View, dir int) { e.scrollBy(v, dir*max(1, v.height/2)) }
+func (e *Editor) halfPage(v *View, dir int) {
+	e.arrange() // in case a macro has moved on
+	e.scrollBy(v, dir*max(1, v.height/2))
+}
 
 func (e *Editor) page(v *View, down bool, count int) {
+	e.arrange()
 	n := count * max(1, v.height-2)
 	if !down {
 		n = -n
@@ -198,7 +202,8 @@ func (e *Editor) page(v *View, down bool, count int) {
 }
 
 // scrollRows moves the window, taking the cursor along only at the edges.
-func scrollRows(v *View, n int) {
+func (e *Editor) scrollRows(v *View, n int) {
+	e.arrange()
 	top := v.step(v.top(), n)
 	v.setTop(top)
 	context := min(3, (v.height-1)/2)

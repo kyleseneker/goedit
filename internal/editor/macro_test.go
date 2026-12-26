@@ -59,6 +59,36 @@ func TestUndoMacro(t *testing.T) {
 	}
 }
 
+// While a macro runs, nothing is drawn. Keys that go by what's on the screen
+// still end up where they would if someone typed them.
+func TestMacrosOnScreen(t *testing.T) {
+	text := "|1"
+	for n := range 99 {
+		text += "\n" + itoa(n+2)
+	}
+	tests := []struct {
+		keys string
+		want int // the line it ends up in
+	}{
+		{"GH", 81}, {"GM", 90}, {"GL", 100}, {"G2H", 82}, {"G2L", 99},
+		{"G<C-e>", 98}, {"50G5<C-y>", 45}, {"G<C-u>", 90}, {"50G<C-d>", 60}, {"G<C-b>", 82}, {"50G<C-f>", 68},
+		{"<C-w>sL", 9}, {":4,$d<Enter>L", 3}, {":4,$d<Enter>M", 2},
+	}
+	for _, tt := range tests {
+		for _, keys := range []string{tt.keys, "@q"} {
+			t.Run(tt.keys+" by "+keys, func(t *testing.T) {
+				e := open(t, text)
+				e.Resize(80, 21)
+				e.registers["q"] = Register{Text: tt.keys}
+				typeKeys(e, keys)
+				if got := e.View().Cursor.Line + 1; got != tt.want {
+					t.Errorf("it ends in line %d, want %d", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
 func TestMacroThatRunsItselfStops(t *testing.T) {
 	e := open(t, "|")
 	typeKeys(e, "qaix<Esc>@aq9@a")
