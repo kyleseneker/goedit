@@ -135,6 +135,48 @@ func TestTypeRegister(t *testing.T) {
 	}
 }
 
+func TestTypeLiterally(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"a tab", "|a", ":set et<Enter>i<C-v><Tab><Esc>", "|\ta"},
+		{"with Ctrl-Q", "|a", ":set et<Enter>i<C-q><Tab><Esc>", "|\ta"},
+		{"a number", "|a", "i<C-v>u00e9<Esc>", "|éa"},
+		{"a short one", "|a", "i<C-v>ue9x<Esc>", "é|xa"},
+		{"a short one at the end", "|a", "i<C-v>ue9<Esc>", "|éa"},
+		{"digits after it", "|a", "i<C-v>u00412<Esc>", "A|2a"},
+		{"no number", "|a", "i<C-v>ux<Esc>", "u|xa"},
+		{"a letter", "|a", "i<C-v>x<Esc>", "|xa"},
+		{"a bracket stays there", "{\n\t|", ":set ft=go<Enter>A<C-v>}<Esc>", "{\n\t|}"},
+		{"Esc", "|a", "i<C-v><Esc>x<Esc>", "\x1b|xa"},
+		{"Ctrl and a letter", "|a", "i<C-v><C-l><Esc>", "|\fa"},
+		{"keys that aren't characters", "|a", "i<C-v><Up>x<Esc>", "|xa"},
+		{"several times", "|a", "3i<C-v>u41<Esc>", "AA|Aa"},
+		{"again", "|a\nb", "i<C-v>u41<Esc>j.", "Aa\n|Ab"},
+		{"over text", "|abc", "R<C-v>u41x<Esc>", "A|xc"},
+	})
+	e := open(t, "|a")
+	typeKeys(e, "i<C-v>u0")
+	if got := e.Pending(); got != "<C-v>u0" {
+		t.Errorf("waiting for %q", got)
+	}
+}
+
+func TestIndentWhileTyping(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"further in", "a|b", "i<C-t>x<Esc>", "\ta|xb"},
+		{"twice, with spaces", "a|b", ":set et sw=2<Enter>i<C-t><C-t>x<Esc>", "    a|xb"},
+		{"to the next step", "   a|b", ":set et sw=2<Enter>i<C-t>x<Esc>", "    a|xb"},
+		{"back", "\t\ta|b", "i<C-d>x<Esc>", "\ta|xb"},
+		{"back to the last step", "     a|b", ":set et sw=4<Enter>i<C-d>x<Esc>", "    a|xb"},
+		{"no further back", "a|b", "i<C-d>x<Esc>", "a|xb"},
+		{"in the indentation", "    |    ab", ":set et sw=4<Enter>i<C-d>x<Esc>", "    |xab"},
+		{"on a line that is only indentation", "\t|a", "o<C-t>x<Esc>", "\ta\n\t\t|x"},
+		{"without typing after it", "\t|a", "o<C-t><Esc>", "\ta\n|"},
+		{"several times", "|a", "2ix<C-t><Esc>", "\t\tx|xa"},
+		{"again", "|a\nb", "A<C-t>x<Esc>j.", "\tax\n\tb|x"},
+		{"while typing over text", "|abc", "Rx<C-t>y<BS><BS><Esc>", "|\txbc"},
+	})
+}
+
 func TestPagingWhileInserting(t *testing.T) {
 	e := open(t, "|1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12")
 	typeKeys(e, "i<PageDown>x")

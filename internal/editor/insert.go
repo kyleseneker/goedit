@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -12,8 +13,8 @@ type insertion struct {
 	count  int    // how many times to insert the text, as in "3ix<Esc>"
 	again  func() // prepares each repeat after the first; may be nil
 	keys   []Key
-	indent bool // the line so far is only automatic indentation
-	naming bool // the next key is the name of a register, after Ctrl-R
+	indent bool   // the line so far is only automatic indentation
+	awaits string // Ctrl-R or Ctrl-V, and what has been typed after that
 
 	over    bool      // typing replaces what is there
 	covered []covered // what it has replaced, up to the cursor
@@ -56,6 +57,9 @@ func (e *Editor) stopInsert() {
 		for _, k := range e.insert.keys {
 			e.typeKey(k)
 		}
+		if e.insert.awaits != "" {
+			e.takeAwaited(Key{Code: Esc})
+		}
 	}
 	e.dropAutoIndent()
 	v.marks["^"] = v.Cursor
@@ -80,9 +84,12 @@ func plainText(keys []Key) (string, bool) {
 }
 
 func (e *Editor) insertKey(k Key) {
-	if e.insert.naming {
+	if e.insert.awaits != "" && e.takeAwaited(k) {
 		e.insert.keys = append(e.insert.keys, k)
-		e.typeKey(k)
+		return
+	}
+	if k.String() == "<C-o>" {
+		e.takeDetour()
 		return
 	}
 	if k.Code == Esc {
@@ -102,10 +109,15 @@ func (e *Editor) insertKey(k Key) {
 // typeKey carries out one key press in Insert mode.
 func (e *Editor) typeKey(k Key) {
 	v := e.View()
-	if e.insert.naming || k.String() == "<C-r>" {
-		if e.insert.naming = !e.insert.naming; !e.insert.naming {
-			e.typeRegister(k)
-		}
+	if e.insert.awaits != "" && e.takeAwaited(k) {
+		return
+	}
+	switch s := k.String(); s {
+	case "<C-r>", "<C-v>":
+		e.insert.awaits = s
+		return
+	case "<C-q>": // for terminals that paste with Ctrl-V
+		e.insert.awaits = "<C-v>"
 		return
 	}
 	indent := e.insert.indent
@@ -114,6 +126,7 @@ func (e *Editor) typeKey(k Key) {
 	case Char:
 		if k.Ctrl {
 			e.insertCtrl(v, k.Text)
+			e.insert.indent = indent && (k.Text == "t" || k.Text == "d")
 		} else if e.insert.over {
 			e.typeOver(v, k.Text)
 		} else {
@@ -157,6 +170,54 @@ func (e *Editor) typeText(v *View, s string) {
 	} else {
 		v.moveTo(v.Insert(v.Cursor, s))
 	}
+}
+
+// takeAwaited uses a key for what Ctrl-R or Ctrl-V is waiting for. It reports false
+// if the key isn't a part of that, which it then completes.
+func (e *Editor) takeAwaited(k Key) bool {
+	so := e.insert.awaits
+	e.insert.awaits = ""
+	if so == "<C-r>" {
+		e.typeRegister(k)
+		return true
+	}
+	digits, isCode := strings.CutPrefix(so, "<C-v>u")
+	switch {
+	case isCode && k.isChar() && strings.Contains("0123456789abcdefABCDEF", k.Text):
+		if digits += k.Text; len(digits) < 4 {
+			e.insert.awaits = so + k.Text
+			return true
+		}
+		e.typeCode(digits)
+	case isCode:
+		e.typeCode(digits)
+		return false
+	case k.isChar() && k.Text == "u":
+		e.insert.awaits = so + "u"
+	default:
+		e.typeLiteral(k)
+	}
+	return true
+}
+
+// typeCode types the character with a number in Unicode. If there is none, it
+// was only a "u".
+func (e *Editor) typeCode(digits string) {
+	s := "u"
+	if n, err := strconv.ParseUint(digits, 16, 32); err == nil {
+		s = string(rune(n))
+	}
+	e.typeLiteral(Key{Text: s})
+}
+
+// typeLiteral types the character that a key stands for, whatever that does.
+func (e *Editor) typeLiteral(k Key) {
+	s := map[Code]string{Char: k.Text, Paste: normalizeBreaks(k.Text), Tab: "\t", Esc: "\x1b"}[k.Code]
+	if k.Ctrl && len(s) == 1 {
+		s = string(rune(s[0] & 0x1f))
+	}
+	e.insert.indent = false
+	e.typeText(e.View(), s)
 }
 
 // typeRegister types what is in the register that a key names. Any other key
@@ -219,7 +280,27 @@ func (e *Editor) insertCtrl(v *View, key string) {
 			p.Col = 0
 		}
 		e.eraseTo(v, p)
+	case "t":
+		e.shiftWhileTyping(v, 1)
+	case "d":
+		e.shiftWhileTyping(v, -1)
 	}
+}
+
+// shiftWhileTyping moves the line to the next step of indentation, or back to
+// the last one.
+func (e *Editor) shiftWhileTyping(v *View, by int) {
+	line, p := v.line(), v.Cursor
+	in := len(text.Indent(line))
+	width := text.Column(line, in, v.TabWidth)
+	if by < 0 {
+		width += v.ShiftWidth - 1 // so that part of a step goes first
+	}
+	indent := v.indentOf((width/v.ShiftWidth + by) * v.ShiftWidth)
+	v.Replace(buffer.Pos{Line: p.Line}, buffer.Pos{Line: p.Line, Col: in}, indent)
+	p.Col = max(p.Col-in, 0) + len(indent)
+	v.moveTo(p)
+	e.insert.covered = nil
 }
 
 // dropAutoIndent removes indentation that was added automatically and then

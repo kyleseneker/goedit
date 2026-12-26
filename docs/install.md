@@ -53,6 +53,7 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 - [Marks](editing.md#marks) with capital letters go from one file to another, and `:marks` lists them.
 - [Macros](editing.md#changing-a-macro) are text in registers, so you can change them. `@:` repeats a command.
 - `Ctrl-R` puts in a register while you type, and `:reg` lists them.
+- While you type, `Ctrl-O` does one command, `Ctrl-T` and `Ctrl-D` indent, and `Ctrl-V` types a key as it is.
 - `(` and `)` move by sentences, and `is` and `it` are [text objects](editing.md#text-objects) for sentences and tags.
 - `=` [indents code](editing.md#indenting-code) by the brackets around it.
 - `gq` [fills paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth`.

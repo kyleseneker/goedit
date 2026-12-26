@@ -262,6 +262,10 @@ Motions stretch the selection, and operators act on it.
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start of the text on this line |
 | `Ctrl-R` and a register | Type what's in that [register](editing.md#copying-and-pasting) |
+| `Ctrl-T` `Ctrl-D` | Indent the line one step more or less |
+| `Ctrl-O` | Do one Normal mode command, then go on typing |
+| `Ctrl-V` and a key | Type that key's character as it is, such as a tab where `Tab` gives spaces; `Ctrl-Q` is the same |
+| `Ctrl-V` `u` and a number | Type the character with that number in Unicode, as in `Ctrl-V` `u00e9` for é |
 | Arrows, `Home` `End`, `PageUp` `PageDown` | Move without leaving Insert mode |
 | `Ctrl-N` `Ctrl-P` | [Suggest](code.md#suggestions) ways to finish the word |
 

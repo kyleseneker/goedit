@@ -107,6 +107,7 @@ type Editor struct {
 	lastSubst substitution // the last ":s"
 	find      command      // the last f, F, t or T, for ";" and ","
 	insert    insertion
+	detour    *detour // from typing; may be nil
 
 	// For ".": every key since the last time the editor was idle, which
 	// becomes lastChange if those keys turn out to have changed the text.
@@ -205,8 +206,8 @@ func (e *Editor) Pending() string {
 	for _, k := range slices.Concat(e.pending, e.held) {
 		s += k.String()
 	}
-	if e.mode == Insert && e.insert.naming {
-		s = "<C-r>"
+	if e.mode == Insert {
+		s += e.insert.awaits
 	}
 	return s
 }
@@ -251,7 +252,7 @@ func (e *Editor) catchUp() {
 
 // idle reports whether the next key starts a new command.
 func (e *Editor) idle() bool {
-	return e.mode == Normal && e.prompt == nil && e.picker == nil && len(e.pending) == 0
+	return e.mode == Normal && e.prompt == nil && e.picker == nil && len(e.pending) == 0 && e.detour == nil
 }
 
 func (e *Editor) press(k Key) {
@@ -264,6 +265,7 @@ func (e *Editor) press(k Key) {
 	if !e.replaying {
 		e.typed = append(e.typed, k)
 	}
+	away := e.detour != nil
 	switch {
 	case e.picker != nil:
 		e.pickerKey(k)
@@ -273,6 +275,9 @@ func (e *Editor) press(k Key) {
 		e.insertKey(k)
 	default:
 		e.commandKey(k)
+	}
+	if away {
+		e.endDetour()
 	}
 	v := e.View()
 	v.clampCursor(e.mode != Normal)

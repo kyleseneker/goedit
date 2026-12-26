@@ -128,7 +128,8 @@ and `<` work the same way. A count goes further out: `d2i(` works on the second 
 `.` repeats the last change where the cursor is now. Change one word with `ciw`, move to the next one, and press `.` to
 make the same change.
 
-`u` undoes and `Ctrl-R` redoes. Everything typed between entering Insert mode and pressing `Esc` counts as one change.
+`u` undoes and `Ctrl-R` redoes. Everything typed between entering Insert mode and pressing `Esc` counts as one
+change, unless you press `Ctrl-O` on the way.
 
 ## Selecting First
 

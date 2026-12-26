@@ -35,7 +35,7 @@ const mapDelay = time.Second
 func (e *Editor) awaited() mapMode {
 	mode := forNormal
 	switch {
-	case e.picker != nil || e.prompt != nil || e.mode == Insert && e.insert.naming:
+	case e.picker != nil || e.prompt != nil || e.mode == Insert && e.insert.awaits != "":
 		return noMapping
 	case e.mode == Insert:
 		return forInsert
