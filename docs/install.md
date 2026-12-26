@@ -11,7 +11,15 @@ sudo mkdir -p /usr/local/bin
 sudo mv goedit /usr/local/bin/
 ```
 
-Swap `goedit_darwin_arm64.tar.gz` for the one that fits:
+On Windows, run this in PowerShell. It puts goedit in a folder that's in your `PATH` already:
+
+```powershell
+curl.exe -fLO https://github.com/kyleseneker/goedit/releases/latest/download/goedit_windows_amd64.zip
+tar -xf goedit_windows_amd64.zip goedit.exe
+mv goedit.exe $env:LOCALAPPDATA\Microsoft\WindowsApps
+```
+
+Swap the file's name for the one that fits:
 
 | System | File |
 |--------|------|
@@ -22,6 +30,8 @@ Swap `goedit_darwin_arm64.tar.gz` for the one that fits:
 | Windows | `goedit_windows_amd64.zip` or `goedit_windows_arm64.zip` |
 
 `amd64` is for Intel and AMD processors. `checksums.txt` has the SHA-256 of each file.
+
+To update, run the same commands again.
 
 The macOS files aren't signed with an Apple developer certificate, so macOS may refuse to run one you downloaded in a
 browser. `xattr -d com.apple.quarantine goedit` allows it. Downloading with `curl` avoids this.
