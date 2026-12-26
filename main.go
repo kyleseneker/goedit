@@ -112,6 +112,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 		return 0
 	}
 
+	shell.OnlyFromPath()
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
 	ed.StartServer = lsp.Stream
 	ed.GitCopy, ed.Stage, ed.Blame = project.GitCopy, project.Stage, project.Blame

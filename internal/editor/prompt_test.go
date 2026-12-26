@@ -94,7 +94,7 @@ func TestPathCompletion(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)
-	for _, name := range []string{"apple.go", "apple.txt", ".hidden", "été1", "êta"} {
+	for _, name := range []string{"apple.go", "apple.txt", ".hidden", "été1", "êta", "box;touch y", "box  z", "wide one"} {
 		if err := os.WriteFile(name, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -114,6 +114,18 @@ func TestPathCompletion(t *testing.T) {
 		{"e ét", "e été1"},
 		{"e ", "e "}, // nothing in common, and hidden files don't count
 		{"ap", "ap"},
+		{"e wi", "e wide one"},
+		// The shell would take these names for something else.
+		{"!cat wi", "!cat wi"},
+		{"!cat box", "!cat box"},
+		{"%!sort wi", "%!sort wi"},
+		{"'a,'b!sort wi", "'a,'b!sort wi"},
+		{"r !cat wi", "r !cat wi"},
+		{"make wi", "make wi"},
+		{"test wi", "test wi"},
+		{"!cat s", "!cat src/"},
+		{"!cat apple.g", "!cat apple.go"},
+		{"w! wi", "w! wide one"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {

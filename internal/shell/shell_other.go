@@ -33,16 +33,25 @@ var fromKeys = []os.Signal{os.Interrupt}
 var keyboard, screen = "CONIN$", "CONOUT$"
 
 // Here comes before the name of a program that is in the current folder.
-const Here = ""
+const Here = `.\`
 
-var plain = regexp.MustCompile(`^[\w@+=:,./\\-]+$`)
+var plain = regexp.MustCompile(`^[\w@+:./\\-]+$`)
 
 // Quote returns a file's name in the form that the shell takes for just that. It
-// can't have a quote in it here.
-func Quote(name string) string {
+// can't have a quote in it here, but what comes before it in the line may have
+// left one open.
+func Quote(name, before string) string {
 	name = strings.ReplaceAll(name, "/", `\`) // or else some commands take it for options
-	if plain.MatchString(name) {
+	if strings.HasPrefix(name, "-") {
+		name = `.\` + name
+	}
+	if plain.MatchString(name) || strings.Count(before, `"`)%2 == 1 {
 		return name
 	}
 	return `"` + name + `"`
 }
+
+// OnlyFromPath has every program that goedit starts, and what those start, looked
+// up in the PATH. Otherwise the shell here looks in the current folder first, and
+// what is in there can be anyone's.
+func OnlyFromPath() { _ = os.Setenv("NoDefaultCurrentDirectoryInExePath", "1") }

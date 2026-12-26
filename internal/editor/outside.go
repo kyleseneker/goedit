@@ -152,12 +152,12 @@ func (e *Editor) fillIn(file, line string) (string, bool) {
 			e.fail(`This file has no name to put in place of % (\% is an ordinary one)`)
 			return "", false
 		default:
-			name := file
+			name, start := file, i
 			for i+2 < len(line) && line[i+1] == ':' && strings.IndexByte("phtre", line[i+2]) >= 0 && !in(i+3) {
 				name = partOf(name, line[i+2])
 				i += 2
 			}
-			sb.WriteString(shell.Quote(name))
+			sb.WriteString(shell.Quote(name, line[:start]))
 		}
 	}
 	return sb.String(), true

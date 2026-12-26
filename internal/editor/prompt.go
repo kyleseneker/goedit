@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kyleseneker/goedit/internal/shell"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -176,6 +177,9 @@ func (p *prompt) recall(history []string, past int) {
 	p.cursor = len(p.text)
 }
 
+// toShell matches lines with a part that goes to the shell.
+var toShell = regexp.MustCompile(`^([^a-z!]|'[a-z])*(!|(r|read|w|write) +!|(mak|make|test)!? )`)
+
 // completePath extends the file name before the cursor as far as the files
 // that exist agree on.
 func (p *prompt) completePath() {
@@ -189,11 +193,14 @@ func (p *prompt) completePath() {
 	if err != nil {
 		return
 	}
-	best, found := "", false
+	best, found, outside := "", false, toShell.MatchString(before)
 	for _, entry := range entries {
 		name := entry.Name()
 		if !strings.HasPrefix(name, base) || base == "" && name[0] == '.' {
 			continue
+		}
+		if outside && shell.Quote(name, "") != name {
+			continue // it would mean something else there
 		}
 		if entry.IsDir() {
 			name += "/"

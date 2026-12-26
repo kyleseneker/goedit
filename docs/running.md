@@ -57,7 +57,9 @@ answer its questions, and `Ctrl-C` stops it. `Enter` then brings you back.
 It works on what's on disk, so save first. If you haven't, goedit says so above the output. When a command changes a
 file that you have open, goedit [reads it again](files-and-windows.md#when-another-program-changes-a-file).
 
-Commands run in the shell that `$SHELL` names, or in `cmd` on Windows, and in the folder you started goedit in.
+Commands run in the shell that `$SHELL` names, or in `cmd` on Windows, and in the folder you started goedit in. On Windows, write `.\build`
+for a program in that folder itself. goedit doesn't look there by default, since a project from someone else could have its
+own `git` or `node` in it.
 
 ## The Name of This File
 

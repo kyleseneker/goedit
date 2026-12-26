@@ -39,13 +39,38 @@ const Here = "./"
 var plain = regexp.MustCompile(`^[\w@+=:,./-]+$`)
 
 // Quote returns a file's name in the form that the shell takes for just that,
-// whatever is in it.
-func Quote(name string) string {
+// whatever is in it. That depends on what comes before it in the line, which may
+// have left a quote open.
+func Quote(name, before string) string {
 	if strings.HasPrefix(name, "-") {
 		name = "./" + name // or else it would be an option
 	}
 	if plain.MatchString(name) {
 		return name
 	}
-	return "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+	special := []string{"'", `'\''`, `\`, `'\\'`} // in fish, a backslash counts between quotes too
+	if strings.HasSuffix(os.Getenv("SHELL"), "csh") {
+		special = append(special, "!", `'\!'`, "\n", "\\\n")
+	}
+	q := left(before)
+	return q + "'" + strings.NewReplacer(special...).Replace(name) + "'" + q
 }
+
+// left returns the quote that a line leaves open, or "".
+func left(line string) string {
+	q := ""
+	for i := 0; i < len(line); i++ {
+		switch c := line[i : i+1]; {
+		case c == `\` && q != "'":
+			i++
+		case c == q:
+			q = ""
+		case q == "" && (c == "'" || c == `"`):
+			q = c
+		}
+	}
+	return q
+}
+
+// OnlyFromPath is for Windows, where a program could be in the current folder.
+func OnlyFromPath() {}

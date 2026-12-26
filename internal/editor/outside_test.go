@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -236,6 +237,10 @@ func TestFillIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	inQuotes := `x "a b"`
+	if runtime.GOOS != "windows" {
+		inQuotes = `x ""'a b'""` // what is between double quotes could still mean something
+	}
 	tests := []struct{ path, line, want string }{
 		{"a", "wc", "wc"},
 		{"a", "wc %", "wc a"},
@@ -254,9 +259,14 @@ func TestFillIn(t *testing.T) {
 		{"src/main.test.go", "scp % host:%:here", "scp src/main.test.go host:src/main.test.go:here"},
 		{"src/main.test.go", "x %:", "x src/main.test.go:"},
 		{"main.go", "x %:h", "x ."},
+		{"a b", "x % %", `x "a b" "a b"`},
+		{"a b", `x "%"`, inQuotes},
 	}
 	for _, tt := range tests {
 		got, ok := open(t, "").fillIn(tt.path, tt.line)
+		if runtime.GOOS != "windows" && tt.path == "a b" {
+			tt.want = strings.ReplaceAll(tt.want, `"a b"`, "'a b'")
+		}
 		if filepath.ToSlash(got) != filepath.ToSlash(tt.want) || !ok { // Windows has them the other way round
 			t.Errorf("%q in %s became %q, want %q", tt.line, tt.path, got, tt.want)
 		}
