@@ -155,7 +155,7 @@ func (e *Editor) execute(line string) {
 		e.fail("Unknown command: " + line)
 		return
 	}
-	f(e, v, x)
+	e.asOne(func() { f(e, v, x) })
 }
 
 // parseRange reads the lines a command applies to: "%", or one or two

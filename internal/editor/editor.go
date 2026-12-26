@@ -117,6 +117,7 @@ type Editor struct {
 	unrepeatable bool
 	lastChange   []Key
 	replaying    bool
+	repeatsLast  bool // "." is at work, and mustn't start itself again
 
 	macros     map[string]macro // by the register they are in
 	recording  string           // name of the macro being recorded, or ""

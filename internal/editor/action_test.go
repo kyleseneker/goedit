@@ -2,6 +2,7 @@ package editor
 
 import (
 	"math/rand"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,7 @@ func TestActions(t *testing.T) {
 
 		{"", "|abc", "x.", "|c"},
 		{"", "|abcdef", "x3.", "|ef"},
+		{". in what . repeats", "|abc a\nabc a\nabc a", "v0p.0.X.p", "|a\nabc a\nbc a\nabc a"},
 		{"", "|abcdef", "2x3.", "|f"},
 		{"", "|a b c", "cwx<Esc>w.", "x |x c"},
 		{"", "|a\nb", "Ax<Esc>j.", "ax\nb|x"},
@@ -280,11 +282,13 @@ func FuzzKeys(f *testing.F) {
 		"<C-v>jlIx<Esc>gvA y<Esc>u.", "j$<C-v>jjy3Gp<C-v>klp", "<C-v>3j$Ab<BS><Esc>.", "<C-v>jOocz<Enter><Esc>gvr<Enter>",
 		"*cgnx<Esc>.g;g,gix<C-o>2w<C-t><Esc>", "gqGu`[v`]gqgvgn", "i<C-v><Tab><C-v>u4e16<C-d><C-r>\"<Esc>",
 		"<C-w>s<C-w>v2<C-w>+<C-w>Hdd<C-w>jggP<C-w>=", "ma[{d]}50%g*`.=G", "yis(cit<Esc>)dat&",
+		"<C-v>j=<C-v>jgq", "v0p.0.X.p", "Ax<Esc>0i<C-o>.y<Esc>.", "qaix<Esc>wq0i<C-o>@ay<Esc>u.",
 	} {
 		f.Add(s)
 	}
+	manyTimes := regexp.MustCompile(`\d{4}`) // which only takes long
 	f.Fuzz(func(t *testing.T, s string) {
-		if len(s) > 60 {
+		if len(s) > 60 || manyTimes.MatchString(s) {
 			return
 		}
 		const text = "one (two) é\n\n\tthree \"four\"\n  five 世界\n\nlast"

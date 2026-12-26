@@ -470,6 +470,12 @@ func repeatLast(e *Editor, v *View, c command) {
 		e.fail("Nothing to repeat yet")
 		return
 	}
+	if e.repeatsLast { // it was typed where it does nothing, such as while selecting
+		e.fail("")
+		return
+	}
+	e.repeatsLast = true
+	defer func() { e.repeatsLast = false }()
 	keys := e.lastChange
 	if c.count > 0 {
 		keys = withCount(keys, c.count)
@@ -478,7 +484,7 @@ func repeatLast(e *Editor, v *View, c command) {
 	defer v.Commit()
 	was := e.replaying
 	e.replaying = true
-	e.feed(keys)
+	e.asOne(func() { e.feed(keys) })
 	e.replaying = was
 }
 

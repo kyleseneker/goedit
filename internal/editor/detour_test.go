@@ -24,6 +24,13 @@ func TestDetour(t *testing.T) {
 		{"with a count", "|a", "3ix<C-o>$y<Esc>", "xa|y"},
 		{"typing over text", "|one two", "Rx<C-o>wy<Esc>", "xne |ywo"},
 		{"in a block", "|ab\ncd", "<C-v>jIx<C-o>$y<Esc>", "xab|y\nxcd"},
+		{"repeating a deletion", "|one two", "xi<C-o>.y<Esc>", "|ye two"},
+		{"repeating something typed", "|one two", "ix<Esc>wi<C-o>.y<Esc>", "xone |yxtwo"},
+		{"running a macro", "|one two three", "qqxwq0i<C-o>@qy<Esc>", "e |ytwo three"},
+		{"running a macro that types", "|one two", "qqAx<Esc>q0i<C-o>@qy<Esc>", "one twox|yx"},
+		{"keys from a command", "|one two three", "i<C-o>:norm xwx<Enter>y<Esc>", "ne |ywo three"},
+		{"changing each match", "|a a", "i<C-o>:s/a/b/gc<Enter>yyz<Esc>", "b |zb"},
+		{"keys on every line", "|a\nb", "i<C-o>:%norm Ax<Enter>y<Esc>", "ax\nb|yx"},
 		{"in a macro", "|a b\nc d", "qqix<C-o>wy<Esc>q@q", "xa xyb\n|yc d"},
 	})
 	e := open(t, "|one two")

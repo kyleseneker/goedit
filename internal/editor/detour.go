@@ -19,6 +19,15 @@ func (e *Editor) takeDetour() {
 	e.detour = &detour{over: over, past: p.Col > 0 && p.Col == len(v.Line(p.Line))}
 }
 
+// asOne runs something that presses many keys, which count as one command when
+// it comes to going back to typing.
+func (e *Editor) asOne(f func()) {
+	d := e.detour
+	e.detour = nil
+	f()
+	e.detour = d
+}
+
 // endDetour goes back to typing once the command is complete, unless that has
 // started to do so itself.
 func (e *Editor) endDetour() {

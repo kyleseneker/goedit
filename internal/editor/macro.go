@@ -103,7 +103,7 @@ func runMacro(e *Editor, _ *View, c command) {
 		if name == ":" {
 			e.execute(r.Text)
 		} else {
-			e.feed(keys)
+			e.asOne(func() { e.feed(keys) })
 		}
 	}
 	e.macroDepth--
