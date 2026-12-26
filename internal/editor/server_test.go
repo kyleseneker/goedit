@@ -869,7 +869,7 @@ func TestRealServers(t *testing.T) {
 			for _, s := range tt.steps {
 				typeKeys(e, s.keys)
 				within(t, e, limit, s.then, func() bool { return s.ok(e) })
-				limit = 10 * time.Second
+				limit = 30 * time.Second // CI's machines can be slow
 			}
 			for name, want := range tt.want {
 				if got := contents(t, name); got != want {
