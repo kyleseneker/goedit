@@ -81,7 +81,7 @@ Type these after `:`. The short and long names do the same thing.
 
 | Command | Long Name | Does |
 |---------|-----------|------|
-| `:s/old/new/` | `:substitute` | [Replace](searching.md#replacing) |
+| `:s/old/new/` | `:substitute` | [Replace](searching.md#replacing); `:s` alone does the last one again, without its flags |
 | `:d` | `:delete` | Delete lines; `:d a` keeps them in register `a` |
 | `:y` | `:yank` | Copy lines; `:y a` puts them in register `a` |
 | `:>` `:<` | | Indent, unindent lines |

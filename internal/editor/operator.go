@@ -71,6 +71,9 @@ func (e *Editor) target(v *View, c command) (span, bool) {
 	if c.name == "i" || c.name == "a" {
 		return v.textObject(c.name == "a", c.arg, c.times())
 	}
+	if c.name == "gn" || c.name == "gN" {
+		return e.matchHere(v, cur, c.name == "gN")
+	}
 	if c.op == "c" {
 		// Changing nothing on an empty line still starts inserting.
 		if v.line() == "" && strings.Contains("wWl", c.name) {
@@ -88,7 +91,7 @@ func (e *Editor) target(v *View, c command) (span, bool) {
 			return span{from: cur, to: end}, true
 		}
 	}
-	c, ok := e.resolveFind(c)
+	c, ok := e.resolveMotion(c)
 	if !ok {
 		return span{}, false
 	}
@@ -169,6 +172,11 @@ func yankSpan(e *Editor, v *View, s span, c command) {
 	r := v.contents(s)
 	if s.empty() || !e.store(c.reg, r, true) {
 		return
+	}
+	if s.lines {
+		v.touch(buffer.Pos{Line: s.from.Line}, v.lineEnd(s.to.Line))
+	} else {
+		v.touch(s.from, s.to)
 	}
 	if n := s.to.Line - s.from.Line + 1; s.lines && n > 2 {
 		e.info(plural(n, "line") + " yanked")

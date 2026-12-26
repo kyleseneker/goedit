@@ -25,6 +25,7 @@ func TestTranslate(t *testing.T) {
 		{"Ctrl-I is Tab", tcell.NewEventKey(tcell.KeyCtrlI, "", tcell.ModCtrl), "<Tab>"},
 		{"Ctrl-[ is Escape", tcell.NewEventKey(tcell.KeyRune, "[", tcell.ModCtrl), "<Esc>"},
 		{"Ctrl-^", tcell.NewEventKey(tcell.KeyRune, "^", tcell.ModCtrl), "<C-^>"},
+		{"Ctrl-]", tcell.NewEventKey(tcell.KeyRune, "]", tcell.ModCtrl), "<C-]>"},
 		{"Ctrl-6, newer style", tcell.NewEventKeyEx(tcell.KeyRune, "6", tcell.ModCtrl, true, 0, 1), "<C-6>"},
 		{"Alt letter is Escape first", tcell.NewEventKey(tcell.KeyRune, "j", tcell.ModAlt), "<Esc>j"},
 		{"function key", tcell.NewEventKey(tcell.KeyF1, "", 0), ""},

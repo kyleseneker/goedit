@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -524,9 +525,20 @@ func listFiles(e *Editor, _ *View, _ exCommand) {
 	e.info(strings.Join(names, "  "))
 }
 
+// substitution is what a ":s" does.
+type substitution struct {
+	re    *regexp.Regexp
+	repl  string
+	flags string
+}
+
 func substitute(e *Editor, v *View, x exCommand) {
 	if x.arg == "" {
-		e.fail("Usage: :s/old/new/g")
+		if e.lastSubst.re == nil {
+			e.fail("Usage: :s/old/new/g")
+			return
+		}
+		e.substituteIn(v, x.from, x.to, e.lastSubst, "")
 		return
 	}
 	parts := splitUnescaped(x.arg[1:], x.arg[0])
@@ -553,9 +565,29 @@ func substitute(e *Editor, v *View, x exCommand) {
 		e.fail("Nothing to search for yet")
 		return
 	}
+	e.lastSubst = substitution{re, repl, flags}
+	e.substituteIn(v, x.from, x.to, e.lastSubst, flags)
+}
+
+// substituteAgain is "&", which repeats the last ":s" on this line without its
+// flags, and "g&", which does so on every line and keeps them.
+func substituteAgain(e *Editor, v *View, c command) {
+	switch last := e.lastSubst; {
+	case last.re == nil:
+		e.fail("Nothing has been replaced with :s yet")
+	case c.name == "g&":
+		e.substituteIn(v, 0, v.Len()-1, last, last.flags)
+	default:
+		n := v.Cursor.Line
+		e.substituteIn(v, n, min(n+c.times()-1, v.Len()-1), last, "")
+	}
+}
+
+func (e *Editor) substituteIn(v *View, first, end int, s substitution, flags string) {
+	re, repl := s.re, s.repl
 	notFound := "Not found: " + strings.TrimPrefix(re.String(), "(?i)")
 	if strings.Contains(flags, "c") {
-		if !e.confirm(v, x.from, x.to, re, repl, strings.Contains(flags, "g")) {
+		if !e.confirm(v, first, end, re, repl, strings.Contains(flags, "g")) {
 			e.fail(notFound)
 			return
 		}
@@ -567,7 +599,7 @@ func substitute(e *Editor, v *View, x exCommand) {
 	defer v.Commit()
 	// Work upwards, so that line breaks in the replacement don't move the
 	// lines still to be done.
-	for n := x.to; n >= x.from; n-- {
+	for n := end; n >= first; n-- {
 		line := v.Line(n)
 		found := re.FindAllStringSubmatchIndex(line, -1)
 		if len(found) == 0 {

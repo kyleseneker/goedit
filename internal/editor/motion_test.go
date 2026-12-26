@@ -102,5 +102,23 @@ func TestMotions(t *testing.T) {
 		{", after T", "abcab|ca", "Ta,", "abcab|ca"},
 		{"; with no search", "|abc", ";", "|abc"},
 		{"", "|aéa", "fé", "a|éa"},
+
+		{"to a part of the file", "|1\n2\n3\n4", "50%", "1\n|2\n3\n4"},
+		{"to the end of it", "|1\n2\n3\n4", "100%", "1\n2\n3\n|4"},
+		{"to the first line", "1\n2\n3\n|4", "1%", "|1\n2\n3\n4"},
+		{"past the end", "|1\n2\n3\n4", "999%", "1\n2\n3\n|4"},
+		{"with an operator", "|1\n2\n3\n4", "d50%", "|3\n4"},
+		{"and back", "|1\n2\n3\n4", "50%<C-o>", "|1\n2\n3\n4"},
+
+		{"to the bracket around", "a(b(c)|d)", "[(", "a|(b(c)d)"},
+		{"", "a(b(c|)d)", "2[(", "a|(b(c)d)"},
+		{"from one", "a(b|(c)d)", "[(", "a|(b(c)d)"},
+		{"", "a(b|(c)d)", "])", "a(b(c)d|)"},
+		{"from the closing one", "a(b(c|)d)", "])", "a(b(c)d|)"},
+		{"on another line", "a{\n{b}\n|c\n}", "[{", "a|{\n{b}\nc\n}"},
+		{"", "a{\n|c{b}\n}", "]}", "a{\nc{b}\n|}"},
+		{"up to one", "a(b, |c)", "d])", "a(b, |)"},
+		{"no bracket around", "(a) |b", "[(", "(a) |b"},
+		{"none closes it", "(a |b", "])", "(a |b"},
 	})
 }

@@ -33,6 +33,7 @@ func TestGoToCode(t *testing.T) {
 		message                    string
 	}{
 		{"definition", "gd", "definition", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
+		{"definition, the other way", "<C-]>", "definition", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
 		{"declaration", "gD", "declaration", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
 		{"type", "gy", "typeDefinition", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},
 		{"implementation", "gI", "implementation", location("main.go", 1, 2, 5), "main.go", "one two\nth|ree", ""},

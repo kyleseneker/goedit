@@ -9,6 +9,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | Patterns | They use [Go's syntax](https://pkg.go.dev/regexp/syntax), so it's <code>(a&#124;b)+</code> where Vim has <code>&#92;(a&#92;&#124;b&#92;)&#92;+</code>, and `\b` where Vim has `\<` and `\>` |
 | Case in searches | Ignored unless the pattern has a capital, as with Vim's `ignorecase` and `smartcase` |
 | `:s` flags | `g`, `i`, and `c` only. With any other, nothing is replaced |
+| `&` and `g&` | They use the pattern of the last `:s`, even if you've searched for something else since |
 | Long lines | They wrap between words, as with Vim's `linebreak` |
 | `u` | It undoes a change to several files, such as a rename, only in the one you're in. [`Space` `u`](code.md#changing-code) undoes it in all of them |
 | Unsaved files | You can switch away from one without saving it, as with Vim's `hidden` |

@@ -37,9 +37,10 @@ type File struct {
 
 	real struct{ of, path string } // see File.realPath
 
-	marks  map[string]buffer.Pos
-	follow *follow // lines that something is still to be done on
-	parked *View   // from the last window to stop showing it, to come back to
+	marks   map[string]buffer.Pos
+	changes changes
+	follow  *follow // lines that something is still to be done on
+	parked  *View   // from the last window to stop showing it, to come back to
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
@@ -108,6 +109,10 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 	for name, p := range f.marks {
 		f.marks[name] = c.Adjust(p)
 	}
+	for i, p := range f.changes.places {
+		f.changes.places[i] = c.Adjust(p)
+	}
+	f.touch(c.From, c.End)
 	for i, p := range []*Picker{e.results, e.picked, e.picker} {
 		if p != nil && (i == 0 || p != e.results) {
 			p.changed(f, c)

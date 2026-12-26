@@ -103,9 +103,10 @@ type Editor struct {
 	registers map[string]Register
 	clipboard Clipboard
 
-	search search
-	find   command // the last f, F, t or T, for ";" and ","
-	insert insertion
+	search    search
+	lastSubst substitution // the last ":s"
+	find      command      // the last f, F, t or T, for ";" and ","
+	insert    insertion
 
 	// For ".": every key since the last time the editor was idle, which
 	// becomes lastChange if those keys turn out to have changed the text.
@@ -258,6 +259,7 @@ func (e *Editor) press(k Key) {
 		e.typed = nil
 		e.typedView, e.typedVersion = e.View(), e.View().Version()
 		e.unrepeatable = false
+		e.typedView.changes.touched = false
 	}
 	if !e.replaying {
 		e.typed = append(e.typed, k)
@@ -274,9 +276,11 @@ func (e *Editor) press(k Key) {
 	}
 	v := e.View()
 	v.clampCursor(e.mode != Normal)
-	if e.idle() && !e.replaying && !e.unrepeatable &&
-		v == e.typedView && v.Version() != e.typedVersion {
-		e.lastChange = e.typed
+	if e.idle() && !e.replaying && v == e.typedView && v.Version() != e.typedVersion {
+		v.noteChange()
+		if !e.unrepeatable {
+			e.lastChange = e.typed
+		}
 	}
 }
 

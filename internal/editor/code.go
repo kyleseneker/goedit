@@ -19,14 +19,15 @@ func codeActions() map[string]action {
 		return action{run: func(e *Editor, v *View, _ command) { e.askWhere(v, capability, method, what) }}
 	}
 	return map[string]action{
-		"gd": goes("definitionProvider", "textDocument/definition", "definitions"),
-		"gD": goes("declarationProvider", "textDocument/declaration", "declarations"),
-		"gy": goes("typeDefinitionProvider", "textDocument/typeDefinition", "types"),
-		"gI": goes("implementationProvider", "textDocument/implementation", "implementations"),
-		"gr": goes("referencesProvider", "textDocument/references", "references"),
-		"K":  {run: func(e *Editor, v *View, _ command) { e.explain(v) }},
-		"]d": {run: nextProblem(1)},
-		"[d": {run: nextProblem(-1)},
+		"gd":    goes("definitionProvider", "textDocument/definition", "definitions"),
+		"<C-]>": goes("definitionProvider", "textDocument/definition", "definitions"),
+		"gD":    goes("declarationProvider", "textDocument/declaration", "declarations"),
+		"gy":    goes("typeDefinitionProvider", "textDocument/typeDefinition", "types"),
+		"gI":    goes("implementationProvider", "textDocument/implementation", "implementations"),
+		"gr":    goes("referencesProvider", "textDocument/references", "references"),
+		"K":     {run: func(e *Editor, v *View, _ command) { e.explain(v) }},
+		"]d":    {run: nextProblem(1)},
+		"[d":    {run: nextProblem(-1)},
 	}
 }
 

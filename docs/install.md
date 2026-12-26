@@ -56,6 +56,9 @@ These pages describe the newest commit. It has a few things that v0.4.0 doesn't:
 - `(` and `)` move by sentences, and `is` and `it` are [text objects](editing.md#text-objects) for sentences and tags.
 - `=` [indents code](editing.md#indenting-code) by the brackets around it.
 - `gq` [fills paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth`.
+- [`cgn`](searching.md#changing-matches-one-by-one) and `.` change one match after another. `&` repeats the last `:s`.
+- `g;` goes back to [what you last changed](editing.md#going-back), and `gi` carries on typing there.
+- `[{`, `50%`, `g*`, and `Ctrl-]` work as in Vim.
 - `gf` opens the [file named under the cursor](files-and-windows.md#files-named-in-the-text), and `Ctrl-^` goes back to
   the one before.
 

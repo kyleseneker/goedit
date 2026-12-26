@@ -55,11 +55,23 @@ func TestCommandsOnText(t *testing.T) {
 		{"last pattern", "|x a", "/a<Enter>:s//b/<Enter>", "|x b"},
 		{"empty matches", "|ab", ":s/x*/-/g<Enter>", "|-a-b-"},
 		{"no match", "|a", ":s/z/b/<Enter>", "|a"},
+
+		{"again", "|a a\na a", ":s/a/b/g<Enter>j&", "b b\n|b a"},
+		{"again, on several lines", "|a\na\na\na", ":s/a/b/<Enter>j2&", "b\nb\n|b\na"},
+		{"again, past the end", "|a\na", ":s/a/b/<Enter>j9&", "b\n|b"},
+		{"again, everywhere", "|a a\nc\na a", ":s/a/b/g<Enter>g&", "b b\nc\n|b b"},
+		{"again, in a range", "|a\na\na", ":s/a/b/<Enter>:2,3s<Enter>", "b\nb\n|b"},
+		{"again after another search", "|a c\na c", ":s/a/b/<Enter>/c<Enter>j0&", "b c\n|b c"},
+		{"and once more", "|aaa", ":s/a/b/<Enter>&.", "|bbb"},
+		{"again, asking", "|a\na\na", ":s/a/b/c<Enter>ng&yny", "b\na\n|b"},
 	})
 }
 
 func TestCommandMessages(t *testing.T) {
 	runMessages(t, "a a\na", []messageTest{
+		{"&", "Nothing has been replaced with :s yet", true},
+		{"g&", "Nothing has been replaced with :s yet", true},
+		{":s/zz/b/<Enter>&", "Not found: zz", true},
 		{":zap<Enter>", "Unknown command: zap", true},
 		{":&<Enter>", "Unknown command: &", true},
 		{":'zd<Enter>", "Mark not set: z", true},

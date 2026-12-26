@@ -40,6 +40,26 @@ func TestSearch(t *testing.T) {
 		{"* finds the next word", "|(foo) foo", "*", "(foo) |foo"},
 		{"* with accents", "|été x étés été", "*", "été x |étés été"},
 		{"* without a word", "|()", "*", "|()"},
+		{"g* finds parts of words", "f|oo food foo", "g*", "foo |food foo"},
+		{"", "foo food f|oo", "g#", "foo |food foo"},
+		{"the pattern stays", "f|oo afoo foo", "g*n", "foo afoo |foo"},
+
+		{"gn takes the match that the cursor is in", "a f|oo b", "/oo<Enter>ldgn", "a f| b"},
+		{"or the next one", "|a foo b foo", "/foo<Enter>0dgn", "a | b foo"},
+		{"in a line further on", "|a\nb foo", "/foo<Enter>ggdgn", "a\nb| "},
+		{"at the top again", "a foo\nb |c", "/foo<Enter>G$dgn", "a| \nb c"},
+		{"backward", "a foo foo |b", "/foo<Enter>$dgN", "a foo | b"},
+		{"backward, in it", "a foo f|oo b", "/foo<Enter>nldgN", "a foo | b"},
+		{"backward, from the top", "|a\nb foo", "/foo<Enter>ggdgN", "a\nb| "},
+		{"change one match after another", "|foo a foo b foo", "/foo<Enter>Ncgnxy<Esc>..", "xy a xy b x|y"},
+		{"with a longer one", "|foo a foo", "/foo<Enter>Ncgnfoos<Esc>.", "foos a foo|s"},
+		{"gn selects it", "|a foo b", "/foo<Enter>0gnd", "a | b"},
+		{"and goes on", "|a foo b foo c", "/foo<Enter>0gngnd", "a | c"},
+		{"gN selects back", "a foo b foo |c", "/foo<Enter>$gNgNd", "a | c"},
+		{"with a selection", "|a foo b", "/foo<Enter>0vgnd", "| b"},
+		{"a selection at both ends", "|foo", "/foo<Enter>vgNgngnd", "|"},
+		{"no empty matches", "|ab b", "/b*<Enter>0dgn", "a| b"},
+		{"no match", "|a", "/a<Enter>dddgn", "|"},
 	})
 	runMessages(t, "|a foo", []messageTest{
 		{"/zzz<Enter>", "Not found: zzz", true},
@@ -48,6 +68,10 @@ func TestSearch(t *testing.T) {
 		{"$*", "", false},
 		{"/foo<Enter>n", "other end", false},
 		{"/<Enter>", "Nothing to search for yet", true},
+		{"gn", "Nothing to search for yet", true},
+		{"dgN", "Nothing to search for yet", true},
+		{"/foo<Enter>dddgn", "Not found: foo", true},
+		{"/foo<Enter>ddgn", "Not found: foo", true},
 	})
 	runMessages(t, "|()", []messageTest{{"*", "No word under the cursor", true}})
 }

@@ -90,7 +90,8 @@ func parse(keys []Key, visual bool) (command, parsed) {
 	}
 	_, isMotion := motions[name]
 	_, isAction := actions[name]
-	if object || isMotion || name == "/" || name == "?" || c.op == "" && isAction {
+	aMatch := name == "gn" || name == "gN"
+	if object || aMatch || isMotion || name == "/" || name == "?" || c.op == "" && isAction {
 		return c, complete
 	}
 	return c, invalid

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -109,16 +110,77 @@ func (e *Editor) searchAgain(v *View, count int, backward bool) (buffer.Pos, boo
 	return p, true
 }
 
-// searchWord looks for the word under the cursor, or the next one along.
-func (e *Editor) searchWord(v *View, count int, backward bool) (buffer.Pos, bool) {
+// searchWord looks for the word under the cursor, or the next one along. If
+// whole isn't set, it may be a part of another word.
+func (e *Editor) searchWord(v *View, count int, backward, whole bool) (buffer.Pos, bool) {
 	pattern, from := v.wordPattern()
 	if pattern == "" {
 		e.fail(noWord)
 		return v.Cursor, false
 	}
+	if !whole {
+		word, _ := v.wordHere()
+		pattern = regexp.QuoteMeta(word)
+	}
 	e.search = search{re: regexp.MustCompile(pattern), backward: backward}
 	v.Cursor = from // so that searching backward skips this occurrence
 	return e.searchAgain(v, count, backward)
+}
+
+// matchHere finds the match that p is in, or else the next one, or the one
+// before if backward is set. It goes round the end of the file if need be.
+func (e *Editor) matchHere(v *View, p buffer.Pos, backward bool) (span, bool) {
+	if e.search.re == nil {
+		e.fail("Nothing to search for yet")
+		return span{}, false
+	}
+	e.search.hidden = false
+	n := v.Len()
+	for i := range n + 1 { // the first line is looked at twice: each side of p
+		at := (p.Line + i) % n
+		if backward {
+			at = (p.Line - i + n) % n
+		}
+		found := matches(e.search.re, v.Line(at))
+		if backward {
+			slices.Reverse(found)
+		}
+		for _, m := range found {
+			if m[0] < m[1] && (i > 0 || backward && m[0] <= p.Col || !backward && m[1] > p.Col) {
+				return span{from: buffer.Pos{Line: at, Col: m[0]}, to: buffer.Pos{Line: at, Col: m[1]}}, true
+			}
+		}
+	}
+	e.fail("Not found: " + strings.TrimPrefix(e.search.re.String(), "(?i)"))
+	return span{}, false
+}
+
+// selectMatch is "gn", which selects a match, or makes the selection go on to
+// the end of the next one.
+func selectMatch(e *Editor, v *View, c command) {
+	p, backward := v.Cursor, c.name == "gN"
+	if e.selecting() {
+		if next, ok := v.forward(p); ok && !backward {
+			p = next
+		} else if before, ok := v.backward(p); ok && backward {
+			p = before
+		}
+	}
+	s, ok := e.matchHere(v, p, backward)
+	if !ok {
+		return
+	}
+	s.to.Col = text.Prev(v.Line(s.to.Line), s.to.Col)
+	if !e.selecting() {
+		v.Cursor = s.from
+		if backward {
+			v.Cursor = s.to
+		}
+		e.startVisual(Visual)
+	}
+	if v.moveTo(s.to); backward {
+		v.moveTo(s.from)
+	}
 }
 
 const noWord = "No word under the cursor"

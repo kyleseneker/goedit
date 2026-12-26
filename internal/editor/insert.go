@@ -58,6 +58,7 @@ func (e *Editor) stopInsert() {
 		}
 	}
 	e.dropAutoIndent()
+	v.marks["^"] = v.Cursor
 	across := e.insert.across != nil && e.finishAcross(v)
 	v.Commit()
 	e.mode = Normal

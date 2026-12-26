@@ -33,6 +33,9 @@ Most take a count, so `5j` moves down five lines.
 Long moves such as `G`, `%`, and a search are remembered. `Ctrl-O` goes back to where you were, even if that was in
 another file, and `Tab` goes forward again.
 
+`g;` goes to where you last changed something, then to the change before that, and `g,` comes back. `gi` goes to where
+you last stopped typing and carries on there.
+
 ### Marks
 
 To mark a place yourself, press `ma`, and `` `a `` returns to it. Any letter works in place of `a`. Each file has its own
@@ -42,6 +45,18 @@ There's only one of each capital letter, whichever file it's in. `mA` marks a pl
 be and goes there. goedit [remembers](files-and-windows.md#picking-up-where-you-left-off) these for the next time.
 
 `:marks` lists them all to choose from, and `:delm a` deletes one.
+
+goedit sets some marks itself:
+
+| Mark | Is Where |
+|------|----------|
+| `'` | You were before the last long move |
+| `.` | The last change was |
+| `^` | You last stopped typing |
+| `[` `]` | The text that was last changed, copied, or put back starts and ends |
+| `<` `>` | The last selection starts and ends |
+
+So `` `[v`] `` selects what you've just put back with `p`.
 
 ## Operators
 

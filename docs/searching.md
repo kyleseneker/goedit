@@ -10,6 +10,7 @@ Type `/`, a pattern, and `Enter`. goedit moves to the match as you type, and `Es
 | `?` | Search backward |
 | `n` `N` | Go to the next match, or the one before |
 | `*` `#` | Search for the word under the cursor, forward or backward |
+| `g*` `g#` | The same, but also find it inside longer words |
 
 These search the current file. [Finding Files and Text](finding.md#searching-the-project) covers the whole project.
 
@@ -36,6 +37,12 @@ Escapes such as `\S` don't count as capitals. `*` and `#` always match case.
 
 A match never crosses from one line to the next.
 
+## Changing Matches One by One
+
+`gn` stands for a match: the one under the cursor, or else the next. Search for something, and `cgn` changes the next
+match to whatever you type before `Esc`. Then each `.` changes one more, and `n` skips one. `dgn` deletes a match, and
+`gn` by itself selects it. `gN` goes the other way.
+
 ## Replacing
 
 `:s/old/new/` replaces the first match on the current line. What you put around it changes how far it goes:
@@ -51,7 +58,8 @@ A match never crosses from one line to the next.
 
 With lines selected, `:` starts the command with `'<,'>`, which is the selection.
 
-`u` undoes the whole replacement.
+`u` undoes the whole replacement. `&` does the last one again on the line you're in, for the first match there. `g&` does
+it again in the whole file, with the same flags.
 
 ### One at a Time
 

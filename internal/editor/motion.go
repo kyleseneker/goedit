@@ -113,6 +113,10 @@ func init() {
 		"%": {shape: inclusive, jump: true, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.matchingBracket(v.Cursor)
 		}},
+		"[(": toBracket('(', ')', false),
+		"[{": toBracket('{', '}', false),
+		"])": toBracket('(', ')', true),
+		"]}": toBracket('{', '}', true),
 
 		"f": {shape: inclusive, move: findChar},
 		"t": {shape: inclusive, move: findChar},
@@ -132,19 +136,29 @@ func init() {
 			return e.searchAgain(v, c.times(), !e.search.backward)
 		}},
 		"*": {jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
-			return e.searchWord(v, c.times(), false)
+			return e.searchWord(v, c.times(), false, true)
 		}},
 		"#": {jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
-			return e.searchWord(v, c.times(), true)
+			return e.searchWord(v, c.times(), true, true)
+		}},
+		"g*": {jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
+			return e.searchWord(v, c.times(), false, false)
+		}},
+		"g#": {jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
+			return e.searchWord(v, c.times(), true, false)
 		}},
 	}
 	// These depend on which of f, F, t and T was last used, so the entries
-	// only mark them as motions; resolveFind picks the real one.
+	// only mark them as motions; resolveMotion picks the real one.
 	motions[";"], motions[","] = motions["f"], motions["f"]
 }
 
-// resolveFind turns ";" and "," into the search they repeat.
-func (e *Editor) resolveFind(c command) (command, bool) {
+// resolveMotion turns ";" and "," into the search they repeat, and "50%" into a line.
+func (e *Editor) resolveMotion(c command) (command, bool) {
+	if c.name == "%" && c.count > 0 {
+		c.name, c.count = "G", (c.count*e.View().Len()+99)/100
+		return c, true
+	}
 	if c.name != ";" && c.name != "," {
 		if strings.Contains("fFtT", c.name) {
 			e.find = command{name: c.name, arg: c.arg}
@@ -390,6 +404,21 @@ func (v *View) matchingBracket(p buffer.Pos) (buffer.Pos, bool) {
 		return v.closeAfter(p, open, closing)
 	}
 	return v.openBefore(p, open, closing, 1)
+}
+
+// toBracket makes the motion to a bracket that the cursor is between.
+func toBracket(open, closing byte, forward bool) motion {
+	return motion{jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+		at := v.Cursor
+		if line := v.line(); forward && at.Col < len(line) && line[at.Col] == closing {
+			at.Col++ // so that it goes to the next one out
+		}
+		p, ok := v.openBefore(at, open, closing, c.times())
+		if ok && forward {
+			p, ok = v.closeAfter(p, open, closing)
+		}
+		return p, ok
+	}}
 }
 
 // closeAfter finds the bracket closing the one at p.

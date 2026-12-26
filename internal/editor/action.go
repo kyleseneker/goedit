@@ -51,6 +51,17 @@ func init() {
 		}
 	}
 
+	toTop := both(func(_ *Editor, v *View, _ command) { v.setTop(spot{line: v.Cursor.Line}) })
+	toMiddle := both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height / 2) })
+	toBottom := both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height - 1) })
+	// thenToText also moves to the first character that isn't a space.
+	thenToText := func(a action) action {
+		return both(func(e *Editor, v *View, c command) {
+			a.run(e, v, c)
+			v.moveTo(v.firstNonBlank(v.Cursor.Line))
+		})
+	}
+
 	// onSelection runs an operator on the selection.
 	onSelection := func(op string) func(*Editor, *View, command) { return as("", "", op, nil).visual }
 
@@ -100,6 +111,13 @@ func init() {
 		"<C-v>": both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualBlock) }),
 		"<C-q>": both(func(e *Editor, _ *View, _ command) { e.toggleVisual(VisualBlock) }), // for terminals that paste with Ctrl-V
 		"gv":    {run: reselect},
+		"gi":    {run: insertAgain},
+		"g;":    toChange(-1, "There's no older change to go to"),
+		"g,":    toChange(1, "There's no newer change to go to"),
+		"gn":    both(selectMatch),
+		"gN":    both(selectMatch),
+		"&":     {run: substituteAgain},
+		"g&":    {run: substituteAgain},
 
 		":": both(func(e *Editor, _ *View, c command) { e.askCommand(c) }),
 		"m": both(setMark),
@@ -114,9 +132,12 @@ func init() {
 		"<C-b>":      both(func(e *Editor, v *View, c command) { e.page(v, false, c.times()) }),
 		"<PageDown>": both(func(e *Editor, v *View, c command) { e.page(v, true, c.times()) }),
 		"<PageUp>":   both(func(e *Editor, v *View, c command) { e.page(v, false, c.times()) }),
-		"zt":         both(func(_ *Editor, v *View, _ command) { v.setTop(spot{line: v.Cursor.Line}) }),
-		"zz":         both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height / 2) }),
-		"zb":         both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height - 1) }),
+		"zt":         toTop,
+		"zz":         toMiddle,
+		"zb":         toBottom,
+		"z<Enter>":   thenToText(toTop),
+		"z.":         thenToText(toMiddle),
+		"z-":         thenToText(toBottom),
 
 		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
@@ -201,7 +222,7 @@ func (e *Editor) run(c command) {
 // moveBy moves the cursor by a motion.
 func (e *Editor) moveBy(c command) {
 	v := e.View()
-	c, ok := e.resolveFind(c)
+	c, ok := e.resolveMotion(c)
 	if !ok {
 		e.fail("")
 		return

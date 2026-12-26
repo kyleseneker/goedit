@@ -32,6 +32,8 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 | `{` `}` | The blank line before or after the paragraph |
 | `(` `)` | The start of this sentence or the one before, or of the next one |
 | `%` | The matching bracket |
+| `[(` `[{` | The `(` or `{` that this is inside; with a count, further out |
+| `])` `]}` | The `)` or `}` at the other end of that |
 
 The capitals only count spaces as the end of a word. A sentence ends at `.`, `!`, or `?` with a space after it, and at
 the end of a paragraph.
@@ -46,6 +48,7 @@ the end of a paragraph.
 | `+` `-`, `Enter` | The first character of the line below or above; `Enter` is the same as `+` |
 | `_` | The first character of this line, or with a count, that many lines on, counting this one |
 | `gg` `G` | The first line or the last, or with a count, that line |
+| `50%` | Halfway through the file, or any other part of it |
 | `H` `M` `L` | The top, middle, or bottom of the window |
 
 ### Searches, Marks, and Jumps
@@ -55,9 +58,11 @@ the end of a paragraph.
 | `/` `?` | The next or previous match of a pattern |
 | `n` `N` | The next match, or the one before |
 | `*` `#` | The next or previous use of the word under the cursor |
+| `g*` `g#` | The same, but also as a part of longer words |
 | `` ` `` and a letter | A [mark](editing.md#marks); a capital's may be in another file |
 | `'` and a letter | The first character of a mark's line |
 | `Ctrl-O` `Tab` | Back and forward through where long moves started, even in another file; Normal mode only |
+| `g;` `g,` | Back and forward through [what you've changed](editing.md#going-back) in this file; not after an operator |
 
 ## Operators
 
@@ -89,6 +94,7 @@ These work after an operator and in Visual mode. `i` takes the inside, and `a` t
 | `i{` `a{` | Curly brackets; `}` and `B` also work |
 | `i<` `a<` | Angle brackets; `>` also works |
 | `it` `at` | An HTML, XML, or JSX tag and the one that closes it |
+| `gn` `gN` | The [match](searching.md#changing-matches-one-by-one) under the cursor, or the next or previous one |
 
 With a selection, the ones for brackets and tags select further out each time: `vi(`, then `i(` again.
 
@@ -101,6 +107,7 @@ With a selection, the ones for brackets and tags select further out each time: `
 | `i` `a` | Before or after the cursor |
 | `I` `A` | At the start or end of the line |
 | `o` `O` | On a new line below or above |
+| `gi` | Where you last stopped typing |
 | `R` | Over what's there, in Replace mode; `Backspace` brings it back |
 
 ### Change Text
@@ -118,6 +125,7 @@ With a selection, the ones for brackets and tags select further out each time: `
 | `p` `P` | Put back what was copied or deleted, after or before the cursor |
 | `u` `Ctrl-R` | Undo, redo |
 | `.` | Repeat the last change |
+| `&` `g&` | Repeat the last [`:s`](searching.md#replacing) on this line without its flags, or on every line with them |
 
 ### Registers, Marks, and Macros
 
@@ -138,6 +146,7 @@ With a selection, the ones for brackets and tags select further out each time: `
 | `Ctrl-F` `Ctrl-B`, `PageDown` `PageUp` | Down or up a whole window |
 | `Ctrl-E` `Ctrl-Y` | The view down or up a row |
 | `zt` `zz` `zb` | The view, to put this line at the top, middle, or bottom |
+| `z` `Enter`, `z.` `z-` | The same, and the cursor to the line's first character |
 
 ### Windows
 
@@ -182,7 +191,7 @@ These need a [language server](code.md).
 
 | Keys | Does |
 |------|------|
-| `gd` `gD` | Go to the definition or declaration |
+| `gd` `gD` | Go to the definition or declaration; `Ctrl-]` is the same as `gd` |
 | `gy` `gI` | Go to the type or the implementations |
 | `gr` | Go to where it's used |
 | `K` | Explain what's under the cursor |
@@ -212,6 +221,7 @@ After [`:diff`](files-and-windows.md#comparing), they work on the differences fr
 |------|------|
 | `v` `V` `Ctrl-V` | Select characters, lines, or a block; `Ctrl-Q` is the same as `Ctrl-V` |
 | `gv` | Select what was last selected |
+| `gn` `gN` | Select the match under the cursor, or the next or previous one |
 | `:` | Type a [command](commands.md) |
 | `Ctrl-G` | Show the file's name and length |
 | `ZZ` `ZQ` | The same as `:x` and `:q!` |
