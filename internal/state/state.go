@@ -26,11 +26,21 @@ type Store struct {
 // New returns a store that uses a folder, which it creates when it needs to. If
 // dir is "", it keeps nothing.
 //
-// Nor does it if goedit runs as root in someone else's home, as sudo may have
-// it, where it would leave files that they can't write to.
+// Nor does it if the folder is someone else's, who could read or change what is in
+// there. If goedit runs as root in another user's home, as sudo may have it, it
+// would also leave files that they can't write to.
 func New(dir string) *Store {
-	off := dir == "" || os.Geteuid() == 0 && ownerOf(dir) != 0
-	return &Store{dir: dir, off: off, temps: temps(), kept: map[int]string{}}
+	return &Store{dir: dir, off: dir == "" || !own(dir), temps: temps(), kept: map[int]string{}}
+}
+
+// own reports whether a folder is the user's. One that doesn't exist yet will be,
+// but root could create it anywhere, so that goes by the closest one above.
+func own(dir string) bool {
+	me := os.Geteuid()
+	if _, err := os.Stat(dir); err != nil && me != 0 {
+		return true
+	}
+	return ownerOf(dir) == me
 }
 
 func (s *Store) temporary(path string) bool {

@@ -43,7 +43,7 @@ searches from earlier sessions.
 
 goedit keeps this in `~/.local/state/goedit/memory.json`, or in `$XDG_STATE_HOME/goedit` if that's set. Only you can read
 it. It holds the last 500 files, 200 commands and searches each, and the [marks](editing.md#marks) with capital letters.
-Delete it to forget them all.
+That includes a password that you typed in a command. Delete the file to forget them all.
 
 Files in the system's temporary folders aren't remembered, nor are Git's own, such as commit messages. goedit writes the
 rest down when you quit. `:set noremember` stops it, and it belongs in your [config file](configuration.md#config-file)

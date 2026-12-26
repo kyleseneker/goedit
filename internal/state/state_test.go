@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -144,7 +145,12 @@ func TestNew(t *testing.T) {
 	tests := []struct {
 		dir string
 		off bool
-	}{{"", true}, {dir, false}, {filepath.Join(dir, "new"), false}}
+	}{
+		{"", true},
+		{dir, false},
+		{filepath.Join(dir, "new"), false},
+		{"/", runtime.GOOS != "windows" && os.Geteuid() != 0}, // someone else's
+	}
 	for _, tt := range tests {
 		s := New(tt.dir)
 		if s.temps = nil; s.off != tt.off {

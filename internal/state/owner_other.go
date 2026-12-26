@@ -2,6 +2,10 @@
 
 package state
 
-import "io/fs"
+import (
+	"io/fs"
+	"os"
+)
 
-func owner(fs.FileInfo) int { return 0 }
+// owner can't tell, so everything is the user's.
+func owner(fs.FileInfo) int { return os.Geteuid() }
