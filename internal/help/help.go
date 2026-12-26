@@ -28,7 +28,7 @@ type Topic struct {
 // have an answer first.
 var names = []string{
 	"keys", "commands", "configuration", "editing", "searching", "finding",
-	"files-and-windows", "code", "saving", "vim-differences", "tutorial", "install",
+	"files-and-windows", "running", "code", "saving", "vim-differences", "tutorial", "install",
 }
 
 // Load reads the pages.

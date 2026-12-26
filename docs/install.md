@@ -44,6 +44,14 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
+## What Isn't Released Yet
+
+These pages describe the newest commit. It has a few things that v0.5.0 doesn't:
+
+- [`:!`](running.md) runs a command, and `!` sends lines through one. `:r !` and `:w !` read from one and write to one.
+
+To get them now, install `@main` or build from source.
+
 ## From Source
 
 ```bash

@@ -78,6 +78,7 @@ Follow one with a motion or a text object, or double it for whole lines. In Visu
 | `gq` | `gqq` | [Fill paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth` |
 | `gu` `gU` `g~` | `gugu` `gUgU` `g~g~` | Lower case, upper case, swap case |
 | `gc` | `gcc` | Turn lines into comments, or back |
+| `!` | `!!` | [Send lines through a command](running.md#sending-lines-through-a-command), such as `sort` |
 
 ## Text Objects
 

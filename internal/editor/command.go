@@ -58,7 +58,13 @@ func init() {
 		}
 	}
 	exCommands = map[string]func(*Editor, *View, exCommand){}
-	add(func(e *Editor, v *View, x exCommand) { e.save(v, x, nil) }, "w", "write")
+	add(func(e *Editor, v *View, x exCommand) {
+		if line, run := strings.CutPrefix(x.arg, "!"); run && !x.bang {
+			e.sendLines(v, x, strings.TrimSpace(line))
+			return
+		}
+		e.save(v, x, nil)
+	}, "w", "write")
 	add(func(e *Editor, v *View, x exCommand) {
 		e.save(v, x, func() { e.leave(x.bang) })
 	}, "wq")
@@ -90,6 +96,7 @@ func init() {
 
 	add(edit, "e", "edit")
 	add(readIn, "r", "read")
+	add(bang, "!")
 	add(compareWith, "diff")
 	add(func(_ *Editor, v *View, _ exCommand) { v.compare(nil) }, "diffo", "diffoff")
 	add(restore, "rec", "recover")
@@ -355,19 +362,35 @@ func (e *Editor) savePart(f *File, x exCommand) bool {
 	return true
 }
 
-// readIn is ":r", which puts what another file holds below a line.
+// readIn is ":r", which puts what another file holds below a line, or what a
+// command prints.
 func readIn(e *Editor, v *View, x exCommand) {
-	if x.arg == "" {
-		e.fail("Usage: :r name")
+	line, run := strings.CutPrefix(x.arg, "!")
+	if line = strings.TrimSpace(line); line == "" {
+		e.fail("Usage: :r name, or :r !command")
 		return
 	}
-	b, err := buffer.Load(expandHome(x.arg))
-	if err == nil && b.IsNew() {
-		err = errors.New("there's no such file")
-	}
-	if err != nil {
-		e.fail("Can't read " + x.arg + ": " + err.Error())
-		return
+	var b *buffer.Buffer
+	if x.bang || run {
+		out, ok := e.filter(v, line, "")
+		if !ok {
+			return
+		}
+		if out == "" {
+			e.info("Nothing came out")
+			return
+		}
+		b = buffer.FromString(out)
+	} else {
+		var err error
+		b, err = buffer.Load(expandHome(line))
+		if err == nil && b.IsNew() {
+			err = errors.New("there's no such file")
+		}
+		if err != nil {
+			e.fail("Can't read " + line + ": " + err.Error())
+			return
+		}
 	}
 	at := x.to + 1
 	if x.top {
@@ -377,7 +400,7 @@ func readIn(e *Editor, v *View, x exCommand) {
 	defer v.Commit()
 	v.InsertLines(at, b.Slice(buffer.Pos{}, b.End()))
 	v.moveTo(v.firstNonBlank(at))
-	e.info(plural(b.Len(), "line") + " read from " + x.arg)
+	e.info(plural(b.Len(), "line") + " read from " + line)
 }
 
 // describe is ":f", which does the same as Ctrl-G.

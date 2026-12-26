@@ -9,7 +9,7 @@ import (
 // Each operator does something with a block, even if it is only for lines.
 func TestOperatorsOnBlocks(t *testing.T) {
 	const text = "{\n\tb  B\nc\n}"
-	same := []string{"y", "gu", "gq"} // there is nothing to do for these, as gq leaves code alone
+	same := []string{"y", "gu", "gq", "!"} // gq leaves code alone, and ! asks for a command
 	for name := range operators {
 		e := inLanguage(t, "go", strings.Replace(text, "b", "|b", 1))
 		typeKeys(e, "<C-v>j"+name+"<Esc>")

@@ -1,0 +1,41 @@
+//go:build !unix
+
+package shell
+
+import (
+	"cmp"
+	"context"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"syscall"
+)
+
+func command(ctx context.Context, line string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, cmp.Or(os.Getenv("COMSPEC"), "cmd.exe"))
+	// It doesn't take quotes the way that Go would write them.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /s /c "` + line + `"`}
+	return cmd
+}
+
+// apart does nothing: only the command itself can be stopped here.
+func apart(*exec.Cmd) {}
+
+// fromKeys are the signals that keys send.
+var fromKeys = []os.Signal{os.Interrupt}
+
+// Where the terminal is, for reading and for writing.
+var keyboard, screen = "CONIN$", "CONOUT$"
+
+var plain = regexp.MustCompile(`^[\w@+=:,./\\-]+$`)
+
+// Quote returns a file's name in the form that the shell takes for just that. It
+// can't have a quote in it here.
+func Quote(name string) string {
+	name = strings.ReplaceAll(name, "/", `\`) // or else some commands take it for options
+	if plain.MatchString(name) {
+		return name
+	}
+	return `"` + name + `"`
+}

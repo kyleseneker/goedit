@@ -283,6 +283,7 @@ func FuzzKeys(f *testing.F) {
 		"*cgnx<Esc>.g;g,gix<C-o>2w<C-t><Esc>", "gqGu`[v`]gqgvgn", "i<C-v><Tab><C-v>u4e16<C-d><C-r>\"<Esc>",
 		"<C-w>s<C-w>v2<C-w>+<C-w>Hdd<C-w>jggP<C-w>=", "ma[{d]}50%g*`.=G", "yis(cit<Esc>)dat&",
 		"<C-v>j=<C-v>jgq", "v0p.0.X.p", "Ax<Esc>0i<C-o>.y<Esc>.", "qaix<Esc>wq0i<C-o>@ay<Esc>u.",
+		"Vj!sort<Esc>!!<C-c>!ip",
 	} {
 		f.Add(s)
 	}
@@ -299,6 +300,7 @@ func FuzzKeys(f *testing.F) {
 		e.View().setLanguage(golang)
 		for _, k := range ParseKeys(s) {
 			if e.picker != nil {
+				typeKeys(e, "<Esc>") // it may be listing the whole disk
 				settle(e)
 				return // choosing something would open real files
 			}
@@ -331,7 +333,7 @@ func FuzzKeys(f *testing.F) {
 		if e.mode != Normal {
 			t.Fatalf("still in %v mode", e.mode)
 		}
-		for range 99 {
+		for { // a macro makes many changes
 			if _, ok := e.View().Undo(); !ok {
 				break
 			}

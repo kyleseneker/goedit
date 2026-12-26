@@ -92,6 +92,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 | [Finding Files and Text](docs/finding.md) | Finding a file by name, and searching a whole project |
 | [Working With Code](docs/code.md) | Mistakes, definitions, suggestions, and renaming, with a language server |
 | [Files and Windows](docs/files-and-windows.md) | Several files, split windows, saving, and quitting |
+| [Running Commands](docs/running.md) | Running a build or a test, and sending text through other programs |
 | [Configuration](docs/configuration.md) | Settings, the config file, indentation, and colors |
 | [Keys](docs/keys.md) | Every key in every mode |
 | [Commands](docs/commands.md) | Options for `goedit` itself, every `:` command, and line ranges |

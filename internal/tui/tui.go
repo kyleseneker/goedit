@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v3"
 
 	"github.com/kyleseneker/goedit/internal/editor"
+	"github.com/kyleseneker/goedit/internal/shell"
 )
 
 // ErrClosed means the terminal went away.
@@ -20,6 +22,15 @@ type ui struct {
 	ed     *editor.Editor
 	paste  *strings.Builder // non-nil during a paste
 	stop   func()           // stops the process until it is resumed
+
+	// These run commands.
+	send func(ctx context.Context, line, input string) (string, error)
+	give func(line string, input *string, note string) error
+
+	events  <-chan tcell.Event
+	signals <-chan os.Signal
+	ahead   []tcell.Event // what came while a command ran
+	sent    os.Signal     // the same, for a signal
 }
 
 // Run shows the editor until the user quits, which returns nil, or until the
@@ -28,34 +39,41 @@ type ui struct {
 func Run(s tcell.Screen, e *editor.Editor, signals <-chan os.Signal) error {
 	s.EnablePaste()
 	s.EnableFocus()
-	u := &ui{screen: s, ed: e, stop: stopProcess}
-	return u.run(signals)
+	u := &ui{screen: s, ed: e, stop: stopProcess, send: shell.Filter, give: shell.Visit, signals: signals}
+	e.Filter, e.Visit = u.filter, u.visit
+	return u.run()
 }
 
-func (u *ui) run(signals <-chan os.Signal) error {
-	events := u.screen.EventQ()
+func (u *ui) run() error {
+	u.events = u.screen.EventQ()
 	u.ed.Do(func() {}) // gets language servers going without waiting for a key
 	for !u.ed.Quitting() {
 		draw(u.screen, u.ed)
 		u.screen.Show()
 		select {
-		case ev := <-events:
-			if err := u.handle(ev); err != nil {
-				return err
-			}
+		case ev := <-u.events:
+			u.ahead = append(u.ahead, ev)
 		case task := <-u.ed.Tasks():
 			u.ed.Do(task)
-		case sig := <-signals:
-			return fmt.Errorf("stopped by signal: %v", sig)
+		case u.sent = <-u.signals:
 		}
 		// Deal with everything that has arrived before drawing again, so that
 		// held-down keys never get ahead of the screen.
 		for more := true; more && !u.ed.Quitting(); {
-			select {
-			case ev := <-events:
+			if u.sent != nil {
+				return fmt.Errorf("stopped by signal: %v", u.sent)
+			}
+			if len(u.ahead) > 0 {
+				ev := u.ahead[0]
+				u.ahead = u.ahead[1:]
 				if err := u.handle(ev); err != nil {
 					return err
 				}
+				continue
+			}
+			select {
+			case ev := <-u.events:
+				u.ahead = append(u.ahead, ev)
 			default:
 				more = false
 			}

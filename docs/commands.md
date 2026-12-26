@@ -36,7 +36,7 @@ Type these after `:`. The short and long names do the same thing.
 | `:sav name` | `:saveas` | Save under another name, and go on with that file; the old one stays as it was |
 | `:e name` | `:edit` | Open a file, or list the files in a folder |
 | `:e` | `:edit` | Read this file again from disk; `:e!` drops your changes, and `u` brings them back |
-| `:r name` | `:read` | Put what another file holds below this line |
+| `:r name` | `:read` | Put what another file holds below this line; `:r !date` takes what a command prints |
 | `:enew` | | Start an empty file with no name |
 | `:ls` | `:files`, `:buffers` | List the open files |
 | `:f` | `:file` | Show this file's name and how long it is, as `Ctrl-G` does |
@@ -63,6 +63,16 @@ Type these after `:`. The short and long names do the same thing.
 | `:cq` | `:cquit` | Quit without saving, and call off what goedit was opened for, such as a `git commit` |
 
 `:q!` and `:qa!` quit without saving.
+
+## Other Programs
+
+| Command | Long Name | Does |
+|---------|-----------|------|
+| `:!` | | [Run a command](running.md), as in `:!make`; `:%!sort` sends lines through it |
+| `:!!` | | Run the last one again |
+| `:w !wc` | `:write` | Give the text to a command to read |
+
+In all of them, `%` stands for [this file's name](running.md#the-name-of-this-file).
 
 ## Marks and Registers
 

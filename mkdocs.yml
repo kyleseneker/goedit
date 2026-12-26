@@ -76,6 +76,7 @@ nav:
       - Finding Files and Text: finding.md
       - Working With Code: code.md
       - Files and Windows: files-and-windows.md
+      - Running Commands: running.md
       - Configuration: configuration.md
   - Reference:
       - Keys: keys.md

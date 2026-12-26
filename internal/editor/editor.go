@@ -146,6 +146,16 @@ type Editor struct {
 	// the background, and may be nil.
 	GitCopy func(path string) (data []byte, ok bool)
 
+	// Filter runs a command, gives it some text, and returns what it makes of
+	// that. If the user stops it, the error is context.Canceled.
+	Filter func(command, input string) (output string, err error)
+
+	// Visit gives a command the terminal until the user has seen what it did.
+	// input is what it reads, or nil for what is typed. A note is something to
+	// tell the user before that.
+	Visit    func(command string, input *string, note string) error
+	lastBang string // for ":!!"
+
 	// Copies may be nil, and then there aren't any.
 	Copies    Copies
 	copyDelay time.Duration

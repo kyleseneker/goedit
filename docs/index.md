@@ -16,6 +16,9 @@ type text in Insert mode.
 If you only need to get in and out: `i` starts typing, `Esc` stops, `:w` saves, and `:q` quits. `:help`
 finds everything else.
 
+These pages describe the newest commit, which has [a few things](install.md#what-isnt-released-yet) that the latest
+release doesn't.
+
 ## How the Modes Work
 
 ```mermaid
@@ -41,6 +44,7 @@ goedit starts in Normal mode. Commands there combine: `d` deletes, `w` moves by 
 | [Finding Files and Text](finding.md) | Finding a file by name, and searching a whole project |
 | [Working With Code](code.md) | Mistakes, definitions, suggestions, and renaming, with a language server |
 | [Files and Windows](files-and-windows.md) | Several files, split windows, saving, and quitting |
+| [Running Commands](running.md) | Running a build or a test, and sending text through other programs |
 | [Configuration](configuration.md) | Settings, the config file, indentation, and colors |
 | [Keys](keys.md) | Every key in every mode |
 | [Commands](commands.md) | Options for `goedit` itself, every `:` command, and line ranges |
