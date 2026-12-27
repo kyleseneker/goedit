@@ -113,10 +113,8 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 		f.changes.places[i] = c.Adjust(p)
 	}
 	f.touch(c.From, c.End)
-	for i, p := range []*Picker{e.results, e.picked, e.picker} {
-		if p != nil && (i == 0 || p != e.results) {
-			p.changed(f, c)
-		}
+	for _, p := range e.lists() {
+		p.changed(f, c)
 	}
 	hidden := f.parked
 	for _, w := range e.windows() {

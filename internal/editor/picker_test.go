@@ -289,6 +289,29 @@ func TestPickerClosedEarly(t *testing.T) {
 	}
 }
 
+// The list being shown may also be the last one that there was, or that a place was
+// chosen from. The places in it move once all the same, here because of what the
+// server makes of a file while it is saved.
+func TestChangeUnderList(t *testing.T) {
+	tests := []struct{ name, before string }{
+		{"opened again", " /needle<Esc>"},
+		{"chosen from, and opened again", " /needle<Enter>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "x\nneedle\ny\nz\n", answers{"textDocument/formatting": "[" + textEdit(0, 0, 0, 0, "new\n") + "]"})
+			e.FormatOnSave = true
+			typeSlowly(e, tt.before)
+			typeKeys(e, ":w<Enter> '")
+			settle(e)
+			typeSlowly(e, "<Enter>")
+			if got := marked(e); got != "new\nx\n|needle\ny\nz" {
+				t.Errorf("it goes to %q", got)
+			}
+		})
+	}
+}
+
 func TestLongList(t *testing.T) {
 	e := library(t)
 	for i := range 30 {

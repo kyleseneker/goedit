@@ -262,6 +262,17 @@ func nextResult(dir int) func(*Editor, *View, command) {
 	}
 }
 
+// lists returns every list that is still of use, each of them once.
+func (e *Editor) lists() []*Picker {
+	var all []*Picker
+	for _, p := range []*Picker{e.results, e.picked, e.picker} {
+		if p != nil && !slices.Contains(all, p) {
+			all = append(all, p)
+		}
+	}
+	return all
+}
+
 // changed keeps the places in a file pointing at the same text.
 func (p *Picker) changed(f *File, c buffer.Change) {
 	if !p.places {

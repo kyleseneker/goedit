@@ -35,6 +35,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   system knew about it.
 - `:wa` and `:wqa` go by a file's new first line, such as `#!/bin/sh`, to tell its language, as `:w` does.
 - The place you left a file at stays with its text when a change to the whole project moves that while the file is hidden.
+- The places in a list that you opened again could move twice as far as the text when a language server changed a file.
 
 ### Security
 
