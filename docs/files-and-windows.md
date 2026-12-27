@@ -14,7 +14,7 @@ goedit main.go main_test.go
 | `:ls` | List the open files |
 | `:bn` `:bp` | Go to the next or previous one |
 | `:b 2` | Go to a file by its number in `:ls` |
-| `:b test` | Go to a file by part of its name |
+| `:b test` | Go to a file by its name, or a part of that; a whole name comes before a part of another |
 | `:bd` | Close this file |
 
 `Ctrl-^`, which is `Ctrl-6` on many keyboards, goes back to the file this window showed before. Press it again to return.

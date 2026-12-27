@@ -568,15 +568,10 @@ func switchTo(e *Editor, v *View, x exCommand) {
 	}
 	n, err := strconv.Atoi(x.arg)
 	if err != nil {
-		n = 0
-		for i, f := range e.files {
-			if x.arg != "" && strings.Contains(f.Path, x.arg) {
-				if n > 0 {
-					e.fail("More than one file matches " + x.arg)
-					return
-				}
-				n = i + 1
-			}
+		var sure bool
+		if n, sure = e.numberOf(x.arg); !sure {
+			e.fail("More than one file matches " + x.arg)
+			return
 		}
 	}
 	if n < 1 || n > len(e.files) {
@@ -585,6 +580,35 @@ func switchTo(e *Editor, v *View, x exCommand) {
 	}
 	e.Show(n - 1)
 	e.info(e.View().describe())
+}
+
+// numberOf returns the number in ":ls" of the open file that a name is for, or 0
+// if there is none. A whole path comes first, then a name without its folder, and
+// then a part of either, so that no file is out of reach because of what another
+// is called. It isn't sure if several match equally well.
+func (e *Editor) numberOf(name string) (n int, sure bool) {
+	if name == "" {
+		return 0, true
+	}
+	for _, matches := range []func(path string) bool{
+		func(path string) bool { return path == tidy(name) },
+		func(path string) bool { return filepath.Base(path) == name },
+		func(path string) bool { return strings.Contains(path, name) },
+	} {
+		for i, f := range e.files {
+			if f.Path == "" || !matches(f.Path) {
+				continue
+			}
+			if n > 0 {
+				return 0, false
+			}
+			n = i + 1
+		}
+		if n > 0 {
+			return n, true
+		}
+	}
+	return 0, true
 }
 
 func deleteFile(e *Editor, v *View, x exCommand) {

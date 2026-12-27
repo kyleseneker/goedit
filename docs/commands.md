@@ -42,7 +42,7 @@ Type these after `:`. The short and long names do the same thing.
 | `:f` | `:file` | Show this file's name and how long it is, as `Ctrl-G` does |
 | `:bn` `:bp` | `:bnext`, `:bprevious` | Go to the next or previous file |
 | `:e #` | `:b #` | Go back to the file that was in this window before |
-| `:b 2` | `:buffer` | Go to a file by number, or part of its name |
+| `:b 2` | `:buffer` | Go to a file by number, or by its name or a part of that |
 | `:bd` | `:bdelete` | Close this file; `:bd!` drops your changes |
 | `:diff` | | Mark where the text [differs from what's on disk](files-and-windows.md#comparing); `:diff name` compares another file |
 | `:diffo` | `:diffoff` | Stop comparing |
