@@ -9,8 +9,8 @@ import (
 )
 
 // canReplace reports whether renaming tmp over the file at path would leave it
-// equivalent: same owner and group, and no other hard links to break. It also
-// copies what metadata it can onto tmp.
+// equivalent: same owner, group, and access list, and no other hard links to
+// break. It also copies what metadata it can onto tmp.
 func canReplace(path string, orig fs.FileInfo, tmp *os.File) bool {
 	fi, err := tmp.Stat()
 	if err != nil {
@@ -24,11 +24,16 @@ func canReplace(path string, orig fs.FileInfo, tmp *os.File) bool {
 	if (o.Uid != n.Uid || o.Gid != n.Gid) && tmp.Chown(int(o.Uid), int(o.Gid)) != nil {
 		return false
 	}
-	if from, err := os.Open(path); err == nil {
-		if now, err := from.Stat(); err == nil && os.SameFile(orig, now) {
-			copyAttrs(from, tmp)
-		}
-		_ = from.Close()
+	from, err := os.Open(path)
+	if err != nil {
+		return true
 	}
-	return true
+	defer func() { _ = from.Close() }()
+	if now, err := from.Stat(); err != nil || !os.SameFile(orig, now) {
+		return true // which comes up again before it is replaced
+	}
+	copyAttrs(from, tmp)
+	return keepAccess(from, tmp)
 }
+
+func swap(from, to string) error { return os.Rename(from, to) }

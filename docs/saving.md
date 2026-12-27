@@ -27,14 +27,15 @@ flowchart TD
 ```
 
 Most saves write a new file and swap it into place, so a crash or a full disk can't leave you with half a file. The new
-file gets the old one's permissions and owner. On macOS and Linux it gets the extended attributes too, such as Finder
-tags.
+file gets the old one's permissions, access list, and owner. On macOS and Linux it gets the extended attributes too, such
+as Finder tags, and on macOS and Windows the date the old one was created.
 
 goedit writes to the file itself when swapping would change more than its contents:
 
 - It has several hard links, which a swap would separate.
 - It belongs to a user or group goedit can't give the new file.
 - goedit can't create files in that folder.
+- The system doesn't let another file take its place, as with one on macOS that mustn't be deleted.
 
 Those saves aren't as safe: a crash or a full disk partway through can cut the file short.
 

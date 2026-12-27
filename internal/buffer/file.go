@@ -339,7 +339,9 @@ func (t target) check(f *os.File, data []byte) error {
 	return err
 }
 
-// replace puts another file with the data in the target's place.
+// replace puts another file with the data in the target's place. If the system
+// won't have that, it writes the data to the target itself. macOS can forbid
+// deleting a file, for one, and in a container a file can be a mount of its own.
 func (t target) replace(tmp *os.File, data []byte) error {
 	err := errors.Join(tmp.Chmod(t.info.Mode().Perm()), writeAndClose(tmp, data))
 	if err == nil && !t.force {
@@ -351,11 +353,12 @@ func (t target) replace(tmp *os.File, data []byte) error {
 			err = nil // it is gone, so there is nothing to lose
 		}
 	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), t.path)
+	if err == nil && swap(tmp.Name(), t.path) == nil {
+		return nil
 	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
+	_ = os.Remove(tmp.Name())
+	if err == nil {
+		err = t.overwrite(data)
 	}
 	return err
 }
