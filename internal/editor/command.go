@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -179,7 +180,33 @@ func (e *Editor) execute(line string) {
 		e.fail("Unknown command: " + line)
 		return
 	}
+	if why := misread(name, x.arg); why != "" {
+		e.fail(why)
+		return
+	}
 	e.asOne(func() { f(e, v, x) })
+}
+
+// Commands that write to the file they are given, and those for which "|" is a
+// key, a part of a shell command, or what a pattern begins with.
+var (
+	savers   = strings.Fields("w write wq x xit up update sav saveas")
+	takesBar = strings.Fields("s substitute g global v vglobal sor sort norm normal ! mak make test h help")
+)
+
+// misread returns what to say about an argument that means more in Vim than it
+// does here, or "". Otherwise ":w|q" would save to a file called "|q", and the one
+// being edited would only seem to be saved.
+func misread(name, arg string) string {
+	saves := slices.Contains(savers, name) && !strings.HasPrefix(arg, "!") // or else a command gets the text
+	_, maps := mapCommands[name]
+	switch {
+	case saves && strings.HasPrefix(arg, ">"):
+		return "Can't add to the end of a file that way (:w !cat >>name does)"
+	case saves && strings.Contains(arg, "|"), strings.HasPrefix(arg, "|") && !maps && !slices.Contains(takesBar, name):
+		return "| doesn't join commands here, so nothing was done"
+	}
+	return ""
 }
 
 // parseRange reads the lines a command applies to: "%", or one or two

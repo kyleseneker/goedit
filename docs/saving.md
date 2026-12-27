@@ -55,6 +55,7 @@ put a link there to make you change a file that only you can write to.
 | `:w name`, and that file exists | `file already exists` |
 | A new file, and something else has created it since | `file already exists` |
 | The file is read-only | `permission denied` |
+| `:w` with a <code>&#124;</code> in the name, as in <code>:w&#124;q</code> | <code>&#124; doesn't join commands here</code> |
 
 To tell whether a file changed, goedit reads it again and compares its contents with what it last read or wrote. That
 catches a change that leaves the size and time alone, and ignores a new time with the same contents. It checks just

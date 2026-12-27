@@ -129,6 +129,43 @@ func contents(t *testing.T, name string) string {
 	return string(data)
 }
 
+// What Vim takes for more than a name isn't one here either. Nothing may be saved
+// under it, or it would seem that the file was.
+func TestMisread(t *testing.T) {
+	const bar, more = "| doesn't join commands here", "Can't add to the end of a file"
+	tests := []struct{ keys, want string }{
+		{":w|q", bar}, {":w |q", bar}, {":w!|q", bar}, {":w c|q", bar}, {":write c | q", bar}, {":1w c|q", bar},
+		{":wq|", bar}, {":x|q", bar}, {":up|q", bar}, {":sav c|q", bar}, {":wa|q", bar}, {":noh|w", bar}, {":bd!|q", bar},
+		{":w >>c", more}, {":w>>c", more}, {":1w >> c", more}, {":w >c", more}, {":up >>c", more}, {":sav >c", more},
+		{":w !sort | uniq", ""}, {":w !cat >>c", ""}, {":!echo a | cat", ""}, {":!|", ""}, {":r !echo a | cat", ""},
+		{":make | tee c", ""}, {":test | tee c", ""}, {":%s|a|b|", ""}, {":g|a|d", ""}, {":v|b|d", ""}, {":sort |a|", ""},
+		{":norm |", ""}, {":nmap | x", ""}, {":h |", ""}, {":e c|d", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := workspace(t)
+			new(fakeShell).serve(e)
+			if err := e.Open("a"); err != nil {
+				t.Fatal(err)
+			}
+			typeKeys(e, "x"+tt.keys+"<Enter>")
+			msg, bad := e.Message()
+			if tt.want == "" {
+				if strings.Contains(msg, bar) || strings.Contains(msg, more) {
+					t.Errorf("it says %q", msg)
+				}
+				return
+			}
+			if !strings.Contains(msg, tt.want) || !bad {
+				t.Errorf("it says %q (%v), want %q", msg, bad, tt.want)
+			}
+			if all, err := os.ReadDir("."); len(all) != 3 || err != nil || !e.View().Modified() || e.Quitting() || contents(t, "a") != "aaa\n" {
+				t.Errorf("something was saved or closed: %v", all)
+			}
+		})
+	}
+}
+
 func TestFiles(t *testing.T) {
 	tests := []struct {
 		name, keys string
