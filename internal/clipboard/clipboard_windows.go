@@ -109,8 +109,9 @@ func (c *Clipboard) Write(s string) error {
 	})
 }
 
-// opened does something while no other program can use the clipboard. If that takes
-// too long, it goes on by itself, as there is no way to stop it.
+// opened does something with the clipboard, which keeps out other programs, or at
+// least those with a window. If that takes too long, it goes on by itself, as there
+// is no way to stop it.
 func (c *Clipboard) opened(do func() error) error {
 	done := make(chan error, 1)
 	go func() {

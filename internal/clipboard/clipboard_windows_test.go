@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // actual returns the clipboard of this computer. There is no stand-in for it, so
@@ -85,6 +89,34 @@ func TestReadNoText(t *testing.T) {
 	}
 }
 
+// hold keeps the clipboard open for a while, as a program with a window. Without
+// one, Windows doesn't keep others without one out.
+func hold(busy time.Duration, begun chan<- bool) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	class, err := windows.UTF16PtrFromString("STATIC")
+	if err != nil {
+		return err
+	}
+	const unseen = ^uintptr(2) // HWND_MESSAGE, which is -3
+	window, _, err := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), 0, 0, 0, 0, 0, 0, unseen, 0, 0, 0)
+	if window == 0 {
+		return err
+	}
+	defer func() { _, _, _ = user32.NewProc("DestroyWindow").Call(window) }()
+	for range 100 { // as something may be looking at what the last test did
+		var ok uintptr
+		if ok, _, err = openClipboard.Call(window); ok != 0 {
+			defer func() { _, _, _ = closeClipboard.Call() }()
+			begun <- true
+			time.Sleep(busy)
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return err
+}
+
 // Another program that uses the clipboard is waited for, but not for ever.
 func TestBusy(t *testing.T) {
 	c := actual(t)
@@ -99,9 +131,7 @@ func TestBusy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			begun, done := make(chan bool), make(chan error)
-			go func() {
-				done <- c.opened(func() error { begun <- true; time.Sleep(tt.busy); return nil })
-			}()
+			go func() { done <- hold(tt.busy, begun) }()
 			select {
 			case <-begun:
 			case err := <-done:
