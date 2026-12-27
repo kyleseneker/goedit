@@ -93,8 +93,8 @@ On Windows, `Ctrl-Z` doesn't suspend goedit.
 
 ## Clipboard Tools
 
-goedit reaches the system clipboard through a command-line tool. macOS and Windows come with one. Linux and FreeBSD
-need one of these:
+On macOS and Windows, the system clipboard just works. On Linux and FreeBSD, goedit reaches it through one of these
+command-line tools:
 
 | Session | Tool |
 |---------|------|

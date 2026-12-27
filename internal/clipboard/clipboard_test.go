@@ -1,9 +1,10 @@
+//go:build !windows
+
 package clipboard
 
 import (
 	"errors"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,7 +16,6 @@ func TestCandidates(t *testing.T) {
 		want       string // the reading tools, in order of preference
 	}{
 		{"macOS", "darwin", nil, "pbpaste"},
-		{"Windows", "windows", nil, "powershell.exe"},
 		{"Wayland", "linux", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, "wl-paste"},
 		{"X11", "linux", map[string]string{"DISPLAY": ":0"}, "xclip xsel"},
 		{"both", "linux", map[string]string{"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}, "wl-paste xclip xsel"},
@@ -67,9 +67,6 @@ func TestFind(t *testing.T) {
 
 // Stand-ins are used here so that the tests leave the real clipboard alone.
 func TestReadAndWrite(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("needs a Unix shell")
-	}
 	path := t.TempDir() + "/clip"
 	c := &Clipboard{tool{
 		read:  []string{"cat", path},

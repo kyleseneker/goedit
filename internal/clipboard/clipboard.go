@@ -1,5 +1,7 @@
-// Package clipboard reads and writes the system clipboard through whichever
-// command-line tool the platform provides.
+//go:build !windows
+
+// Package clipboard reads and writes the system clipboard. But for Windows, that
+// goes through whichever command-line tool there is.
 package clipboard
 
 import (
@@ -24,14 +26,8 @@ func New() *Clipboard {
 }
 
 func candidates(goos string, env func(string) string) []tool {
-	switch goos {
-	case "darwin":
+	if goos == "darwin" {
 		return []tool{{[]string{"pbpaste"}, []string{"pbcopy"}}}
-	case "windows":
-		return []tool{{
-			[]string{"powershell.exe", "-NoProfile", "-Command", "Get-Clipboard -Raw"},
-			[]string{"clip.exe"},
-		}}
 	}
 	var tools []tool
 	if env("WAYLAND_DISPLAY") != "" {

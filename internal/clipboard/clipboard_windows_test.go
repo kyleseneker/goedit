@@ -1,0 +1,118 @@
+package clipboard
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf16"
+)
+
+// actual returns the clipboard of this computer. There is no stand-in for it, so
+// that is only for computers where nobody has copied anything.
+func actual(t *testing.T) *Clipboard {
+	t.Helper()
+	if os.Getenv("CI") == "" {
+		t.Skip("this would replace what you last copied, so it only runs in CI")
+	}
+	return New()
+}
+
+func TestReadAndWrite(t *testing.T) {
+	c := actual(t)
+	for _, s := range []string{
+		"plain", "héllo\n", "世界 👋", "two\nlines", "\r\n\ttabs\r\n", "", strings.Repeat("é", 1<<20),
+	} {
+		if err := c.Write(s); err != nil {
+			t.Fatalf("%.20q: %v", s, err)
+		}
+		if got, err := c.Read(); got != s || err != nil {
+			t.Errorf("%.20q came back as %.20q, %v", s, got, err)
+		}
+	}
+}
+
+// What can't be held whole leaves the clipboard as it was.
+func TestWriteZeroByte(t *testing.T) {
+	c := actual(t)
+	if err := c.Write("before"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write("a\x00b"); err == nil {
+		t.Error("it was taken")
+	}
+	if got, err := c.Read(); got != "before" || err != nil {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+func powershell(t *testing.T, command string) string {
+	t.Helper()
+	out, err := exec.Command("powershell.exe", "-NoProfile", "-Command", command).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// Other programs have to see the same text. They say it in numbers, because of
+// the character sets on the way.
+func TestOtherPrograms(t *testing.T) {
+	c := actual(t)
+	const text = "é世👋\nx"
+	numbers := strings.Trim(strings.Join(strings.Fields(fmt.Sprint(utf16.Encode([]rune(text)))), ","), "[]")
+	if err := c.Write(text); err != nil {
+		t.Fatal(err)
+	}
+	if got := powershell(t, "((Get-Clipboard -Raw).ToCharArray() | ForEach-Object { [int]$_ }) -join ','"); got != numbers {
+		t.Errorf("PowerShell got %s, want %s", got, numbers)
+	}
+	powershell(t, "Set-Clipboard -Value (-join [char[]]("+numbers+"))")
+	if got, err := c.Read(); got != text || err != nil {
+		t.Errorf("got %q from PowerShell, %v", got, err)
+	}
+}
+
+// A picture has no text.
+func TestReadNoText(t *testing.T) {
+	c := actual(t)
+	powershell(t, "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; "+
+		"[System.Windows.Forms.Clipboard]::SetImage((New-Object System.Drawing.Bitmap 1, 1))")
+	if got, err := c.Read(); got != "" || err != nil {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+// Another program that uses the clipboard is waited for, but not for ever.
+func TestBusy(t *testing.T) {
+	c := actual(t)
+	tests := []struct {
+		name string
+		busy time.Duration
+		ok   bool
+	}{
+		{"for a moment", patience / 5, true},
+		{"for long", patience * 2, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			begun, done := make(chan bool), make(chan error)
+			go func() {
+				done <- opened(func() error { begun <- true; time.Sleep(tt.busy); return nil })
+			}()
+			select {
+			case <-begun:
+			case err := <-done:
+				t.Fatal(err)
+			}
+			if err := c.Write("x"); (err == nil) != tt.ok {
+				t.Errorf("got error %v", err)
+			}
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
