@@ -273,6 +273,22 @@ func TestFillIn(t *testing.T) {
 	}
 }
 
+// If a name could turn into a command, nothing runs at all.
+func TestCantFillIn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("cmd has nothing like it")
+	}
+	e, sh := workspace(t), new(fakeShell)
+	sh.serve(e)
+	if err := e.Open("a`b"); err != nil {
+		t.Fatal(err)
+	}
+	typeKeys(e, ":!echo `cat %`<Enter>")
+	if msg, bad := e.Message(); !bad || !strings.Contains(msg, "Can't tell what the shell would make") || len(sh.asked) > 0 {
+		t.Errorf("it says %q (%v), and ran %q", msg, bad, sh.asked)
+	}
+}
+
 func BenchmarkFilter(b *testing.B) {
 	text := strings.Repeat("some line or other\n", 100_000)
 	for b.Loop() {

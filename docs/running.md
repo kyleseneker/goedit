@@ -76,6 +76,7 @@ someone else could have its own `git` or `node` in it.
 | `%:e` | `go`, the ending |
 
 They can follow each other, so `%:t:r` is `main`. goedit adds quotes where a name needs them, as with spaces in it.
+In the few places where quotes might not help, such as inside `$((…))`, it says so and runs nothing.
 
 A `%` right next to a letter or digit is left alone, so `:!date +%Y` works as it does in the shell. `\%` is a plain `%`
 anywhere.

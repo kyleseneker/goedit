@@ -157,7 +157,12 @@ func (e *Editor) fillIn(file, line string) (string, bool) {
 				name = partOf(name, line[i+2])
 				i += 2
 			}
-			sb.WriteString(shell.Quote(name, line[:start]))
+			quoted, ok := shell.Quote(name, line[:start])
+			if !ok {
+				e.fail("Can't tell what the shell would make of this file's name there")
+				return "", false
+			}
+			sb.WriteString(quoted)
 		}
 	}
 	return sb.String(), true

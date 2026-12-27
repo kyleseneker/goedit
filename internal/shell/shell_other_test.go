@@ -15,7 +15,7 @@ func TestQuote(t *testing.T) {
 		{"-n", "", `.\-n`},
 	}
 	for _, tt := range tests {
-		if got := Quote(tt.name, tt.before); got != tt.want {
+		if got, ok := Quote(tt.name, tt.before); got != tt.want || !ok {
 			t.Errorf("%s after %q became %s, want %s", tt.name, tt.before, got, tt.want)
 		}
 	}

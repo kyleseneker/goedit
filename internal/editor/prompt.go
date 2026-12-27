@@ -199,7 +199,7 @@ func (p *prompt) completePath() {
 		if !strings.HasPrefix(name, base) || base == "" && name[0] == '.' {
 			continue
 		}
-		if outside && shell.Quote(name, "") != name {
+		if quoted, _ := shell.Quote(name, ""); outside && quoted != name {
 			continue // it would mean something else there
 		}
 		if entry.IsDir() {

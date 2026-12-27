@@ -39,16 +39,16 @@ var plain = regexp.MustCompile(`^[\w@+:./\\-]+$`)
 
 // Quote returns a file's name in the form that the shell takes for just that. It
 // can't have a quote in it here, but what comes before it in the line may have
-// left one open.
-func Quote(name, before string) string {
+// left one open. There is always a way to do that, so it never returns false.
+func Quote(name, before string) (string, bool) {
 	name = strings.ReplaceAll(name, "/", `\`) // or else some commands take it for options
 	if strings.HasPrefix(name, "-") {
 		name = `.\` + name
 	}
 	if plain.MatchString(name) || strings.Count(before, `"`)%2 == 1 {
-		return name
+		return name, true
 	}
-	return `"` + name + `"`
+	return `"` + name + `"`, true
 }
 
 // OnlyFromPath has every program that goedit starts, and what those start, looked
