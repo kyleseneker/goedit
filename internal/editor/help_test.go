@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/help"
+	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
 // documented returns an editor with the real documentation.
@@ -116,6 +118,66 @@ func TestEverythingIsDocumented(t *testing.T) {
 		}
 		if missing(keys, parts...) {
 			t.Errorf("the key %q isn't documented, as %s", name, parts)
+		}
+	}
+}
+
+// What docs/stability.md promises to keep is in a list, so that nothing goes, or
+// comes with a name to be kept for years, without anyone noticing.
+func TestPromised(t *testing.T) {
+	const list = "testdata/promised.txt"
+	var now []string
+	add := func(kind, name string) { now = append(now, kind+" "+name) }
+	for name := range exCommands {
+		add("command", name)
+	}
+	for name, a := range actions {
+		if add("key", name); a.visual != nil {
+			add("selecting", name)
+		}
+	}
+	for name := range motions {
+		add("motion", name)
+	}
+	for name := range operators {
+		add("operator", name)
+	}
+	v := open(t, "<a>'(b)'</a>").View()
+	for c := '!'; c <= '~'; c++ {
+		v.moveTo(buffer.Pos{Col: 5})
+		if _, ok := v.textObject(false, string(c), 1); ok || strings.ContainsRune("[]{}B<>", c) {
+			add("object", string(c))
+		}
+	}
+	page, err := os.ReadFile("../../docs/configuration.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := open(t, "")
+	for _, word := range regexp.MustCompile("[a-z]+").FindAllString(string(page), -1) {
+		if e.Execute("set " + word + "?"); !e.isError {
+			add("setting", word)
+		}
+		if syntax.Named(word) != nil {
+			add("filetype", word)
+		}
+	}
+	slices.Sort(now)
+	now = slices.Compact(now)
+	data, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.FieldsFunc(string(data), func(r rune) bool { return r == '\n' || r == '\r' })
+	promised := slices.DeleteFunc(lines, func(s string) bool { return strings.HasPrefix(s, "#") })
+	for _, s := range promised {
+		if !slices.Contains(now, s) {
+			t.Errorf("%s: there is no %q any more", list, s)
+		}
+	}
+	for _, s := range now {
+		if !slices.Contains(promised, s) {
+			t.Errorf("%s: %q isn't in there yet", list, s)
 		}
 	}
 }
