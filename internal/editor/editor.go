@@ -12,6 +12,7 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/project"
 	"github.com/kyleseneker/goedit/internal/state"
 	"github.com/kyleseneker/goedit/internal/text"
 )
@@ -151,6 +152,13 @@ type Editor struct {
 	warned     map[string]bool // about the projects in which one could do that
 	wide       []part          // the last change that was made to several files at once
 
+	// Snapshot returns a stamp for each file in a project, and for those known
+	// before that are still there, or nil if ctx ends first. It is called in the
+	// background. If it is nil, language servers don't hear about files that other
+	// programs change.
+	Snapshot func(ctx context.Context, root string, known map[string]project.Stamp) map[string]project.Stamp
+	watches  map[string]*watch // by the root of a project that has a server
+
 	// GitCopy returns a file as Git has it, or false if it doesn't. It runs in
 	// the background, and may be nil.
 	GitCopy func(path string) (data []byte, ok bool)
@@ -207,6 +215,7 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		mapDelay:  mapDelay,
 		lastArgs:  map[string]string{},
 		warned:    map[string]bool{},
+		watches:   map[string]*watch{},
 
 		FindServer: lsp.Find,
 	}

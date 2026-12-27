@@ -23,6 +23,7 @@ func (e *Editor) Refresh() {
 	}
 	e.syncGit()
 	e.look(e.files, false)
+	e.watchFiles()
 }
 
 // look checks in the background whether files are still as they were last read

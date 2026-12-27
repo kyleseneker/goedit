@@ -34,7 +34,8 @@ do. If one can't do something, goedit says so. The one for shell scripts needs `
 to format. Of those for Python, only `pylsp` formats.
 
 `:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
-it. That also helps if one stops or gets confused.
+it. That also helps if one stops or gets confused, say by files that
+[changed without goedit noticing](files-and-windows.md#when-another-program-changes-a-file).
 
 ## Allowing a Project
 

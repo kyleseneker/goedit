@@ -123,6 +123,7 @@ func run(args []string, stdout, stderr io.Writer, open func() (tcell.Screen, err
 	ed := editor.New(editor.DefaultSettings(), systemClipboard(clipboard.New()))
 	ed.StartServer = lsp.Stream
 	ed.GitCopy, ed.Stage, ed.Blame = project.GitCopy, project.Stage, project.Blame
+	ed.Snapshot = project.Snapshot
 	ed.Run = shell.Run
 	ed.Docs, _ = fs.Sub(docs, "docs") // which can't fail for a name like that
 	defer ed.Close()

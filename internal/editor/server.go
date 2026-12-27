@@ -230,6 +230,7 @@ func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
 		return
 	}
 	s.name, s.Server = name, ready
+	e.watch(s.root) // from now on, as this is when it begins to read the project
 	go func() {
 		<-ready.Done()
 		e.tasks <- func() { e.loseServer(s, absence{what: name + " stopped", why: ready.Err().Error()}) }
@@ -249,6 +250,7 @@ const sayMore = " (:lsp says more)"
 // dropServer forgets a server and what it said.
 func (e *Editor) dropServer(s *server, why absence) {
 	e.servers = slices.DeleteFunc(e.servers, func(o *server) bool { return o == s })
+	e.unwatch(s.root)
 	for _, f := range e.files {
 		if f.doc.server == s {
 			f.doc, f.problems = document{tried: true, absent: why}, nil

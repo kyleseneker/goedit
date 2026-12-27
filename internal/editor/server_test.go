@@ -18,6 +18,7 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/lsp"
+	"github.com/kyleseneker/goedit/internal/project"
 	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
@@ -677,6 +678,8 @@ func TestRealServers(t *testing.T) {
 			"b.go":    "package main\n\nvar other = greet(\"b\")\n",
 		}, "main.go", []step{
 			{"", "a problem", problem("undefined: missing")},
+			{":!c.go package main; var missing = 1<Enter>", "another file to put it right", fine},
+			{":!c.go package main<Enter>", "it to come back", problem("undefined: missing")},
 			{":%s/, missing//<Enter>", "it to go away", fine},
 			{`/greet\(<Enter>K`, "an explanation", explains("greet says hello")},
 			{"<Esc>gd", "the definition", on("func greet")},
@@ -855,6 +858,12 @@ func TestRealServers(t *testing.T) {
 				}
 				return lsp.Stream(command, dir)
 			}
+			e.Snapshot = project.Snapshot
+			e.Visit = func(command string, _ *string, _ string) error { // the only one there is writes a file
+				name, text, _ := strings.Cut(command, " ")
+				write(t, name, text+"\n")
+				return nil
+			}
 			e.Execute("lsp allow .")
 			t.Cleanup(e.Close)
 			t.Cleanup(func() {
@@ -872,6 +881,11 @@ func TestRealServers(t *testing.T) {
 				}
 				return e.View().doc.server.ready()
 			})
+			// None of them may mind hearing about files, whether it asked to or not.
+			until(t, e, "a look at the project", func() bool { return e.jobs == 0 })
+			typeKeys(e, ":!notes.txt hello<Enter>")
+			write(t, tt.main, tt.files[tt.main])
+			e.Refresh()
 			limit := time.Minute // as it may have a lot to read
 			for _, s := range tt.steps {
 				typeKeys(e, s.keys)

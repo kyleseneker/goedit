@@ -145,6 +145,9 @@ If the file is gone, it says `[not on disk]`, and `:w` puts it back.
 
 Some terminals don't say when you come back. Then goedit finds out when you first change the file, or when you save it.
 
+[Language servers](code.md) hear about files you don't have open too, so what they say about your code keeps up. In a Git
+repository, that goes for every file that isn't ignored; elsewhere, only for those in the same folder as yours.
+
 ## Comparing
 
 `:diff` marks how your text differs from the file on disk. It borrows [the marks for Git](#what-youve-changed) and their
