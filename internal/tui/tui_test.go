@@ -38,7 +38,13 @@ type terminal struct {
 func newTerminal(t *testing.T, w, h int, content string) *terminal {
 	t.Helper()
 	mt := vt.NewMockTerm(vt.MockOptSize{X: vt.Col(w), Y: vt.Row(h)})
-	s, err := tcell.NewTerminfoScreenFromTty(mt)
+	return newTerminalOn(t, mt, mt, content)
+}
+
+// newTerminalOn takes what shows the screen, and how the editor gets at it.
+func newTerminalOn(t *testing.T, mt vt.MockTerm, tty tcell.Tty, content string) *terminal {
+	t.Helper()
+	s, err := tcell.NewTerminfoScreenFromTty(tty)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -31,6 +31,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - Language servers hear about files that other programs change, so what they say keeps up after `git pull`, for one.
 - `:b` with the whole name of a file goes there, even if the name is also a part of another one's.
 - When many goedits ended at once on a slow disk, some lost the places, commands, and searches they should remember.
+- goedit could go on drawing for the terminal's old size until the next key, if the terminal reported a new size before the
+  system knew about it.
 
 ### Security
 

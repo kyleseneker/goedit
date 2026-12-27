@@ -29,8 +29,9 @@ type ui struct {
 
 	events  <-chan tcell.Event
 	signals <-chan os.Signal
-	ahead   []tcell.Event // what came while a command ran
-	sent    os.Signal     // the same, for a signal
+	resized <-chan os.Signal // the terminal may have another size
+	ahead   []tcell.Event    // what came while a command ran
+	sent    os.Signal        // the same, for a signal
 }
 
 // Run shows the editor until the user quits, which returns nil, or until the
@@ -41,6 +42,9 @@ func Run(s tcell.Screen, e *editor.Editor, signals <-chan os.Signal) error {
 	s.EnableFocus()
 	u := &ui{screen: s, ed: e, stop: stopProcess, send: shell.Filter, give: shell.Visit, signals: signals}
 	e.Filter, e.Visit = u.filter, u.visit
+	resized, end := sizeSignals()
+	defer end()
+	u.resized = resized
 	return u.run()
 }
 
@@ -56,6 +60,7 @@ func (u *ui) run() error {
 		case task := <-u.ed.Tasks():
 			u.ed.Do(task)
 		case u.sent = <-u.signals:
+		case <-u.resized: // drawing finds out by itself
 		}
 		// Deal with everything that has arrived before drawing again, so that
 		// held-down keys never get ahead of the screen.
