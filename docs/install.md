@@ -103,6 +103,8 @@ command-line tools:
 
 Without one, everything else still works, and using the clipboard says `No clipboard available`.
 
+Pasting can need the program that you copied in. If that hangs, goedit gives up after five seconds, and says so.
+
 ## Next Steps
 
 Edit a first file in the [Tutorial](tutorial.md), or see [Differences from Vim](vim-differences.md) if you know the

@@ -39,20 +39,20 @@ const (
 	moveable    = 2  // GMEM_MOVEABLE, which the clipboard asks for
 )
 
-// patience is how long to wait for other programs that are using the clipboard.
-// Those that keep a history of it do so for a moment after each change.
-const patience = time.Second
-
 // Clipboard is the system clipboard.
-type Clipboard struct{}
+type Clipboard struct{ limit time.Duration }
+
+// patience is how long anything may take. The text can come from the program that
+// it was copied in, which may hang. All of goedit waits.
+const patience = 5 * time.Second
 
 // New returns the clipboard, which is always there.
-func New() *Clipboard { return &Clipboard{} }
+func New() *Clipboard { return &Clipboard{patience} }
 
 // Read returns the clipboard's text, or "" if it holds something else.
 func (c *Clipboard) Read() (string, error) {
 	var text []uint16
-	err := opened(func() error {
+	err := c.opened(func() error {
 		if ok, _, _ := formatAvailable.Call(unicodeText); ok == 0 {
 			return nil
 		}
@@ -88,7 +88,7 @@ func (c *Clipboard) Write(s string) error {
 	}
 	text := append(utf16.Encode([]rune(s)), 0)
 	size := uintptr(len(text) * 2)
-	return opened(func() error {
+	return c.opened(func() error {
 		block, _, err := globalAlloc.Call(moveable, size)
 		if block == 0 {
 			return err
@@ -109,19 +109,39 @@ func (c *Clipboard) Write(s string) error {
 	})
 }
 
-// opened does something while no other program can use the clipboard.
-func opened(do func() error) error {
-	runtime.LockOSThread() // which is what it is open for
-	defer runtime.UnlockOSThread()
+// opened does something while no other program can use the clipboard. If that takes
+// too long, it goes on by itself, as there is no way to stop it.
+func (c *Clipboard) opened(do func() error) error {
+	done := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread() // which is what it is open for
+		defer runtime.UnlockOSThread()
+		if err := c.open(); err != nil {
+			done <- err
+			return
+		}
+		err := do()
+		_, _, _ = closeClipboard.Call()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(c.limit):
+		return errors.New("the program that has the text took too long")
+	}
+}
+
+// open waits for other programs that are using the clipboard. Those that keep a
+// history of it do so for a moment after each change.
+func (c *Clipboard) open() error {
 	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
 		ok, _, err := openClipboard.Call(0)
 		if ok != 0 {
-			break
+			return nil
 		}
-		if time.Since(start) > patience {
+		if time.Since(start) > c.limit/5 {
 			return fmt.Errorf("another program is using it: %w", err)
 		}
 	}
-	defer func() { _, _, _ = closeClipboard.Call() }()
-	return do()
 }

@@ -93,14 +93,14 @@ func TestBusy(t *testing.T) {
 		busy time.Duration
 		ok   bool
 	}{
-		{"for a moment", patience / 5, true},
-		{"for long", patience * 2, false},
+		{"for a moment", patience / 25, true},
+		{"for long", patience * 2 / 5, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			begun, done := make(chan bool), make(chan error)
 			go func() {
-				done <- opened(func() error { begun <- true; time.Sleep(tt.busy); return nil })
+				done <- c.opened(func() error { begun <- true; time.Sleep(tt.busy); return nil })
 			}()
 			select {
 			case <-begun:
@@ -114,5 +114,20 @@ func TestBusy(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// The text may have to come from a program that hangs.
+func TestTooLong(t *testing.T) {
+	c := actual(t)
+	carryOn := make(chan bool)
+	hasty := &Clipboard{100 * time.Millisecond}
+	err := hasty.opened(func() error { <-carryOn; return nil })
+	if err == nil || !strings.Contains(err.Error(), "took too long") {
+		t.Errorf("got error %v", err)
+	}
+	close(carryOn)
+	if err := c.Write("x"); err != nil {
+		t.Errorf("afterwards: %v", err)
 	}
 }

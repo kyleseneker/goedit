@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCandidates(t *testing.T) {
@@ -71,7 +72,7 @@ func TestReadAndWrite(t *testing.T) {
 	c := &Clipboard{tool{
 		read:  []string{"cat", path},
 		write: []string{"sh", "-c", `cat > "$0"`, path},
-	}}
+	}, patience}
 	if err := c.Write("héllo\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -87,5 +88,44 @@ func TestReadAndWrite(t *testing.T) {
 	c.tool.write = []string{"false"}
 	if err := c.Write("x"); err == nil {
 		t.Error("a failing tool should be reported")
+	}
+}
+
+// A tool may wait for a program that hangs, and the editor waits for the tool.
+func TestTooLong(t *testing.T) {
+	const limit = 500 * time.Millisecond
+	tests := []struct {
+		name, script string
+		read, write  string // the errors
+	}{
+		{"it hangs", "exec sleep 20", "sh took too long", "sh took too long"},
+		{"what it started hangs", "sleep 20; true", "sh took too long", "sh took too long"},
+		{"what it started has the output", "sleep 20 & exit 0", "sh took too long", ""},
+		{"it stays around to hand out the text", "cat >/dev/null; sleep 20 </dev/null & exit 0", "sh took too long", ""},
+		{"it is slow", "sleep 0.1; echo x", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			command := []string{"sh", "-c", tt.script}
+			c := &Clipboard{tool{command, command}, limit}
+			said := func(err error) string {
+				if err == nil {
+					return ""
+				}
+				return err.Error()
+			}
+			start := time.Now()
+			_, err := c.Read()
+			if got := said(err); got != tt.read {
+				t.Errorf("reading said %q, want %q", got, tt.read)
+			}
+			if got := said(c.Write("text")); got != tt.write {
+				t.Errorf("writing said %q, want %q", got, tt.write)
+			}
+			if took := time.Since(start); took > 10*time.Second {
+				t.Errorf("it took %v", took)
+			}
+		})
 	}
 }
