@@ -153,23 +153,110 @@ func TestRememberTogether(t *testing.T) {
 	if got := store(t, dir).Recall(); len(got.Files) != 20 {
 		t.Errorf("only %d are remembered", len(got.Files))
 	}
+	if got := names(t, dir); got != "json lock" {
+		t.Errorf("the folder has %q", got)
+	}
 }
 
-// One that is stuck doesn't keep the others from ending.
-func TestRememberOutOfTurn(t *testing.T) {
+// On a slow disk, it takes a while until all the others had their turn.
+func TestRememberInTurn(t *testing.T) {
 	s := store(t, t.TempDir())
-	stuck, err := os.Create(s.memory() + ".lock")
+	others := taken(t, s)
+	done := make(chan error, 1)
+	go func() { done <- s.Remember(Memory{Files: []Place{{Path: "/a"}}}) }()
+	for range 6 { // which is longer than anyone waits for a single one
+		time.Sleep(patience / 4)
+		now := time.Now()
+		if err := os.Chtimes(others.Name(), now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.Recall(); got.Files != nil {
+		t.Errorf("remembers %v before its turn", got)
+	}
+	_ = others.Close()
+	if err := <-done; err != nil || len(s.Recall().Files) != 1 {
+		t.Errorf("got %v (%v)", s.Recall(), err)
+	}
+}
+
+// One that is stuck doesn't keep the others from ending. They may lose what
+// others remember then, but don't get in each other's way.
+func TestRememberOutOfTurn(t *testing.T) {
+	dir := t.TempDir()
+	taken(t, store(t, dir))
+	most := 20
+	if os.PathSeparator != '/' {
+		most = 1 // Windows can't replace a file that someone is reading
+	}
+	start := time.Now()
+	var all sync.WaitGroup
+	for i := range most {
+		s := store(t, dir)
+		all.Go(func() {
+			if err := s.Remember(Memory{Files: []Place{{Path: fmt.Sprint("/", i)}}}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if took := time.Since(start); took < patience/2 || took > 10*patience {
+		t.Errorf("waited %v", took)
+	}
+	if got := store(t, dir).Recall(); got.Files == nil {
+		t.Error("nothing is remembered")
+	}
+	if got := names(t, dir); got != "json lock" {
+		t.Errorf("the folder has %q", got)
+	}
+}
+
+// taken has someone else take a turn, until the file is closed.
+func taken(t *testing.T, s *Store) *os.File {
+	t.Helper()
+	f, err := os.Create(s.memory() + ".lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = stuck.Close() }()
-	lock(stuck, true)
-	start := time.Now()
-	if err := s.Remember(Memory{Files: []Place{{Path: "/a"}}}); err != nil || len(s.Recall().Files) != 1 {
-		t.Errorf("got %v (%v)", s.Recall(), err)
+	t.Cleanup(func() { _ = f.Close() })
+	if !lock(f, true) {
+		t.Fatal("can't lock a file that nobody uses")
 	}
-	if took := time.Since(start); took < time.Second/2 || took > 20*time.Second {
-		t.Errorf("waited %v", took)
+	return f
+}
+
+func TestRememberTidies(t *testing.T) {
+	const day = 24 * time.Hour
+	tests := []struct {
+		name string
+		age  time.Duration
+		left bool
+	}{
+		{"memory.json.ABC234.tmp", time.Minute, true}, // someone may be writing it
+		{"memory.json.DEF567.tmp", day, false},
+		{"memory.json.tmp", day, false},
+		{"memory.json.lock", day, true},
+		{"memory.json.mine.tmp", day, true}, // not from here
+		{"my-memory.json.tmp", day, true},
+	}
+	s := store(t, t.TempDir())
+	for _, tt := range tests {
+		name := filepath.Join(s.dir, tt.name)
+		at := time.Now().Add(-tt.age)
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(name, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Remember(Memory{Files: []Place{{Path: "/a"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range tests {
+		if _, err := os.Stat(filepath.Join(s.dir, tt.name)); (err == nil) != tt.left {
+			t.Errorf("%s from %v ago: %v", tt.name, tt.age, err)
+		}
 	}
 }
 

@@ -1,10 +1,12 @@
 package state
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 )
@@ -33,6 +35,12 @@ const (
 	maxFiles   = 500
 	maxHistory = 200
 )
+
+// patience is how long to wait while nobody gets a turn to write.
+const patience = 2 * time.Second
+
+// Older versions all used the name without anything in the middle.
+var memoryTemp = regexp.MustCompile(`^memory\.json\.(?:[0-9A-Z]+\.)?tmp$`)
 
 // Place returns where the cursor was in a file.
 func (m *Memory) Place(path string) (Place, bool) {
@@ -130,12 +138,8 @@ func (s *Store) Remember(m Memory) error {
 		return err
 	}
 	defer func() { _ = turn.Close() }()
-	for range 100 {
-		if lock(turn, true) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	await(turn)
+	s.tidy()
 	all := s.Recall()
 	all.Add(m)
 	// These can't fail for what is in there. The fields that this version
@@ -147,5 +151,33 @@ func (s *Store) Remember(m Memory) error {
 	known, _ := json.Marshal(all)
 	_ = json.Unmarshal(known, &fields)
 	data, _ := json.MarshalIndent(fields, "", "\t")
-	return replace(s.memory(), s.memory()+".tmp", append(data, '\n'))
+	// Someone who didn't get a turn may be writing as well.
+	return replace(s.memory(), s.memory()+"."+rand.Text()+".tmp", append(data, '\n'))
+}
+
+// await waits for a turn, however many others come first. Each of them leaves
+// the time in the file, so if that stays the same, one is stuck. That shouldn't
+// keep the rest from ending, so they go on without a turn.
+func await(turn *os.File) {
+	var last time.Time
+	for since := time.Now(); time.Since(since) < patience; time.Sleep(10 * time.Millisecond) {
+		if lock(turn, true) {
+			now := time.Now()
+			_ = os.Chtimes(turn.Name(), now, now) // without it, the others wait less
+			return
+		}
+		if info, err := turn.Stat(); err == nil && !info.ModTime().Equal(last) {
+			last, since = info.ModTime(), time.Now()
+		}
+	}
+}
+
+// tidy deletes what was left behind by those who were killed while writing.
+func (s *Store) tidy() {
+	entries, _ := os.ReadDir(s.dir) // there is always a next time
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && memoryTemp.MatchString(e.Name()) && time.Since(info.ModTime()) > leftover {
+			_ = os.Remove(filepath.Join(s.dir, e.Name()))
+		}
+	}
 }
