@@ -78,6 +78,13 @@ func TestEverythingIsDocumented(t *testing.T) {
 		}
 	}
 
+	set := rows("Configuration")
+	for name := range settings {
+		if missing(set, "`"+name+"`") && missing(set, "`"+name+"=") {
+			t.Errorf("the setting %s isn't documented", name)
+		}
+	}
+
 	keys := rows("Keys")
 	names := slices.Collect(maps.Keys(actions))
 	names = slices.AppendSeq(names, maps.Keys(motions))
@@ -142,6 +149,9 @@ func TestPromised(t *testing.T) {
 	for name := range operators {
 		add("operator", name)
 	}
+	for name := range settings {
+		add("setting", name)
+	}
 	v := open(t, "<a>'(b)'</a>").View()
 	for c := '!'; c <= '~'; c++ {
 		v.moveTo(buffer.Pos{Col: 5})
@@ -153,11 +163,7 @@ func TestPromised(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := open(t, "")
 	for _, word := range regexp.MustCompile("[a-z]+").FindAllString(string(page), -1) {
-		if e.Execute("set " + word + "?"); !e.isError {
-			add("setting", word)
-		}
 		if syntax.Named(word) != nil {
 			add("filetype", word)
 		}

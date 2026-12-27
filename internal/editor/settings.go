@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -8,52 +9,115 @@ import (
 	"github.com/kyleseneker/goedit/internal/syntax"
 )
 
-// flags are the settings that are on or off, by every name they answer to.
-// Indentation belongs to each file, so it is changed for the current file as
-// well as for files opened later.
-func (e *Editor) flag(name string) *bool {
-	switch name {
-	case "number", "nu":
-		return &e.Number
-	case "relativenumber", "rnu":
-		return &e.RelativeNumber
-	case "hlsearch", "hls":
-		return &e.HighlightFound
-	case "lsp":
-		return &e.Servers
-	case "suggest":
-		return &e.Suggest
-	case "git":
-		return &e.Git
-	case "formatonsave", "fos":
-		return &e.FormatOnSave
-	case "wrap":
-		return &e.Wrap
-	case "syntax", "syn":
-		return &e.Syntax
-	case "clipboard", "cb":
-		return &e.Clipboard
-	case "expandtab", "et":
-		return &e.ExpandTab
-	case "smartindent", "si":
-		return &e.SmartIndent
-	case "recovery":
-		return &e.Recovery
-	case "remember":
-		return &e.Remember
-	}
-	return nil
+// setting is something that ":set" shows and changes. It is either switched on and
+// off or given a value.
+type setting struct {
+	// show returns what it is, written as ":set" takes it. name is the one that the
+	// user has for it.
+	show func(e *Editor, v *View, name string) string
+	turn func(e *Editor, v *View, on bool)                  // nil if it has a value
+	give func(e *Editor, v *View, name, value string) error // nil if it hasn't
+	then func(e *Editor, v *View)                           // follows up on either; may be nil
+
+	command bool // the value is a command, with spaces in it
 }
 
-func (e *Editor) number(name string) *int {
-	switch name {
-	case "tabstop", "ts":
-		return &e.TabWidth
-	case "shiftwidth", "sw":
-		return &e.ShiftWidth
-	case "textwidth", "tw":
-		return &e.TextWidth
+// settings maps every name a setting answers to.
+var settings map[string]setting
+
+func init() {
+	add := func(s setting, names ...string) {
+		for _, n := range names {
+			settings[n] = s
+		}
 	}
+	settings = map[string]setting{}
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Number }), "number", "nu")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.RelativeNumber }), "relativenumber", "rnu")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Wrap }), "wrap")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.HighlightFound }), "hlsearch", "hls")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Syntax }), "syntax", "syn")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Clipboard }), "clipboard", "cb")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.SmartIndent }), "smartindent", "si")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Recovery }), "recovery")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Remember }), "remember")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Git }), "git")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Servers }), "lsp")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.Suggest }), "suggest")
+	add(flag(func(e *Editor, _ *View) *bool { return &e.FormatOnSave }), "formatonsave", "fos")
+	add(number(1000, func(e *Editor, _ *View) *int { return &e.TextWidth }), "textwidth", "tw")
+	add(program(func(e *Editor, _ *View) *string { return &e.MakeProgram }), "makeprg", "mp")
+	add(program(func(e *Editor, _ *View) *string { return &e.TestProgram }), "testprg")
+	add(setting{show: showLanguage, give: giveLanguage}, "filetype", "ft")
+
+	// Indentation belongs to each file, so these are about the current one. What they
+	// are changed to goes for files opened later as well.
+	tabs := flag(func(_ *Editor, v *View) *bool { return &v.ExpandTab })
+	tabs.then = func(e *Editor, v *View) { e.ExpandTab, e.choseTabs = v.ExpandTab, true }
+	add(tabs, "expandtab", "et")
+	tab := number(32, func(_ *Editor, v *View) *int { return &v.TabWidth })
+	tab.then = func(e *Editor, v *View) { e.TabWidth = v.TabWidth }
+	add(tab, "tabstop", "ts")
+	step := number(32, func(_ *Editor, v *View) *int { return &v.ShiftWidth })
+	step.then = func(e *Editor, v *View) { e.ShiftWidth, e.choseWidth = v.ShiftWidth, true }
+	add(step, "shiftwidth", "sw")
+}
+
+// flag returns a setting that is on or off. at says where that is kept.
+func flag(at func(*Editor, *View) *bool) setting {
+	return setting{
+		show: func(e *Editor, v *View, name string) string {
+			if *at(e, v) {
+				return name
+			}
+			return "no" + name
+		},
+		turn: func(e *Editor, v *View, on bool) { *at(e, v) = on },
+	}
+}
+
+// number returns a setting that is a number from 1 up to most.
+func number(most int, at func(*Editor, *View) *int) setting {
+	return setting{
+		show: func(e *Editor, v *View, name string) string { return name + "=" + itoa(*at(e, v)) },
+		give: func(e *Editor, v *View, name, value string) error {
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > most {
+				return fmt.Errorf("%s must be a number from 1 to %d", name, most)
+			}
+			*at(e, v) = n
+			return nil
+		},
+	}
+}
+
+// program returns a setting that is a command. Vim wants a backslash before the
+// spaces in there.
+func program(at func(*Editor, *View) *string) setting {
+	return setting{
+		show: func(e *Editor, v *View, name string) string { return name + "=" + *at(e, v) },
+		give: func(e *Editor, v *View, _, value string) error {
+			*at(e, v) = strings.ReplaceAll(strings.TrimSpace(value), `\ `, " ")
+			return nil
+		},
+		command: true,
+	}
+}
+
+func showLanguage(_ *Editor, v *View, name string) string {
+	if v.language == nil {
+		return name + "=text"
+	}
+	return name + "=" + v.language.Name
+}
+
+func giveLanguage(e *Editor, v *View, _, value string) error {
+	l := syntax.Named(value)
+	if l == nil {
+		return errors.New("Unknown file type: " + value)
+	}
+	v.setLanguage(l)
+	e.chooseIndent(v.File)
 	return nil
 }
 
@@ -63,36 +127,49 @@ func set(e *Editor, v *View, x exCommand) {
 		e.fail("Usage: :set number, :set nonumber, :set tabstop=8")
 		return
 	}
-	if e.setProgram(x.arg) {
-		return
-	}
-	for _, arg := range strings.Fields(x.arg) {
+	for _, arg := range splitSettings(x.arg) {
 		if !e.setOne(v, arg) {
 			return
 		}
 	}
 }
 
-// program returns the setting of that name if it holds a command.
-func (e *Editor) program(name string) *string {
-	switch name {
-	case "makeprg", "mp":
-		return &e.MakeProgram
-	case "testprg":
-		return &e.TestProgram
+// splitSettings returns the settings in a line. One that is a command takes all of
+// it.
+func splitSettings(line string) []string {
+	if name, _, ok := strings.Cut(line, "="); ok && settings[strings.TrimSpace(name)].command {
+		return []string{line}
 	}
-	return nil
+	return strings.Fields(line)
 }
 
-// setProgram handles "name=value" for those, and reports whether it was that. The
-// value has spaces in it, which Vim wants a backslash before.
-func (e *Editor) setProgram(arg string) bool {
-	name, value, _ := strings.Cut(arg, "=")
-	p := e.program(strings.TrimSpace(name))
-	if p == nil || name == arg {
-		return false
+// setOne shows or changes a setting, and reports whether there is such a thing.
+func (e *Editor) setOne(v *View, arg string) bool {
+	name, value, hasValue := strings.Cut(arg, "=")
+	name, asked := strings.CutSuffix(strings.TrimSpace(name), "?")
+	s, known := settings[name]
+	on := true
+	if rest, ok := strings.CutPrefix(name, "no"); ok && !known && !asked && settings[rest].turn != nil {
+		s, known, on = settings[rest], true, false
 	}
-	*p = strings.ReplaceAll(strings.TrimSpace(value), `\ `, " ")
+	switch {
+	case !known, hasValue && (asked || s.give == nil):
+		e.fail("Unknown setting: " + strings.TrimSuffix(arg, "?"))
+		return false
+	case hasValue:
+		if err := s.give(e, v, name, value); err != nil {
+			e.fail(err.Error())
+			return false
+		}
+	case asked || s.turn == nil:
+		e.info(s.show(e, v, name))
+		return true
+	default:
+		s.turn(e, v, on)
+	}
+	if s.then != nil {
+		s.then(e, v)
+	}
 	return true
 }
 
@@ -104,11 +181,15 @@ func (e *Editor) Configure(config string) error {
 	defer e.info("")
 	var first error
 	n := 0
-	run := func(line string) {
-		e.failed = false
-		if e.execute(strings.TrimSpace(line)); e.failed && first == nil {
+	note := func(ok bool) {
+		if !ok && first == nil {
 			first = fmt.Errorf("line %d: %s", n, e.message)
 		}
+	}
+	run := func(line string) {
+		e.failed = false
+		e.execute(strings.TrimSpace(line))
+		note(!e.failed)
 	}
 	for line := range strings.Lines(config) {
 		n++
@@ -118,126 +199,18 @@ func (e *Editor) Configure(config string) error {
 			continue
 		}
 		line, _, _ = strings.Cut(line, "#")
-		args := strings.Fields(line)
-		if len(args) > 1 && args[0] == "lsp" && (args[1] == "allow" || syntax.Named(args[1]) != nil) { // on its own it's a setting
+		line = strings.TrimSpace(line)
+		words := strings.Fields(line)
+		if len(words) > 1 && words[0] == "lsp" && (words[1] == "allow" || syntax.Named(words[1]) != nil) { // on its own it's a setting
 			run(line)
 			continue
 		}
-		if len(args) > 1 && args[0] == "set" {
-			args = args[1:]
+		if len(words) > 1 && words[0] == "set" {
+			line = strings.TrimSpace(line[len("set"):])
 		}
-		if e.setProgram(strings.Join(args, " ")) {
-			continue
-		}
-		for _, arg := range args {
-			if !e.setOne(e.View(), arg) && first == nil {
-				msg, _ := e.Message()
-				first = fmt.Errorf("line %d: %s", n, msg)
-			}
+		for _, arg := range splitSettings(line) {
+			note(e.setOne(e.View(), arg))
 		}
 	}
 	return first
-}
-
-func (e *Editor) setOne(v *View, arg string) bool {
-	if name, ok := strings.CutSuffix(arg, "?"); ok {
-		return e.showSetting(v, name)
-	}
-	name, value, hasValue := strings.Cut(arg, "=")
-	if isFileType(name) {
-		if !hasValue {
-			return e.showSetting(v, name)
-		}
-		l := syntax.Named(value)
-		if l == nil {
-			e.fail("Unknown file type: " + value)
-			return false
-		}
-		v.setLanguage(l)
-		e.chooseIndent(v.File)
-		return true
-	}
-	if n := e.number(name); n != nil {
-		width, err := strconv.Atoi(value)
-		most := 32
-		if n == &e.TextWidth {
-			most = 1000
-		}
-		if !hasValue {
-			return e.showSetting(v, name)
-		}
-		if err != nil || width < 1 || width > most {
-			e.fail(fmt.Sprintf("%s must be a number from 1 to %d", name, most))
-			return false
-		}
-		*n = width
-		switch n {
-		case &e.TabWidth:
-			v.TabWidth = width
-		case &e.ShiftWidth:
-			v.ShiftWidth, e.choseWidth = width, true
-		}
-		return true
-	}
-	if e.program(name) != nil {
-		return e.showSetting(v, name)
-	}
-	on := true
-	f := e.flag(name)
-	if f == nil {
-		if rest, ok := strings.CutPrefix(name, "no"); ok {
-			f, on = e.flag(rest), false
-		}
-	}
-	if f == nil || hasValue {
-		e.fail("Unknown setting: " + arg)
-		return false
-	}
-	*f = on
-	if f == &e.ExpandTab {
-		v.ExpandTab, e.choseTabs = on, true
-	}
-	return true
-}
-
-func isFileType(name string) bool { return name == "filetype" || name == "ft" }
-
-func (e *Editor) showSetting(v *View, name string) bool {
-	if isFileType(name) {
-		l := v.language
-		if l == nil {
-			l = syntax.Named("text")
-		}
-		e.info(name + "=" + l.Name)
-		return true
-	}
-	if n := e.number(name); n != nil {
-		width := *n
-		switch n { // these can differ from file to file
-		case &e.TabWidth:
-			width = v.TabWidth
-		case &e.ShiftWidth:
-			width = v.ShiftWidth
-		}
-		e.info(name + "=" + strconv.Itoa(width))
-		return true
-	}
-	if p := e.program(name); p != nil {
-		e.info(name + "=" + *p)
-		return true
-	}
-	f := e.flag(name)
-	if f == nil {
-		e.fail("Unknown setting: " + name)
-		return false
-	}
-	on := *f
-	if f == &e.ExpandTab {
-		on = v.ExpandTab
-	}
-	if !on {
-		name = "no" + name
-	}
-	e.info(name)
-	return true
 }
