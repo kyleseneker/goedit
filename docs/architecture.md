@@ -78,7 +78,8 @@ on each download as well.
 | An operator | `internal/editor/operator.go` |
 | Any other key | `internal/editor/action.go`, or `insert.go` for Insert mode |
 | The `Space` menu, or a list | `internal/editor/menu.go`, `picker.go` |
-| A `:` command | `internal/editor/command.go` |
+| A `:` command | `internal/editor/command.go`, or `substitute.go` for `:s` |
+| What happens when a file is saved | `internal/editor/save.go` |
 | Anything that needs a language server | `internal/editor/code.go`, `problem.go`, `suggest.go` |
 | Replacing in the whole project, or changing several files at once | `internal/editor/replace.go`, `everywhere.go` |
 | `:!`, and `!` for lines | `internal/editor/outside.go` |

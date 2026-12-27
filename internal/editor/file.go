@@ -31,9 +31,9 @@ type File struct {
 	other    *other // what the user asked to compare it with, if anything
 	disk     disk
 	kept     kept
-	rescued  *rescue    // what its text came from, until that is saved
-	help     string     // the title, if this is a page of the documentation
-	waiting  *exCommand // to save once the language server has formatted the text
+	rescued  *rescue // what its text came from, until that is saved
+	help     string  // the title, if this is a page of the documentation
+	waiting  *saving // to be done once the language server has formatted the text
 
 	paths struct{ of, full, real string } // see File.locate
 

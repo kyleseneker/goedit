@@ -1,18 +1,13 @@
 package editor
 
 import (
-	"cmp"
 	"errors"
-	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
-	"github.com/kyleseneker/goedit/internal/lsp"
-	"github.com/kyleseneker/goedit/internal/syntax"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -45,9 +40,6 @@ type exCommand struct {
 	top      bool // as line 0, which is above the first
 	bang     bool
 	arg      string
-
-	move bool   // the file is to have the name in arg from now on
-	note string // to add to the message after saving
 }
 
 // exCommands maps every name a command answers to.
@@ -293,105 +285,6 @@ func (e *Editor) linesOp(op string, v *View, x exCommand) {
 	e.apply(v, span{buffer.Pos{Line: x.from}, buffer.Pos{Line: x.to}, true}, command{op: op, reg: x.arg}, v.Cursor)
 }
 
-// save writes a file, asking for a name if it has none. then runs if that
-// succeeds; it may be nil.
-func (e *Editor) save(v *View, x exCommand, then func()) {
-	if x.ranged {
-		if e.savePart(v.File, x) && then != nil {
-			then()
-		}
-		return
-	}
-	if x.arg == "" && v.Path == "" {
-		e.prompt = &prompt{
-			label: "Save as: ",
-			submit: func(name string) {
-				if name == "" {
-					e.fail("Not saved")
-					return
-				}
-				x.arg = name
-				e.save(v, x, then)
-			},
-			cancel: func() { e.fail("Not saved") },
-		}
-		return
-	}
-	f := v.File
-	if !e.finishSaving(f) {
-		return
-	}
-	s := f.doc.server
-	if !e.FormatOnSave || !s.ready() || !s.Can(formatting) {
-		if e.write(f, x) {
-			e.afterSaving(f, then)
-		}
-		return
-	}
-	f.waiting = &x
-	e.format(f, savingPatience, func(edits []lsp.TextEdit, err error) {
-		if f.waiting != &x {
-			return // it couldn't wait
-		}
-		f.waiting = nil
-		if err == nil {
-			err = e.applyEdits(s, f, edits)
-		}
-		if err != nil { // which is no reason not to save
-			x.note = ", not formatted: " + oneLine(err.Error())
-		}
-		// By now it may no longer be the time to close anything.
-		if idle := e.View() == v && e.idle(); e.write(f, x) && idle {
-			e.afterSaving(f, then)
-		}
-	})
-}
-
-// saveUnder is ":saveas", which saves a file under another name and goes on with
-// that one.
-func saveUnder(e *Editor, v *View, x exCommand) {
-	if x.arg == "" || x.ranged {
-		e.fail("Usage: :sav name")
-		return
-	}
-	x.move = true
-	e.save(v, x, nil)
-}
-
-// moveTo saves a file under a name that is its own from then on.
-func (e *Editor) moveTo(f *File, path string, force bool) error {
-	if o := e.opened(path); o != nil && o != f {
-		return errors.New("it's open already (:bd closes it)")
-	}
-	f.doc.closed(f) // the server knows it by its old name
-	f.problems = nil
-	if err := f.MoveTo(path, force); err != nil {
-		return err
-	}
-	f.git = tracked{times: f.git.times}
-	if l := syntax.Detect(path, f.Line(0)); l != f.language {
-		f.setLanguage(l)
-		e.chooseIndent(f)
-	}
-	return nil
-}
-
-// savePart writes some of a file's lines to another one.
-func (e *Editor) savePart(f *File, x exCommand) bool {
-	path := filepath.ToSlash(expandHome(x.arg))
-	if x.arg == "" || e.opened(path) == f {
-		e.fail("Say which other file these lines go in, as in :2,5w name")
-		return false
-	}
-	part := f.Part(x.from, x.to+1)
-	if err := part.SaveAs(path, x.bang); err != nil {
-		e.saveFailed(f, path, err)
-		return false
-	}
-	e.info(fmt.Sprintf("%q saved, %s", path, plural(part.Len(), "line")))
-	return true
-}
-
 // readIn is ":r", which puts what another file holds below a line, or what a
 // command prints.
 func readIn(e *Editor, v *View, x exCommand) {
@@ -440,83 +333,6 @@ func describe(e *Editor, v *View, x exCommand) {
 		return
 	}
 	e.info(v.describe())
-}
-
-// finishSaving does a save that is still waiting, if there is one, without
-// formatting. It has to come before anything that changes the text or lets go
-// of it, as what is saved must be what was there when the user said so. It
-// reports whether all is well.
-func (e *Editor) finishSaving(f *File) bool {
-	x := f.waiting
-	if x == nil {
-		return true
-	}
-	f.waiting = nil
-	x.note = ", not formatted in time"
-	return e.write(f, *x)
-}
-
-// write saves a file as it is, and reports whether that worked.
-func (e *Editor) write(f *File, x exCommand) bool {
-	path, err := f.Path, error(nil)
-	if x.arg != "" {
-		path = filepath.ToSlash(expandHome(x.arg))
-	}
-	switch {
-	case x.move:
-		err = e.moveTo(f, path, x.bang)
-	case x.arg != "":
-		err = f.SaveAs(path, x.bang)
-	default:
-		err = f.Save(x.bang)
-	}
-	if err != nil {
-		e.saveFailed(f, cmp.Or(path, f.Name()), err)
-		return false
-	}
-	if f.detectLanguage() { // it may have a name now, or a first line
-		e.chooseIndent(f)
-	}
-	if f.Path == path { // or else it is only a copy
-		e.saved(f)
-	}
-	e.info(fmt.Sprintf("%q saved, %s", path, plural(f.Len(), "line")) + x.note)
-	return true
-}
-
-func (e *Editor) saveFailed(f *File, path string, err error) {
-	hint := ""
-	switch {
-	case errors.Is(err, buffer.ErrChanged):
-		hint = " (:diff compares, :w! overwrites)"
-		e.look([]*File{f}, true)
-	case errors.Is(err, buffer.ErrElsewhere):
-		hint = " (:w! saves there)"
-	case errors.Is(err, buffer.ErrExists):
-		hint = " (add ! to overwrite)"
-	}
-	e.fail(fmt.Sprintf("Can't save %s: %v%s", path, err, hint))
-}
-
-// saveAll saves every modified file, stopping at the first that fails.
-func (e *Editor) saveAll(force bool) bool {
-	n := 0
-	for _, f := range e.files {
-		if !e.finishSaving(f) {
-			e.reveal(f)
-			return false
-		}
-		if !f.Modified() {
-			continue
-		}
-		if !e.write(f, exCommand{bang: force}) {
-			e.reveal(f) // it needs attention
-			return false
-		}
-		n++
-	}
-	e.info(plural(n, "file") + " saved")
-	return true
 }
 
 // leave closes the window, or quits if it is the only one.
@@ -661,170 +477,4 @@ func listFiles(e *Editor, _ *View, _ exCommand) {
 		names = append(names, s)
 	}
 	e.info(strings.Join(names, "  "))
-}
-
-// substitution is what a ":s" does.
-type substitution struct {
-	re    *regexp.Regexp
-	repl  string
-	flags string
-}
-
-func substitute(e *Editor, v *View, x exCommand) {
-	if x.arg == "" {
-		if e.lastSubst.re == nil {
-			e.fail("Usage: :s/old/new/g")
-			return
-		}
-		e.substituteIn(v, x.from, x.to, e.lastSubst, "")
-		return
-	}
-	parts := splitUnescaped(x.arg[1:], x.arg[0])
-	for len(parts) < 3 { // the last ones are optional
-		parts = append(parts, "")
-	}
-	pattern, repl, flags := parts[0], parts[1], strings.Join(parts[2:], x.arg[:1])
-	if rest := strings.TrimLeft(flags, "cgi "); rest != "" { // better than doing something else than was meant
-		e.fail("Unknown flag: " + rest[:text.Next(rest, 0)] + " (there are only c, g and i)")
-		return
-	}
-	re := e.search.re
-	if pattern != "" {
-		if strings.Contains(flags, "i") {
-			pattern = "(?i)" + pattern
-		}
-		var err error
-		if re, err = compile(pattern); err != nil {
-			e.fail("Invalid pattern: " + pattern)
-			return
-		}
-	}
-	if re == nil {
-		e.fail("Nothing to search for yet")
-		return
-	}
-	e.lastSubst = substitution{re, repl, flags}
-	e.substituteIn(v, x.from, x.to, e.lastSubst, flags)
-}
-
-// substituteAgain is "&", which repeats the last ":s" on this line without its
-// flags, and "g&", which does so on every line and keeps them.
-func substituteAgain(e *Editor, v *View, c command) {
-	switch last := e.lastSubst; {
-	case last.re == nil:
-		e.fail("Nothing has been replaced with :s yet")
-	case c.name == "g&":
-		e.substituteIn(v, 0, v.Len()-1, last, last.flags)
-	default:
-		n := v.Cursor.Line
-		e.substituteIn(v, n, min(n+c.times()-1, v.Len()-1), last, "")
-	}
-}
-
-func (e *Editor) substituteIn(v *View, first, end int, s substitution, flags string) {
-	re, repl := s.re, s.repl
-	notFound := "Not found: " + strings.TrimPrefix(re.String(), "(?i)")
-	if strings.Contains(flags, "c") {
-		if !e.confirm(v, first, end, re, repl, strings.Contains(flags, "g")) {
-			e.fail(notFound)
-			return
-		}
-		e.search.re, e.search.hidden = re, false
-		return
-	}
-	count, lines, last := 0, 0, 0
-	v.Begin(v.Cursor)
-	defer v.Commit()
-	// Work upwards, so that line breaks in the replacement don't move the
-	// lines still to be done.
-	for n := end; n >= first; n-- {
-		line := v.Line(n)
-		found := re.FindAllStringSubmatchIndex(line, -1)
-		if len(found) == 0 {
-			continue
-		}
-		if !strings.Contains(flags, "g") {
-			found = found[:1]
-		}
-		var sb strings.Builder
-		at := 0
-		for _, m := range found {
-			sb.WriteString(line[at:m[0]])
-			sb.WriteString(expand(repl, line, m))
-			at = m[1]
-		}
-		sb.WriteString(line[at:])
-		end := v.Replace(buffer.Pos{Line: n}, v.lineEnd(n), sb.String())
-		if lines == 0 {
-			last = end.Line
-		} else {
-			last += end.Line - n
-		}
-		count += len(found)
-		lines++
-	}
-	if count == 0 {
-		e.fail(notFound)
-		return
-	}
-	e.search.re, e.search.hidden = re, false
-	v.moveTo(v.firstNonBlank(min(last, v.Len()-1)))
-	e.info(replaced(count, lines))
-}
-
-// splitUnescaped splits s at each sep that has no backslash before it.
-func splitUnescaped(s string, sep byte) []string {
-	var parts []string
-	var cur strings.Builder
-	for i := 0; i < len(s); i++ {
-		switch {
-		case s[i] == '\\' && i+1 < len(s):
-			if s[i+1] != sep {
-				cur.WriteByte('\\')
-			}
-			i++
-			cur.WriteByte(s[i])
-		case s[i] == sep:
-			parts = append(parts, cur.String())
-			cur.Reset()
-		default:
-			cur.WriteByte(s[i])
-		}
-	}
-	return append(parts, cur.String())
-}
-
-// expand fills in a replacement: "&" and "\0" are the whole match, "\1" and up
-// are groups, "\n" is a line break and "\t" a tab.
-func expand(repl, line string, m []int) string {
-	group := func(n int) string {
-		if 2*n+1 >= len(m) || m[2*n] < 0 {
-			return ""
-		}
-		return line[m[2*n]:m[2*n+1]]
-	}
-	var sb strings.Builder
-	for i := 0; i < len(repl); i++ {
-		c := repl[i]
-		if c == '&' {
-			sb.WriteString(group(0))
-			continue
-		}
-		if c != '\\' || i+1 == len(repl) {
-			sb.WriteByte(c)
-			continue
-		}
-		i++
-		switch c = repl[i]; {
-		case c >= '0' && c <= '9':
-			sb.WriteString(group(int(c - '0')))
-		case c == 'n':
-			sb.WriteByte('\n')
-		case c == 't':
-			sb.WriteByte('\t')
-		default:
-			sb.WriteByte(c)
-		}
-	}
-	return sb.String()
 }
