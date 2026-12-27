@@ -101,6 +101,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 | [Keys](docs/keys.md) | Every key in every mode |
 | [Commands](docs/commands.md) | Options for `goedit` itself, every `:` command, and line ranges |
 | [Differences from Vim](docs/vim-differences.md) | What works another way, and what isn't there |
+| [What Stays the Same](docs/stability.md) | What you can count on from version 1.0 on |
 | [How Saving Works](docs/saving.md) | What goedit does to avoid losing or altering a file |
 | [Architecture](docs/architecture.md) | The packages, and how a key press becomes a change |
 

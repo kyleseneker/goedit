@@ -82,6 +82,7 @@ nav:
       - Keys: keys.md
       - Commands: commands.md
       - Differences from Vim: vim-differences.md
+      - What Stays the Same: stability.md
   - Internals:
       - How Saving Works: saving.md
       - Architecture: architecture.md

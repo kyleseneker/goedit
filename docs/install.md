@@ -86,8 +86,7 @@ go build
 
 | System | Support |
 |--------|---------|
-| macOS | Developed here, and tested in CI |
-| Linux, Windows | Tested in CI |
+| macOS, Linux, Windows | Tested in CI, which also installs and tries each release, on Intel or AMD and on ARM |
 | FreeBSD | Built in CI, but the tests don't run there |
 
 On Windows, `Ctrl-Z` doesn't suspend goedit.
