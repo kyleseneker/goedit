@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/kyleseneker/goedit/internal/syntax"
 )
@@ -134,13 +135,21 @@ func set(e *Editor, v *View, x exCommand) {
 	}
 }
 
-// splitSettings returns the settings in a line. One that is a command takes all of
-// it.
-func splitSettings(line string) []string {
-	if name, _, ok := strings.Cut(line, "="); ok && settings[strings.TrimSpace(name)].command {
-		return []string{line}
+// splitSettings returns the settings in a line. The value of one that is a command
+// goes on to the end.
+func splitSettings(line string) (all []string) {
+	for line = strings.TrimSpace(line); line != ""; line = strings.TrimSpace(line) {
+		name, _, ok := strings.Cut(line, "=")
+		if ok && settings[strings.TrimSpace(name)].command {
+			return append(all, line)
+		}
+		i := strings.IndexFunc(line, unicode.IsSpace)
+		if i < 0 {
+			i = len(line)
+		}
+		all, line = append(all, line[:i]), line[i:]
 	}
-	return strings.Fields(line)
+	return all
 }
 
 // setOne shows or changes a setting, and reports whether there is such a thing.
