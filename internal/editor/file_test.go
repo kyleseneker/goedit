@@ -211,3 +211,25 @@ func TestViewIsKeptWhileHidden(t *testing.T) {
 		t.Errorf("came back to line %d of %q", v.Cursor.Line+1, v.Path)
 	}
 }
+
+// The place that a file is left at goes with the text, whatever changes that in the
+// meantime.
+func TestHiddenViewFollowsEdits(t *testing.T) {
+	const replace = ` R<C-u>top<Enter>top\nnew<Enter><Enter>`
+	tests := []struct{ name, keys, want string }{
+		{"changed along with others", ":e a<Enter>/here<Enter>:e b<Enter>" + replace + ":b1<Enter>", "top\nnew\nx\n|here"},
+		{"and changed back", ":e a<Enter>/here<Enter>:e b<Enter>" + replace + " u:b1<Enter>", "top\nx\n|here"},
+		{"what was selected in it", ":e a<Enter>/here<Enter>v<Esc>gg:e b<Enter>" + replace + ":b1<Enter>gvd", "top\nnew\nx\n|ere"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			write(t, "a", "top\nx\nhere\n")
+			write(t, "b", "top\n")
+			typeSlowly(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -35,6 +35,16 @@ type selection struct {
 	mode           Mode
 }
 
+func (s *selection) changed(c buffer.Change) {
+	s.anchor, s.cursor = c.Adjust(s.anchor), c.Adjust(s.cursor)
+}
+
+// changed keeps a view that isn't being used at the same text.
+func (v *View) changed(c buffer.Change) {
+	v.Cursor = c.Adjust(v.Cursor)
+	v.Top = c.Adjust(buffer.Pos{Line: v.Top}).Line
+}
+
 // Columns to want that aren't a number.
 const (
 	endOfLine  = math.MaxInt // the end of the line, however long it is

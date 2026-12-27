@@ -118,8 +118,12 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 			p.changed(f, c)
 		}
 	}
+	hidden := f.parked
 	for _, w := range e.windows() {
 		v := w.view
+		if v == hidden {
+			hidden = nil
+		}
 		for i, j := range v.jumps {
 			if j.file == f {
 				v.jumps[i].Pos = c.Adjust(j.Pos)
@@ -128,11 +132,14 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 		if v.File != f {
 			continue
 		}
-		v.last.anchor, v.last.cursor = c.Adjust(v.last.anchor), c.Adjust(v.last.cursor)
+		v.last.changed(c)
 		if w != e.focus {
-			v.Cursor = c.Adjust(v.Cursor)
-			v.Top = c.Adjust(buffer.Pos{Line: v.Top}).Line
+			v.changed(c)
 		}
+	}
+	if hidden != nil {
+		hidden.last.changed(c)
+		hidden.changed(c)
 	}
 }
 
