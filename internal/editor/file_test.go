@@ -18,6 +18,7 @@ func TestLanguage(t *testing.T) {
 		{"not known", ":e a<Enter>", "ft=text"},
 		{"named when saved", ":w new.py<Enter>", "ft=python"},
 		{"first line written later", ":e new<Enter>" + script + ":w<Enter>", "ft=shell"},
+		{"saved along with others", ":e new<Enter>" + script + ":wa<Enter>", "ft=shell"},
 		{"not guessed again once set", ":e new<Enter>" + script + ":set ft=lua<Enter>:w<Enter>", "ft=lua"},
 		{"saving a copy changes nothing", ":e a<Enter>:w new.go<Enter>", "ft=text"},
 		{"kept when read again", ":e a<Enter>:set ft=sql<Enter>:e!<Enter>", "ft=sql"},

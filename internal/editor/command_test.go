@@ -101,7 +101,7 @@ func TestCommandMessages(t *testing.T) {
 		{":bn<Enter>", "[No Name]", false},
 		{"x:q<Enter>", "Unsaved changes in [No Name]", true},
 		{"x:bd<Enter>", "Unsaved changes", true},
-		{"x:wa<Enter>", "no file name", true},
+		{"x:wa<Enter>", "Can't save [No Name]: no file name", true},
 		{":wa<Enter>", "0 files saved", false},
 	})
 }

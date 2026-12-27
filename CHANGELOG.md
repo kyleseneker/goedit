@@ -33,6 +33,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - When many goedits ended at once on a slow disk, some lost the places, commands, and searches they should remember.
 - goedit could go on drawing for the terminal's old size until the next key, if the terminal reported a new size before the
   system knew about it.
+- `:wa` and `:wqa` go by a file's new first line, such as `#!/bin/sh`, to tell its language, as `:w` does.
 
 ### Security
 

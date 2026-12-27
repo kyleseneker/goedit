@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -470,7 +471,7 @@ func (e *Editor) write(f *File, x exCommand) bool {
 		err = f.Save(x.bang)
 	}
 	if err != nil {
-		e.saveFailed(f, path, err)
+		e.saveFailed(f, cmp.Or(path, f.Name()), err)
 		return false
 	}
 	if f.detectLanguage() { // it may have a name now, or a first line
@@ -508,12 +509,10 @@ func (e *Editor) saveAll(force bool) bool {
 		if !f.Modified() {
 			continue
 		}
-		if err := f.Save(force); err != nil {
+		if !e.write(f, exCommand{bang: force}) {
 			e.reveal(f) // it needs attention
-			e.saveFailed(f, f.Name(), err)
 			return false
 		}
-		e.saved(f)
 		n++
 	}
 	e.info(plural(n, "file") + " saved")
