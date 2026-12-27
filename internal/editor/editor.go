@@ -144,8 +144,12 @@ type Editor struct {
 	// StartServer runs a language server in a directory and returns its input
 	// and output. If it is nil, there are no language servers.
 	StartServer func(command []string, dir string) (io.ReadWriteCloser, error)
-	servers     []*server
-	wide        []part // the last change that was made to several files at once
+	// FindServer returns an error if there is no such program to run.
+	FindServer func(command []string) error
+	servers    []*server
+	trusted    []string        // folders whose projects servers may run code from
+	warned     map[string]bool // about the projects in which one could do that
+	wide       []part          // the last change that was made to several files at once
 
 	// GitCopy returns a file as Git has it, or false if it doesn't. It runs in
 	// the background, and may be nil.
@@ -202,6 +206,9 @@ func New(s Settings, clipboard Clipboard) *Editor {
 		copyDelay: copyDelay,
 		mapDelay:  mapDelay,
 		lastArgs:  map[string]string{},
+		warned:    map[string]bool{},
+
+		FindServer: lsp.Find,
 	}
 	e.reset(buffer.New(""))
 	return e

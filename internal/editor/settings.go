@@ -97,10 +97,9 @@ func (e *Editor) setProgram(arg string) bool {
 }
 
 // Configure applies a configuration file. Each line holds settings, written as
-// they are for ":set", or a command that maps keys or chooses a language
-// server. "#" starts a comment, but not after a mapping, which may be about
-// that key. A line with a mistake
-// doesn't stop the others; the first mistake is returned.
+// they are for ":set", or a command that maps keys or is about language servers.
+// "#" starts a comment, but not after a mapping, which may be about that key. A
+// line with a mistake doesn't stop the others; the first mistake is returned.
 func (e *Editor) Configure(config string) error {
 	defer e.info("")
 	var first error
@@ -120,7 +119,7 @@ func (e *Editor) Configure(config string) error {
 		}
 		line, _, _ = strings.Cut(line, "#")
 		args := strings.Fields(line)
-		if len(args) > 1 && args[0] == "lsp" && syntax.Named(args[1]) != nil { // on its own it's a setting
+		if len(args) > 1 && args[0] == "lsp" && (args[1] == "allow" || syntax.Named(args[1]) != nil) { // on its own it's a setting
 			run(line)
 			continue
 		}

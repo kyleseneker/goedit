@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,7 +21,7 @@ import (
 // programs are the language servers to try for each language, best first.
 var programs = map[string][]lsp.Program{
 	"go":   {{Command: []string{"gopls"}, Install: "go install golang.org/x/tools/gopls@latest"}},
-	"rust": {{Command: []string{"rust-analyzer"}, Install: "rustup component add rust-analyzer"}},
+	"rust": {{Command: []string{"rust-analyzer"}, Install: "rustup component add rust-analyzer", Runs: "It runs the project's build scripts and macros."}},
 	"c":    {{Command: []string{"clangd"}, Install: "https://clangd.llvm.org/installation"}},
 	"python": {
 		{Command: []string{"pyright-langserver", "--stdio"}, Install: "npm install -g pyright"},
@@ -28,16 +29,17 @@ var programs = map[string][]lsp.Program{
 		{Command: []string{"pylsp"}, Install: `pip install "python-lsp-server[all]"`},
 	},
 	"javascript": {
-		{Command: []string{"typescript-language-server", "--stdio"}, Install: "npm install -g typescript-language-server typescript@6"},
+		{Command: []string{"typescript-language-server", "--stdio"}, Install: "npm install -g typescript-language-server typescript@6",
+			Runs: "It runs the TypeScript in the project's node_modules, if there is one."},
 		{Command: []string{"tsc", "--lsp", "--stdio"}, Install: "npm install -g typescript"}, // from version 7, which the other can't use
 	},
 	"java": {{
-		Command: []string{"jdtls"}, Install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls",
+		Command: []string{"jdtls"}, Install: "https://github.com/eclipse-jdtls/eclipse.jdt.ls", Runs: "It runs the project's Gradle build files.",
 		Options: json.RawMessage(`{"settings":{"java":{"signatureHelp":{"enabled":true}}}}`),
 	}},
 	"ruby": {
-		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp", Lags: true},
-		{Command: []string{"solargraph", "stdio"}, Install: "gem install solargraph"},
+		{Command: []string{"ruby-lsp"}, Install: "gem install ruby-lsp", Runs: "It runs the project's Gemfile.", Lags: true},
+		{Command: []string{"solargraph", "stdio"}, Install: "gem install solargraph", Runs: "It runs the project's gemspec files."},
 	},
 	"lua":        {{Command: []string{"lua-language-server"}, Install: "https://luals.github.io"}},
 	"shell":      {{Command: []string{"bash-language-server", "start"}, Install: "npm install -g bash-language-server"}},
@@ -72,7 +74,7 @@ func (e *Editor) programs(language string) []lsp.Program {
 // chooseServer makes a program the server for a language. For one that is known,
 // the arguments can be left out.
 func (e *Editor) chooseServer(language string, command []string) {
-	p := lsp.Program{Command: command}
+	p := lsp.Program{Command: command, Runs: unknownServer}
 	for _, all := range programs {
 		for _, known := range all {
 			if known.Name() == p.Name() {
@@ -118,6 +120,8 @@ type document struct {
 type absence struct {
 	what string // in a few words
 	why  string // what the server had to say, if it was there at all
+	// untrusted means that it is there, and only has to be allowed.
+	untrusted bool
 }
 
 type textChange struct {
@@ -155,8 +159,7 @@ func (e *Editor) serverFor(f *File) *server {
 	if all == nil {
 		return nil
 	}
-	path, _ := filepath.Abs(f.Path)
-	root := project.Root(filepath.Dir(path))
+	root := f.root()
 	for _, s := range e.servers {
 		// Files from outside any project, such as those of a library, are
 		// left to a server that is already there.
@@ -166,9 +169,9 @@ func (e *Editor) serverFor(f *File) *server {
 	}
 	s := &server{name: all[0].Name(), language: language, root: root, doing: map[string]string{}}
 	e.servers = append(e.servers, s)
-	start := e.StartServer
+	start, find := e.StartServer, e.finder(root)
 	e.background(func() func() {
-		name, ready, err := launch(start, all, root, func(method string, params json.RawMessage) any {
+		name, ready, err := launch(start, find, all, root, func(method string, params json.RawMessage) any {
 			return e.hear(s, method, params)
 		})
 		return func() { e.started(s, name, ready, err) }
@@ -177,11 +180,12 @@ func (e *Editor) serverFor(f *File) *server {
 }
 
 // launch starts the first of several servers that is installed and works. If
-// there is none, the error is about the best one.
-func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.Program, root string, handle lsp.Handler) (name string, ready *lsp.Server, err error) {
+// there is none, the error is about the best one. Unless find is nil, that only
+// looks for those that could run code from the project.
+func launch(start func([]string, string) (io.ReadWriteCloser, error), find func([]string) error, all []lsp.Program, root string, handle lsp.Handler) (name string, ready *lsp.Server, err error) {
 	err = exec.ErrNotFound
 	for _, p := range all {
-		s, failed := connect(start, p, root, handle)
+		s, failed := connect(start, find, p, root, handle)
 		if failed == nil {
 			return p.Name(), s, nil
 		}
@@ -192,7 +196,10 @@ func launch(start func([]string, string) (io.ReadWriteCloser, error), all []lsp.
 	return name, nil, err
 }
 
-func connect(start func([]string, string) (io.ReadWriteCloser, error), p lsp.Program, root string, handle lsp.Handler) (*lsp.Server, error) {
+func connect(start func([]string, string) (io.ReadWriteCloser, error), find func([]string) error, p lsp.Program, root string, handle lsp.Handler) (*lsp.Server, error) {
+	if find != nil && p.Runs != "" {
+		return nil, cmp.Or(find(p.Command), error(untrusted{p.Runs}))
+	}
 	stream, err := start(p.Command, root)
 	if err != nil {
 		return nil, err
@@ -204,15 +211,19 @@ func connect(start func([]string, string) (io.ReadWriteCloser, error), p lsp.Pro
 
 func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
 	_, chosen := e.chosen[s.language]
+	var why untrusted
 	switch {
+	case errors.As(err, &why):
+		e.distrust(s, name, why)
+		return
 	case errors.Is(err, exec.ErrNotFound) && chosen:
-		e.loseServer(s, absence{name + " isn't installed", err.Error()})
+		e.loseServer(s, absence{what: name + " isn't installed", why: err.Error()})
 		return
 	case errors.Is(err, exec.ErrNotFound): // not having one is fine
 		e.dropServer(s, absence{what: "No language server is installed for this file"})
 		return
 	case err != nil:
-		e.loseServer(s, absence{name + " didn't start", err.Error()})
+		e.loseServer(s, absence{what: name + " didn't start", why: err.Error()})
 		return
 	case !slices.Contains(e.servers, s): // it was stopped in the meantime
 		ready.Stop()
@@ -221,7 +232,7 @@ func (e *Editor) started(s *server, name string, ready *lsp.Server, err error) {
 	s.name, s.Server = name, ready
 	go func() {
 		<-ready.Done()
-		e.tasks <- func() { e.loseServer(s, absence{name + " stopped", ready.Err().Error()}) }
+		e.tasks <- func() { e.loseServer(s, absence{what: name + " stopped", why: ready.Err().Error()}) }
 	}()
 }
 
@@ -272,16 +283,22 @@ func (e *Editor) stopServers(of func(language string) bool) {
 	}
 }
 
-// serverCommand is ":lsp", which says what is running, ":lsp restart", and
-// ":lsp python pylsp", which chooses the server for a language.
+// serverCommand is ":lsp", which says what is running, ":lsp restart",
+// ":lsp allow" and ":lsp disallow", and ":lsp python pylsp", which chooses the
+// server for a language.
 func serverCommand(e *Editor, v *View, x exCommand) {
 	words := strings.Fields(x.arg)
+	first, rest, _ := strings.Cut(x.arg, " ")
 	switch s := v.doc.server; {
+	case first == "allow":
+		e.allow(v, strings.TrimSpace(rest))
+	case x.arg == "disallow":
+		e.disallow(v)
 	case x.arg == "restart":
 		e.Close()
 		e.info("Restarting")
 	case len(words) == 1:
-		e.fail("Usage: :lsp, :lsp restart, :lsp python pylsp")
+		e.fail("Usage: :lsp, :lsp restart, :lsp allow, :lsp python pylsp")
 	case len(words) > 1 && (syntax.Named(words[0]) == nil || words[0] == "text"):
 		e.fail("Unknown file type: " + words[0])
 	case len(words) > 1:
@@ -319,6 +336,9 @@ func (e *Editor) explainAbsence(f *File) []PopupLine {
 			all = append(all, PopupLine{Text: strings.TrimSpace(line)})
 		}
 		all = append(all, PopupLine{})
+	}
+	if f.doc.absent.untrusted {
+		return append(all, PopupLine{Text: "If you trust what is in " + tidy(f.root()) + ","}, PopupLine{Text: ":lsp allow starts it."})
 	}
 	var install []PopupLine
 	for _, p := range e.programs(f.language.Name) {

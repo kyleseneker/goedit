@@ -11,9 +11,10 @@ import (
 
 // Memory is what goedit remembers from one time to the next.
 type Memory struct {
-	Files   []Place             `json:"files"`           // the one used last is at the end
-	History map[string][]string `json:"history"`         // by what it was typed after, the latest at the end
-	Marks   map[string]Place    `json:"marks,omitempty"` // by name; one without a path is there no longer
+	Files   []Place             `json:"files"`             // the one used last is at the end
+	History map[string][]string `json:"history"`           // by what it was typed after, the latest at the end
+	Marks   map[string]Place    `json:"marks,omitempty"`   // by name; one without a path is there no longer
+	Allowed map[string]bool     `json:"allowed,omitempty"` // the projects that language servers may run code from
 }
 
 // Place is where the cursor was in a file, counting lines from 0 and bytes
@@ -60,6 +61,14 @@ func (m *Memory) Mark(name string, p Place) {
 	m.Marks[name] = p
 }
 
+// Allow has language servers run code from a project, or no longer.
+func (m *Memory) Allow(root string, ok bool) {
+	if m.Allowed == nil {
+		m.Allowed = map[string]bool{}
+	}
+	m.Allowed[root] = ok
+}
+
 func latest[T any](all []T, one T, most int, same func(T) bool) []T {
 	all = append(slices.DeleteFunc(slices.Clone(all), same), one)
 	return all[max(0, len(all)-most):]
@@ -80,6 +89,11 @@ func (m *Memory) Add(later Memory) {
 			delete(m.Marks, name)
 		}
 	}
+	for root, ok := range later.Allowed {
+		if m.Allow(root, ok); !ok {
+			delete(m.Allowed, root)
+		}
+	}
 }
 
 func (s *Store) memory() string { return filepath.Join(s.dir, "memory.json") }
@@ -98,7 +112,10 @@ func (s *Store) Remember(m Memory) error {
 	m.Files = slices.DeleteFunc(slices.Clone(m.Files), func(p Place) bool { return s.temporary(p.Path) })
 	m.Marks = maps.Clone(m.Marks)
 	maps.DeleteFunc(m.Marks, func(_ string, p Place) bool { return p.Path != "" && s.temporary(p.Path) })
-	if s.off || len(m.Files) == 0 && len(m.History) == 0 && len(m.Marks) == 0 {
+	// Anyone could make the same folder again, and put something else in it.
+	m.Allowed = maps.Clone(m.Allowed)
+	maps.DeleteFunc(m.Allowed, func(root string, _ bool) bool { return s.temporary(root) })
+	if s.off || len(m.Files) == 0 && len(m.History) == 0 && len(m.Marks) == 0 && len(m.Allowed) == 0 {
 		return nil
 	}
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {

@@ -155,6 +155,7 @@ If the keys end in the middle of something, `Esc` is pressed for you.
 | `:unmap` `:nunmap` `:vunmap` `:iunmap` | | Drop a mapping |
 | `:noh` | `:nohlsearch` | Stop highlighting matches until the next search |
 | `:lsp` | | Say which [language server](code.md) this file has, or why it has none; `:lsp restart` starts it again |
+| `:lsp allow` | | Let language servers [run code from this project](code.md#allowing-a-project); `:lsp disallow` takes that back |
 | `:lsp python pylsp` | | Use [another language server](code.md#using-another-server) for a file type |
 
 ## Help

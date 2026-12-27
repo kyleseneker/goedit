@@ -145,7 +145,8 @@ func here(t *testing.T) string {
 	return lsp.URI(dir)
 }
 
-// serve makes a fake server the only one there is, whatever the language.
+// serve makes a fake server the only one there is, whatever the language. The
+// project is trusted.
 func serve(t *testing.T, e *Editor, a answers) *fakeServer {
 	t.Helper()
 	s := &fakeServer{t: t, answers: a, texts: map[string]string{}}
@@ -161,6 +162,7 @@ func serve(t *testing.T, e *Editor, a answers) *fakeServer {
 		s.Conn = lsp.NewConn(server, s.handle)
 		return client, nil
 	}
+	e.trusted = []string{realPath(".")}
 	t.Cleanup(e.Close)
 	return s
 }
@@ -428,9 +430,9 @@ func TestChosenPrograms(t *testing.T) {
 		language, command string
 		want              lsp.Program
 	}{
-		{"ruby", "/opt/bin/ruby-lsp", lsp.Program{Command: []string{"/opt/bin/ruby-lsp"}, Install: "gem install ruby-lsp", Lags: true}},
+		{"ruby", "/opt/bin/ruby-lsp", lsp.Program{Command: []string{"/opt/bin/ruby-lsp"}, Install: "gem install ruby-lsp", Runs: programs["ruby"][0].Runs, Lags: true}},
 		{"html", "vscode-html-language-server", vscode("html")},
-		{"python", "ruff server", lsp.Program{Command: []string{"ruff", "server"}}},
+		{"python", "ruff server", lsp.Program{Command: []string{"ruff", "server"}, Runs: unknownServer}},
 	}
 	for _, tt := range tests {
 		e.Execute("lsp " + tt.language + " " + tt.command)
@@ -457,6 +459,7 @@ func TestUnserved(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := workspace(t)
 			e.StartServer = func([]string, string) (io.ReadWriteCloser, error) { return nil, exec.ErrNotFound }
+			e.FindServer = func([]string) error { return exec.ErrNotFound }
 			if err := e.Open(tt.file); err != nil {
 				t.Fatal(err)
 			}
@@ -852,6 +855,7 @@ func TestRealServers(t *testing.T) {
 				}
 				return lsp.Stream(command, dir)
 			}
+			e.Execute("lsp allow .")
 			t.Cleanup(e.Close)
 			t.Cleanup(func() {
 				if msg, _ := e.Message(); t.Failed() {

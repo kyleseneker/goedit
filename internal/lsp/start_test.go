@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -256,6 +258,21 @@ func TestErr(t *testing.T) {
 	}()
 	if _, err := Connect(t.Context(), here, "/x", Program{}, nil); err != ErrClosed {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestFind(t *testing.T) {
+	tests := []struct {
+		name string
+		want error
+	}{
+		{os.Args[0], nil},
+		{"goedit-no-such-program", exec.ErrNotFound},
+	}
+	for _, tt := range tests {
+		if err := Find([]string{tt.name, "--stdio"}); !errors.Is(err, tt.want) {
+			t.Errorf("%s: got %v, want %v", tt.name, err, tt.want)
+		}
 	}
 }
 

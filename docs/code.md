@@ -6,7 +6,7 @@ everywhere. The knowledge comes from a language server, which is a separate prog
 ## Setting Up
 
 Install the server for your language, and make sure your shell can find it. goedit starts it when you open a file that
-needs it, so there's nothing to configure.
+needs it, so there's nothing to configure. Some also need you to [allow the project](#allowing-a-project).
 
 | Language | Server | To Install It |
 |----------|--------|---------------|
@@ -36,14 +36,34 @@ to format. Of those for Python, only `pylsp` formats.
 `:lsp` says which server a file has. If there's none, it says why, and what to install. After that, `:lsp restart` starts
 it. That also helps if one stops or gets confused.
 
-## Projects From Someone Else
+## Allowing a Project
 
-Some servers run code that comes with a project. Opening a Rust file, for example, has `rust-analyzer` run the project's
-build scripts, and `typescript-language-server` uses the TypeScript in its `node_modules` if there is one.
+Some servers run code that comes with a project, so opening a file could run something that you've never looked at.
+goedit doesn't start those until you allow it:
 
-To look at code that you don't trust, put `set nolsp` in your [config file](configuration.md#config-file), or type
-`:set nolsp` before you open anything. goedit itself never runs anything from a project unless you ask it to, as with
-`:make`.
+| Server | What It Runs |
+|--------|--------------|
+| `rust-analyzer` | Build scripts and macros |
+| `typescript-language-server` | The TypeScript in `node_modules`, if there is one |
+| `jdtls` | Gradle build files |
+| `ruby-lsp` | The `Gemfile` |
+| `solargraph` | Gemspec files |
+| One that's not in the table above | goedit can't tell |
+
+When you open a file that needs one of them, goedit says that it could run the project's code. If you trust the project,
+type `:lsp allow`. goedit remembers that, so you only do it once for each project. `:lsp disallow` takes it back.
+
+To allow everything in a folder, such as the one where you keep your own projects, put it in your
+[config file](configuration.md#config-file):
+
+```sh
+lsp allow ~/code
+```
+
+The other servers start without that. Once you've allowed a project, it stays allowed when its code changes, such as after
+`git pull`. For projects in the system's temporary folders, and with `noremember`, that only lasts until you quit.
+
+goedit itself never runs anything from a project unless you ask it to, as with `:make`.
 
 ## Using Another Server
 

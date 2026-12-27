@@ -95,7 +95,9 @@ func TestConfigure(t *testing.T) {
 		{"mappings to list", "nmap Y y$\nnmap", usual, ""},
 		{"language servers", "lsp python ruff server # quick\nnolsp", with(func(s *Settings) { s.Servers = false }), ""},
 		{"the setting of that name", "nolsp\nlsp et", with(func(s *Settings) { s.ExpandTab = true }), ""},
-		{"half a language server", "et\nlsp python", with(func(s *Settings) { s.ExpandTab = true }), "line 2: Usage: :lsp, :lsp restart, :lsp python pylsp"},
+		{"half a language server", "et\nlsp python", with(func(s *Settings) { s.ExpandTab = true }), "line 2: Usage: :lsp, :lsp restart, :lsp allow, :lsp python pylsp"},
+		{"projects to trust", "lsp allow ~/code\net", with(func(s *Settings) { s.ExpandTab = true }), ""},
+		{"no project to trust", "lsp allow", usual, "line 1: No file name"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

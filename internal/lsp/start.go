@@ -45,6 +45,7 @@ func (s *Server) CanResolve(capability string) bool {
 type Program struct {
 	Command  []string
 	Install  string // a command that does that, or a page that says how
+	Runs     string // what it runs that comes with a project, if it does
 	Snippets bool   // it only has suggestions for those who can take snippets
 	Options  any    // what it needs to hear at the start
 	// Settings is the answer when it asks what the user has set, whatever it
@@ -57,6 +58,12 @@ type Program struct {
 
 // Name returns what to call the program.
 func (p Program) Name() string { return filepath.Base(p.Command[0]) }
+
+// Find returns an error if there is no such program to run.
+func Find(command []string) error {
+	_, err := exec.LookPath(command[0])
+	return err
+}
 
 // Stream runs a program, and returns a stream to its input and from its output.
 // Closing the stream ends the program. If the program fails, reading returns

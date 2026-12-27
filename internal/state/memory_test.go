@@ -82,14 +82,16 @@ func TestRemember(t *testing.T) {
 		then []Memory
 		want string
 	}{
-		{"nothing", nil, "{[] map[] map[]}"},
-		{"nothing new", []Memory{{}}, "{[] map[] map[]}"},
-		{"once", []Memory{a}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[]}"},
-		{"and nothing new", []Memory{a, {}}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[]}"},
-		{"and more", []Memory{a, {Files: []Place{{"/a", 5, 6}}, History: map[string][]string{":": {"w", "x"}}}}, "{[{/b 3 4} {/a 5 6}] map[/:[é<&>] ::[q w x]] map[]}"},
-		{"only history", []Memory{{History: map[string][]string{":": {"w"}}}}, "{[] map[::[w]] map[]}"},
-		{"marks", []Memory{marks("A /a B /b"), marks("B /c C /d")}, "{[] map[] map[A:{/a 0 0} B:{/c 0 0} C:{/d 0 0}]}"},
-		{"a mark taken away", []Memory{marks("A /a B /b"), marks("B ")}, "{[] map[] map[A:{/a 0 0}]}"},
+		{"nothing", nil, "{[] map[] map[] map[]}"},
+		{"nothing new", []Memory{{}}, "{[] map[] map[] map[]}"},
+		{"once", []Memory{a}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[] map[]}"},
+		{"and nothing new", []Memory{a, {}}, "{[{/a 1 2} {/b 3 4}] map[/:[é<&>] ::[w q]] map[] map[]}"},
+		{"and more", []Memory{a, {Files: []Place{{"/a", 5, 6}}, History: map[string][]string{":": {"w", "x"}}}}, "{[{/b 3 4} {/a 5 6}] map[/:[é<&>] ::[q w x]] map[] map[]}"},
+		{"only history", []Memory{{History: map[string][]string{":": {"w"}}}}, "{[] map[::[w]] map[] map[]}"},
+		{"marks", []Memory{marks("A /a B /b"), marks("B /c C /d")}, "{[] map[] map[A:{/a 0 0} B:{/c 0 0} C:{/d 0 0}] map[]}"},
+		{"projects", []Memory{allowed("/a", true), allowed("/b", true)}, "{[] map[] map[] map[/a:true /b:true]}"},
+		{"a project taken away", []Memory{allowed("/a", true), allowed("/b", true), allowed("/a", false)}, "{[] map[] map[] map[/b:true]}"},
+		{"a mark taken away", []Memory{marks("A /a B /b"), marks("B ")}, "{[] map[] map[A:{/a 0 0}] map[]}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,6 +106,26 @@ func TestRemember(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Anyone can make a folder where the temporary ones are, once it is gone.
+func TestRememberNoTemporaryProject(t *testing.T) {
+	s := store(t, t.TempDir())
+	s.temps = []string{filepath.FromSlash("/tmp")}
+	for _, root := range []string{"/tmp/a", "/home/a"} {
+		if err := s.Remember(allowed(filepath.FromSlash(root), true)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := s.Recall().Allowed; len(got) != 1 || !got[filepath.FromSlash("/home/a")] {
+		t.Errorf("remembers %v", got)
+	}
+}
+
+func allowed(root string, ok bool) Memory {
+	var m Memory
+	m.Allow(root, ok)
+	return m
 }
 
 // marks makes a memory out of names and paths.

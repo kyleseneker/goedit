@@ -64,6 +64,15 @@ goedit --version
 
 If it can't, add Go's bin folder to your `PATH`. It's `$(go env GOPATH)/bin`, unless you've set `GOBIN`.
 
+## What Isn't Released Yet
+
+These pages describe the newest commit. It has something that v0.6.2 doesn't:
+
+- Language servers that run a project's code wait until you [allow the project](code.md#allowing-a-project). v0.6.2 starts
+  them right away.
+
+To get it now, install `@main` or build from source.
+
 ## From Source
 
 ```bash
