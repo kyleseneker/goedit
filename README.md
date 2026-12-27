@@ -112,6 +112,8 @@ where to make a change. `GOEDIT_SERVERS=gopls,clangd make test` also tries out t
 
 If a key, command, or setting changes, its page in `docs/` should change with it.
 
+If you found a way to make goedit do harm, please [report it privately](SECURITY.md).
+
 Pushing a version tag such as `v0.1.0` tests, builds, and publishes a [release](.goreleaser.yaml). `make snapshot` builds
 the same files without publishing them, and needs [GoReleaser](https://goreleaser.com/install/).
 
