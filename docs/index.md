@@ -54,4 +54,6 @@ goedit starts in Normal mode. Commands there combine: `d` deletes, `w` moves by 
 | [Architecture](architecture.md) | The packages, and how a key press becomes a change |
 
 These docs follow [main](https://github.com/kyleseneker/goedit), which can be ahead of the
-[latest release](https://github.com/kyleseneker/goedit/releases/latest).
+[latest release](https://github.com/kyleseneker/goedit/releases/latest). The
+[changelog](https://github.com/kyleseneker/goedit/blob/main/CHANGELOG.md) lists what changed in each version, and what
+isn't released yet.

@@ -83,6 +83,7 @@ nav:
       - Commands: commands.md
       - Differences from Vim: vim-differences.md
       - What Stays the Same: stability.md
+      - Changelog: https://github.com/kyleseneker/goedit/blob/main/CHANGELOG.md
   - Internals:
       - How Saving Works: saving.md
       - Architecture: architecture.md

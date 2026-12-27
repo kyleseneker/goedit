@@ -1,0 +1,251 @@
+# Changelog
+
+What changed in each version of goedit, newest first. Each version links to its release, which has the downloads and, from
+v0.2.0 on, longer notes.
+
+## [Unreleased]
+
+### New
+
+- [What Stays the Same](docs/stability.md) says what you can count on from version 1.0 on: keys, commands, and your config
+  file keep working, and you can go back to an older 1.x.
+- [SECURITY.md](SECURITY.md) says how to report a security problem in private.
+
+### Changed
+
+- Language servers that can run a project's code wait until you allow the project with `:lsp allow`. These are
+  `rust-analyzer`, `typescript-language-server`, `jdtls`, `ruby-lsp`, `solargraph`, and any that goedit doesn't know. A
+  line such as `lsp allow ~/code` in the config file allows everything in a folder.
+  [More](docs/code.md#allowing-a-project)
+
+### Security
+
+- The name of a file could still run a command where `%` stood for it in `:!`, inside backticks or inside a `$(…)` within
+  double quotes.
+
+### Fixed
+
+- `:w|q` saved to a file called `|q`, and `:w >>name` to one called `>>name`. Both now say what's wrong and save nothing.
+- Saving keeps a file's access list and creation date on macOS and Windows, and its hard links on Windows.
+- Saving works for a file that no other can take the place of, such as one that's mounted into a container by itself.
+- Copying and pasting on Windows keeps every character, and no longer adds a line break.
+- A program that doesn't hand over what you copied in it no longer hangs goedit. It gives up after five seconds.
+- Language servers hear about files that other programs change, so what they say keeps up after `git pull`, for one.
+- `:b` with the whole name of a file goes there, even if the name is also a part of another one's.
+- When many goedits ended at once on a slow disk, some lost the places, commands, and searches they should remember.
+
+## [v0.6.2] - 2026-12-26
+
+This version comes from a security review, so please don't stay on an older one.
+
+### Security
+
+- Opening a folder of a cloned repository could run a command from it, through a second repository hidden inside. So could
+  staging a change, or asking who last changed a line.
+- On Windows, a program in the project's folder, such as a `git.bat`, could run in place of the real one.
+- Saving in a folder that other users can write to could create or change other files of yours. `:w` now stops if the path
+  leads to another file than when you opened it, and `:w!` saves there anyway.
+- The name of a file could run a command when `%` stood for it in `:!`, in fish, csh, and tcsh. `Tab` after `:!` could
+  put in such names in any shell.
+- Searching and replacing in the whole project followed symlinks to files outside of it.
+- The Go that built earlier versions had a known hole that goedit could reach.
+- File names could send escape codes to the terminal in error messages, an odd answer from a language server could end
+  goedit, some lines took ages to color, and goedit used a state folder even if it belonged to someone else.
+
+### New
+
+- Each download comes with a record of where and from what it was built, which
+  `gh attestation verify <file> --repo kyleseneker/goedit` checks.
+
+### Changed
+
+- On Windows, running a program in the current folder takes `.\build`, as in PowerShell.
+- On a Mac, goedit needs macOS 13 or later.
+
+### Fixed
+
+- The first key typed after `:!` or `Ctrl-Z` got lost now and then.
+- When a language server changes a file that you aren't looking at, goedit says which.
+
+## [v0.6.1] - 2026-12-26
+
+### New
+
+- `brew install kyleseneker/tap/goedit` installs goedit on macOS and Linux.
+
+### Fixed
+
+- Accents and other characters beyond plain English letters can be typed and seen whatever the system's language is set to.
+  With `C` or `POSIX`, as on many servers, typing `é` did nothing, and one in a file showed as `?`.
+
+## [v0.6.0] - 2026-12-26
+
+Build, test, and commit without leaving goedit.
+
+### New
+
+- `:test` and `:make`, or `Space` `t` and `Space` `m`, run your tests or a build while you go on editing. `]q` goes through
+  what failed, and `testprg` and `makeprg` set the command.
+- `:!` runs any other command. `%` in it stands for the current file.
+- `!` sends lines through a command, as in `!ip` and then `sort`, or `:%!jq .`. `:r !` puts in what a command prints, and
+  `:w !` gives it your text.
+- `Space` `g` stages the change under the cursor, and `Space` `w` shows who last changed a line, and why.
+- `Space` `R` replaces in the whole project, after showing you every change.
+
+### Changed
+
+- One `u` takes back everything that a macro or a key mapping did, as in Vim, instead of one change at a time.
+
+### Fixed
+
+- A crash when a macro deleted lines and then used `L`.
+- In a macro, `H`, `M`, `L`, `Ctrl-E`, and `Ctrl-Y` went by what was on the screen before it started.
+- An edit from a language server that came between a letter and its accent went wrong.
+- The `Space` menu left keys out in a short terminal.
+
+## [v0.5.0] - 2026-12-26
+
+The Vim keys and commands that people miss when they're not there.
+
+### New
+
+- `gq` fills paragraphs of text, comments, and Markdown lists, up to `textwidth`.
+- `=` indents code by the brackets around it.
+- Commands for lines: `:g`, `:sort`, `:m`, `:t`, `:j`, `:pu`, `:r`, and `:w` with a range.
+- `gn` selects the next match, so `cgn` and then `.` changes matches one by one. `&` and `g&` repeat the last `:s`.
+- Macros are text in registers, so you can paste one, change it, and copy it back. `:reg` shows them all.
+- Marks with capital letters go from one file to another, `g;` and `g,` go through your last changes, and `gi` carries on
+  typing where you stopped.
+- `gf` opens the file named under the cursor, and `Ctrl-^` goes back.
+- Windows can change size and move to an edge of the screen, and `:new` splits off an empty one.
+- `:sav` saves under another name, `:up` saves only if something changed, `:f` shows the file's name, and `:cq` quits with
+  an error, which calls off a `git commit`.
+- While typing: `Ctrl-R`, `Ctrl-O`, `Ctrl-T`, `Ctrl-D`, and `Ctrl-V`.
+- Sentences and tags as text objects, and `(` and `)` to move by sentences.
+- `[{` and its kin, `50%`, `g*` and `g#`, and `Ctrl-]`.
+
+### Fixed
+
+- A crash when `.` repeated a change that had a `.` typed in it while selecting.
+- A crash when a closing bracket was typed before an accent.
+- `j` went one column to the right after you had deleted the end of a line.
+- goedit guessed a file's indentation from the text in its strings, not only from its code.
+- Colors in Rust's raw strings, in templates inside templates, and in tags that end after a bracket.
+- A window can be split as long as the ones beside it have room to give.
+
+### Faster
+
+- Joining thousands of lines with `J` is instant. 20,000 lines took 8 seconds.
+
+## [v0.4.0] - 2026-12-26
+
+Code help that works in every language the docs list.
+
+### New
+
+- goedit remembers where you were in your files, and your last commands and searches. `noremember` turns that off.
+- `Space` `o` lists recent files.
+- `:map` and its kin make some keys stand for others, for now or in the config file.
+- What a function takes shows as you type a call.
+- Suggestions and formatting for CSS, HTML, and JSON.
+- TypeScript 7 works, with the server that comes with it.
+- A line such as `lsp python ruff server` in the config file chooses another language server.
+- `:lsp` says why there is no language server, and how to install one.
+
+### Fixed
+
+- Formatting changed the file's own indentation, from two spaces to four.
+- Mistakes in CSS didn't show, and those in Ruby didn't keep up with what you typed.
+- Renaming with `pylsp` or `jdtls` showed a whole file as one change, and formatting with them moved the cursor.
+- `gd` showed a list if the server gave the same place twice.
+- The docs left out the parts of `pylsp` that find mistakes. `pip install "python-lsp-server[all]"` installs them.
+
+## [v0.3.0] - 2026-12-25
+
+Not losing work to a power cut, a crash, or another program.
+
+### New
+
+- goedit keeps copies of unsaved text while you type, and `:recover` brings it back after a crash or a power cut.
+  `norecovery` turns the copies off.
+- A file that another program changed is read again when you come back to goedit, unless you have unsaved changes in it.
+- `:diff` marks how your text differs from what's on disk, or from another file.
+- New lines are indented by the brackets around them, and after a colon in Python and YAML. `nosmartindent` turns that off.
+- `Ctrl-A` and `Ctrl-X` change numbers, and `g` `Ctrl-A` numbers a list.
+- `R` types over text.
+
+### Changed
+
+- `u` brings back the changes that `:e!` dropped.
+
+## [v0.2.0] - 2026-12-24
+
+Working on a whole project.
+
+### New
+
+- `goedit .` opens a folder, and lists its files to choose from.
+- `:help` finds any key, command, or setting, and opens the page about it.
+- `]q` and `[q` step through the results of a search, a name's uses, or a list of problems.
+- Before a rename changes several files, you see every place. `Space` `u` undoes it in all of them.
+- The `c` flag, as in `:%s/old/new/gc`, asks about each match.
+- Marks beside the line numbers show what you've changed since you last staged or committed it, and you can take back each
+  change.
+- `gc` comments lines out and back in.
+- New files are indented the way their language usually is.
+
+### Changed
+
+- Searching the project covers changes that you haven't saved.
+- `Enter` in a list that's still loading waits for the best match, instead of closing the list.
+
+### Fixed
+
+- Renaming in a file opened through a symlinked folder could garble the new name.
+- A file could be opened twice, through a symlink or with different capitals in its name.
+- Finding files by name works with accents and other alphabets.
+- Paths show forward slashes on Windows, so typing `sub/file` finds it.
+- A folder named `~` inside a project was taken for your home folder.
+
+### Faster
+
+- Typing in very long lines, in long runs of Chinese or Japanese text, and in very large files that Git tracks.
+
+## [v0.1.1] - 2026-12-24
+
+### Fixed
+
+- `:w` could save over another program's change if that had left the file's size and time as they were.
+- With `formatonsave`, `:w` saves what was there when you typed it, even if you type on or close the file before the
+  language server is done.
+- A language server's changes to several files are made in all of them or in none.
+- `:s` refuses flags that it doesn't know. With `c`, which asks first in Vim, it replaced everything without asking.
+- With `NO_COLOR` set, colored text looked as if it were selected.
+
+## [v0.1.0] - 2026-12-24
+
+The first release, for macOS, Linux, Windows, and FreeBSD.
+
+### New
+
+- Vim's everyday keys: operators, motions, text objects, counts, registers, marks, macros, and undo, and selecting
+  characters, lines, or a block.
+- Searching with Go's patterns, and replacing with `:s`.
+- Several open files, and split windows.
+- A `Space` menu that finds files by a few letters, and searches the whole project as you type.
+- Help from language servers: mistakes, definitions, suggestions, renaming, and formatting.
+- Colors for 20 kinds of file, from your terminal's own theme.
+- Long lines that wrap between words.
+- An optional config file, and indentation that follows each file's own.
+- Saving that swaps a finished file into place where it can, and rescues unsaved text in a crash.
+
+[Unreleased]: https://github.com/kyleseneker/goedit/compare/v0.6.2...main
+[v0.6.2]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.2
+[v0.6.1]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.1
+[v0.6.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.0
+[v0.5.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.5.0
+[v0.4.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.4.0
+[v0.3.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.3.0
+[v0.2.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.2.0
+[v0.1.1]: https://github.com/kyleseneker/goedit/releases/tag/v0.1.1
+[v0.1.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.1.0

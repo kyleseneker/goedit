@@ -104,6 +104,7 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 | [What Stays the Same](docs/stability.md) | What you can count on from version 1.0 on |
 | [How Saving Works](docs/saving.md) | What goedit does to avoid losing or altering a file |
 | [Architecture](docs/architecture.md) | The packages, and how a key press becomes a change |
+| [Changelog](CHANGELOG.md) | What changed in each version |
 
 ## Contributing
 
@@ -111,7 +112,8 @@ paragraph. Doubling it acts on lines: `dd`, `yy`.
 need Python 3.11 or later, and titles and headings in `docs/` use title case. [Architecture](docs/architecture.md) shows
 where to make a change. `GOEDIT_SERVERS=gopls,clangd make test` also tries out those language servers.
 
-If a key, command, or setting changes, its page in `docs/` should change with it.
+If a key, command, or setting changes, its page in `docs/` should change with it. Anything that people who use goedit would
+notice also gets a line under "Unreleased" in the [changelog](CHANGELOG.md).
 
 If you found a way to make goedit do harm, please [report it privately](SECURITY.md).
 
