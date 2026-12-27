@@ -10,11 +10,14 @@ import (
 )
 
 // Memory is what goedit remembers from one time to the next.
+//
+// Older and newer versions share the file that it is in, so what a field means
+// can't change. Anything new gets a field of its own, which older ones keep.
 type Memory struct {
-	Files   []Place             `json:"files"`             // the one used last is at the end
-	History map[string][]string `json:"history"`           // by what it was typed after, the latest at the end
-	Marks   map[string]Place    `json:"marks,omitempty"`   // by name; one without a path is there no longer
-	Allowed map[string]bool     `json:"allowed,omitempty"` // the projects that language servers may run code from
+	Files   []Place             `json:"files"`   // the one used last is at the end
+	History map[string][]string `json:"history"` // by what it was typed after, the latest at the end
+	Marks   map[string]Place    `json:"marks"`   // by name; one without a path is there no longer
+	Allowed map[string]bool     `json:"allowed"` // the projects that language servers may run code from
 }
 
 // Place is where the cursor was in a file, counting lines from 0 and bytes
@@ -135,6 +138,14 @@ func (s *Store) Remember(m Memory) error {
 	}
 	all := s.Recall()
 	all.Add(m)
-	data, _ := json.MarshalIndent(all, "", "\t") // which works for any text
+	// These can't fail for what is in there. The fields that this version
+	// doesn't know are the ones that stay as they are.
+	fields := map[string]json.RawMessage{}
+	if data, err := os.ReadFile(s.memory()); err == nil {
+		_ = json.Unmarshal(data, &fields)
+	}
+	known, _ := json.Marshal(all)
+	_ = json.Unmarshal(known, &fields)
+	data, _ := json.MarshalIndent(fields, "", "\t")
 	return replace(s.memory(), s.memory()+".tmp", append(data, '\n'))
 }

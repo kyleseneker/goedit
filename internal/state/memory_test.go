@@ -198,6 +198,36 @@ func TestRememberFails(t *testing.T) {
 	}
 }
 
+// Someone may go back to an older version for a while. It keeps what a newer one
+// remembers, and the newer one can read what the older one leaves.
+func TestRememberForOthers(t *testing.T) {
+	tests := []struct {
+		name, was string
+		want      string // without any spaces
+	}{
+		{"something newer", `{"files": [], "history": {":": ["w"]}, "folds": {"/a": [1, 12345678901234567890]}, "yes": true}`,
+			`{"allowed":null,"files":[{"path":"/a","line":0,"col":0}],"folds":{"/a":[1,12345678901234567890]},"history":{":":["w"]},"marks":null,"yes":true}`},
+		{"v0.6.1", `{"files": [{"path": "/b", "line": 1, "col": 2}], "history": null, "marks": {"A": {"path": "/b", "line": 3, "col": 0}}}`,
+			`{"allowed":null,"files":[{"path":"/b","line":1,"col":2},{"path":"/a","line":0,"col":0}],"history":null,"marks":{"A":{"path":"/b","line":3,"col":0}}}`},
+		{"nothing", `null`, `{"allowed":null,"files":[{"path":"/a","line":0,"col":0}],"history":null,"marks":null}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store(t, t.TempDir())
+			if err := os.WriteFile(s.memory(), []byte(tt.was), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Remember(Memory{Files: []Place{{Path: "/a"}}}); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(s.memory())
+			if got := strings.Join(strings.Fields(string(data)), ""); err != nil || got != tt.want {
+				t.Errorf("got %s, want %s (%v)", got, tt.want, err)
+			}
+		})
+	}
+}
+
 // What can't be read is as good as nothing, and is replaced the next time.
 func TestRecallGarbage(t *testing.T) {
 	for _, garbage := range []string{"", "x", `{"files": 3}`, `{"files": [{"path": "/b"}], "history`} {
