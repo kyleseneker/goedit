@@ -763,6 +763,46 @@ func TestNewer(t *testing.T) {
 	}
 }
 
+func TestIsTemp(t *testing.T) {
+	tests := []struct {
+		name, file string
+		want       bool
+	}{
+		{"one digit", ".goedit-7", true},
+		{"as many as there can be", ".goedit-4294967295", true},
+		{"no digits", ".goedit-", false},
+		{"something after the digits", ".goedit-12.bak", false},
+		{"something before the digits", ".goedit-x12", false},
+		{"a sign", ".goedit--12", false},
+		{"a file of the user's", ".goedit-notes", false},
+		{"not at the start", "a.goedit-12", false},
+		{"without the dot", "goedit-12", false},
+		{"a rescue copy", "a.go.goedit-save", false},
+		{"a later rescue copy", "a.go.goedit-save.1", false},
+		{"the rescue copy of a file without a name", Untitled + recoverySuffix, false},
+		{"nothing", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IsTemp(tt.file); got != tt.want {
+				t.Errorf("IsTemp(%q) = %v, want %v", tt.file, got, tt.want)
+			}
+		})
+	}
+	// Go chooses the rest of the name, which is what saving leaves to it.
+	dir := t.TempDir()
+	for range 20 {
+		tmp, err := os.CreateTemp(dir, tempPrefix+"*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = tmp.Close()
+		if name := filepath.Base(tmp.Name()); !IsTemp(name) {
+			t.Errorf("IsTemp(%q) = false for a file made as saving makes it", name)
+		}
+	}
+}
+
 func TestRecovered(t *testing.T) {
 	tests := []struct {
 		name, path string

@@ -80,6 +80,47 @@ func TestFiles(t *testing.T) {
 	}
 }
 
+// A save writes a file of its own first, which then takes the place of the real
+// one. A list made at that moment must not have it: it is gone before anyone can
+// choose it, and opening it then would start a new file by its name.
+func TestFilesLeavesOutSaves(t *testing.T) {
+	tests := []struct {
+		name, file string
+		want       bool
+	}{
+		{"a save", ".goedit-123", false},
+		{"a save in a folder", "a/b/.goedit-4294967295", false},
+		{"another file", "a/b/c.go", true},
+		{"a rescue copy", "c.go.goedit-save", true},
+		{"a later rescue copy", "c.go.goedit-save.1", true},
+		{"a file of the user's", ".goedit-notes", true},
+		{"a file of the user's in a folder", "a/.goedit-12.bak", true},
+		{"no digits", ".goedit-", true},
+		{"not at the start", "a/c.goedit-12", true},
+	}
+	files := map[string]string{}
+	for _, tt := range tests {
+		files[tt.file] = ""
+	}
+	for _, git := range []bool{true, false} {
+		root := tree(t, files)
+		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root))
+		if git {
+			if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+		}
+		got := Files(t.Context(), root)
+		for _, tt := range tests {
+			t.Run(fmt.Sprintf("%s, with Git: %v", tt.name, git), func(t *testing.T) {
+				if slices.Contains(got, tt.file) != tt.want {
+					t.Errorf("%q listed: %v, want %v, in %q", tt.file, !tt.want, tt.want, got)
+				}
+			})
+		}
+	}
+}
+
 func TestSearch(t *testing.T) {
 	root := tree(t, map[string]string{
 		"a": "one\r\ntwo one one\n", "b": "none\nlast one", "binary": "one\x00", "bom": "\ufeffa zoo\n", "edited": "a zoo\n", "huge": strings.Repeat("one\n", maxSize/4+1),

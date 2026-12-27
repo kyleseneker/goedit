@@ -38,6 +38,9 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - The places in a list that you opened again could move twice as far as the text when a language server changed a file.
 - `:set` and the config file give `makeprg` and `testprg` the rest of the line even if they come after another setting, as in
   `:set nowrap makeprg=go test ./...`.
+- A project search, a replace, or the file picker that ran at the very moment of a save could list the file that the save
+  writes first, named `.goedit-` and a number. Choosing it opened an empty new file. These files are left out now, and
+  language servers no longer hear about them either.
 
 ### Security
 

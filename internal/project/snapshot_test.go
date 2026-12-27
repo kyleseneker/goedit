@@ -20,7 +20,10 @@ func folder(t *testing.T, git bool, files map[string]string) string {
 }
 
 func TestSnapshot(t *testing.T) {
-	files := map[string]string{"b.go": "", "a/c.go": "", "out.log": "", ".gitignore": "*.log\n"}
+	files := map[string]string{
+		"b.go": "", "a/c.go": "", "out.log": "", ".gitignore": "*.log\n",
+		".goedit-123": "", "a/.goedit-4294967295": "", // what a save writes first never counts
+	}
 	tests := []struct {
 		name  string
 		git   bool

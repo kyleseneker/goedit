@@ -25,7 +25,9 @@ func Snapshot(ctx context.Context, root string, known map[string]Stamp) map[stri
 	} else {
 		entries, _ := os.ReadDir(root) // or as many as could be read
 		for _, d := range entries {
-			names = append(names, d.Name())
+			if !temporary(d.Name()) { // as Files leaves them out
+				names = append(names, d.Name())
+			}
 		}
 	}
 	for name := range known {

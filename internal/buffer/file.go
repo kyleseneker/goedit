@@ -305,7 +305,7 @@ func writeFile(path string, data []byte, seen stamp, force bool) error {
 		_ = probe.Close()
 	}
 	t := target{path, fi, seen, force}
-	if tmp, err := os.CreateTemp(filepath.Dir(path), ".goedit-*"); err == nil {
+	if tmp, err := os.CreateTemp(filepath.Dir(path), tempPrefix+"*"); err == nil {
 		if canReplace(path, fi, tmp) {
 			return t.replace(tmp, data)
 		}
@@ -313,6 +313,17 @@ func writeFile(path string, data []byte, seen stamp, force bool) error {
 		_ = os.Remove(tmp.Name())
 	}
 	return t.overwrite(data)
+}
+
+// tempPrefix starts the name of the file that a save writes next to the real
+// one, to put in its place. Digits follow it, and nothing else.
+const tempPrefix = ".goedit-"
+
+// IsTemp reports whether a file name, without its folder, is that of such a
+// file. It is gone a moment later, so nothing that lists files should show it.
+func IsTemp(name string) bool {
+	digits, ok := strings.CutPrefix(name, tempPrefix)
+	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
 // target is a file to save to, as it was when that began.

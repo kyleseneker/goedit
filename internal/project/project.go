@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/diff"
 )
 
@@ -48,10 +49,12 @@ const maxFiles = 200_000
 var skipped = []string{"node_modules", "vendor", "target", "dist", "build", "__pycache__"}
 
 // Files lists the files in a project, relative to its root and with forward
-// slashes. In a Git repository those are the ones that aren't ignored.
+// slashes. In a Git repository those are the ones that aren't ignored. It leaves
+// out the file that a save writes first, wherever that is.
 func Files(ctx context.Context, root string) []string {
 	if out, err := command(ctx, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output(); err == nil {
 		files := strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
+		files = slices.DeleteFunc(files, temporary)
 		slices.Sort(files)
 		return slices.Compact(files)
 	}
@@ -64,13 +67,20 @@ func Files(ctx context.Context, root string) []string {
 			return nil
 		case d.IsDir() && (err != nil || d.Name()[0] == '.' || slices.Contains(skipped, d.Name())):
 			return fs.SkipDir
-		case d.Type().IsRegular():
+		case d.Type().IsRegular() && !temporary(d.Name()):
 			rel, _ := filepath.Rel(root, path) // can't fail: path is inside root
 			files = append(files, filepath.ToSlash(rel))
 		}
 		return nil
 	})
 	return files
+}
+
+// temporary reports whether a path, with forward slashes, is that of a file that
+// a save writes first and then puts in the place of the real one. It is gone a
+// moment later, and choosing it from a list would open a new file by its name.
+func temporary(path string) bool {
+	return buffer.IsTemp(path[strings.LastIndexByte(path, '/')+1:])
 }
 
 // GitCopy returns a file as Git has it: as it was last staged or committed. It
