@@ -1,11 +1,14 @@
 # Changelog
 
-What changed in each version of goedit, newest first. Each version links to its release, which has the downloads and, from
-v0.2.0 on, longer notes.
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). [What Stays the Same](docs/stability.md) says what that covers.
+Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads and, from 0.2.0 on, longer notes.
 
 ## [Unreleased]
 
-### New
+### Added
 
 - [What Stays the Same](docs/stability.md) says what you can count on from version 1.0 on: keys, commands, and your config
   file keep working, and you can go back to an older 1.x.
@@ -18,11 +21,6 @@ v0.2.0 on, longer notes.
   line such as `lsp allow ~/code` in the config file allows everything in a folder.
   [More](docs/code.md#allowing-a-project)
 
-### Security
-
-- The name of a file could still run a command where `%` stood for it in `:!`, inside backticks or inside a `$(…)` within
-  double quotes.
-
 ### Fixed
 
 - `:w|q` saved to a file called `|q`, and `:w >>name` to one called `>>name`. Both now say what's wrong and save nothing.
@@ -34,9 +32,27 @@ v0.2.0 on, longer notes.
 - `:b` with the whole name of a file goes there, even if the name is also a part of another one's.
 - When many goedits ended at once on a slow disk, some lost the places, commands, and searches they should remember.
 
-## [v0.6.2] - 2026-12-26
+### Security
 
-This version comes from a security review, so please don't stay on an older one.
+- The name of a file could still run a command where `%` stood for it in `:!`, inside backticks or inside a `$(…)` within
+  double quotes.
+
+## [0.6.2] - 2026-12-26
+
+### Added
+
+- Each download comes with a record of where and from what it was built, which
+  `gh attestation verify <file> --repo kyleseneker/goedit` checks.
+
+### Changed
+
+- On Windows, running a program in the current folder takes `.\build`, as in PowerShell.
+- On a Mac, goedit needs macOS 13 or later.
+
+### Fixed
+
+- The first key typed after `:!` or `Ctrl-Z` got lost now and then.
+- When a language server changes a file that you aren't looking at, goedit says which.
 
 ### Security
 
@@ -52,24 +68,9 @@ This version comes from a security review, so please don't stay on an older one.
 - File names could send escape codes to the terminal in error messages, an odd answer from a language server could end
   goedit, some lines took ages to color, and goedit used a state folder even if it belonged to someone else.
 
-### New
+## [0.6.1] - 2026-12-26
 
-- Each download comes with a record of where and from what it was built, which
-  `gh attestation verify <file> --repo kyleseneker/goedit` checks.
-
-### Changed
-
-- On Windows, running a program in the current folder takes `.\build`, as in PowerShell.
-- On a Mac, goedit needs macOS 13 or later.
-
-### Fixed
-
-- The first key typed after `:!` or `Ctrl-Z` got lost now and then.
-- When a language server changes a file that you aren't looking at, goedit says which.
-
-## [v0.6.1] - 2026-12-26
-
-### New
+### Added
 
 - `brew install kyleseneker/tap/goedit` installs goedit on macOS and Linux.
 
@@ -78,11 +79,9 @@ This version comes from a security review, so please don't stay on an older one.
 - Accents and other characters beyond plain English letters can be typed and seen whatever the system's language is set to.
   With `C` or `POSIX`, as on many servers, typing `é` did nothing, and one in a file showed as `?`.
 
-## [v0.6.0] - 2026-12-26
+## [0.6.0] - 2026-12-26
 
-Build, test, and commit without leaving goedit.
-
-### New
+### Added
 
 - `:test` and `:make`, or `Space` `t` and `Space` `m`, run your tests or a build while you go on editing. `]q` goes through
   what failed, and `testprg` and `makeprg` set the command.
@@ -103,11 +102,9 @@ Build, test, and commit without leaving goedit.
 - An edit from a language server that came between a letter and its accent went wrong.
 - The `Space` menu left keys out in a short terminal.
 
-## [v0.5.0] - 2026-12-26
+## [0.5.0] - 2026-12-26
 
-The Vim keys and commands that people miss when they're not there.
-
-### New
+### Added
 
 - `gq` fills paragraphs of text, comments, and Markdown lists, up to `textwidth`.
 - `=` indents code by the brackets around it.
@@ -124,6 +121,10 @@ The Vim keys and commands that people miss when they're not there.
 - Sentences and tags as text objects, and `(` and `)` to move by sentences.
 - `[{` and its kin, `50%`, `g*` and `g#`, and `Ctrl-]`.
 
+### Changed
+
+- Joining thousands of lines with `J` is instant. 20,000 lines took 8 seconds.
+
 ### Fixed
 
 - A crash when `.` repeated a change that had a `.` typed in it while selecting.
@@ -133,15 +134,9 @@ The Vim keys and commands that people miss when they're not there.
 - Colors in Rust's raw strings, in templates inside templates, and in tags that end after a bracket.
 - A window can be split as long as the ones beside it have room to give.
 
-### Faster
+## [0.4.0] - 2026-12-26
 
-- Joining thousands of lines with `J` is instant. 20,000 lines took 8 seconds.
-
-## [v0.4.0] - 2026-12-26
-
-Code help that works in every language the docs list.
-
-### New
+### Added
 
 - goedit remembers where you were in your files, and your last commands and searches. `noremember` turns that off.
 - `Space` `o` lists recent files.
@@ -160,11 +155,9 @@ Code help that works in every language the docs list.
 - `gd` showed a list if the server gave the same place twice.
 - The docs left out the parts of `pylsp` that find mistakes. `pip install "python-lsp-server[all]"` installs them.
 
-## [v0.3.0] - 2026-12-25
+## [0.3.0] - 2026-12-25
 
-Not losing work to a power cut, a crash, or another program.
-
-### New
+### Added
 
 - goedit keeps copies of unsaved text while you type, and `:recover` brings it back after a crash or a power cut.
   `norecovery` turns the copies off.
@@ -178,11 +171,9 @@ Not losing work to a power cut, a crash, or another program.
 
 - `u` brings back the changes that `:e!` dropped.
 
-## [v0.2.0] - 2026-12-24
+## [0.2.0] - 2026-12-24
 
-Working on a whole project.
-
-### New
+### Added
 
 - `goedit .` opens a folder, and lists its files to choose from.
 - `:help` finds any key, command, or setting, and opens the page about it.
@@ -198,6 +189,8 @@ Working on a whole project.
 
 - Searching the project covers changes that you haven't saved.
 - `Enter` in a list that's still loading waits for the best match, instead of closing the list.
+- Typing is quicker in very long lines, in long runs of Chinese or Japanese text, and in very large files that Git
+  tracks.
 
 ### Fixed
 
@@ -207,11 +200,7 @@ Working on a whole project.
 - Paths show forward slashes on Windows, so typing `sub/file` finds it.
 - A folder named `~` inside a project was taken for your home folder.
 
-### Faster
-
-- Typing in very long lines, in long runs of Chinese or Japanese text, and in very large files that Git tracks.
-
-## [v0.1.1] - 2026-12-24
+## [0.1.1] - 2026-12-24
 
 ### Fixed
 
@@ -222,11 +211,9 @@ Working on a whole project.
 - `:s` refuses flags that it doesn't know. With `c`, which asks first in Vim, it replaced everything without asking.
 - With `NO_COLOR` set, colored text looked as if it were selected.
 
-## [v0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-24
 
-The first release, for macOS, Linux, Windows, and FreeBSD.
-
-### New
+### Added
 
 - Vim's everyday keys: operators, motions, text objects, counts, registers, marks, macros, and undo, and selecting
   characters, lines, or a block.
@@ -238,14 +225,15 @@ The first release, for macOS, Linux, Windows, and FreeBSD.
 - Long lines that wrap between words.
 - An optional config file, and indentation that follows each file's own.
 - Saving that swaps a finished file into place where it can, and rescues unsaved text in a crash.
+- Downloads for macOS, Linux, Windows, and FreeBSD.
 
-[Unreleased]: https://github.com/kyleseneker/goedit/compare/v0.6.2...main
-[v0.6.2]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.2
-[v0.6.1]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.1
-[v0.6.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.6.0
-[v0.5.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.5.0
-[v0.4.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.4.0
-[v0.3.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.3.0
-[v0.2.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.2.0
-[v0.1.1]: https://github.com/kyleseneker/goedit/releases/tag/v0.1.1
-[v0.1.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.1.0
+[Unreleased]: https://github.com/kyleseneker/goedit/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/kyleseneker/goedit/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/kyleseneker/goedit/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/kyleseneker/goedit/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/kyleseneker/goedit/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/kyleseneker/goedit/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/kyleseneker/goedit/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/kyleseneker/goedit/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/kyleseneker/goedit/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/kyleseneker/goedit/releases/tag/v0.1.0
