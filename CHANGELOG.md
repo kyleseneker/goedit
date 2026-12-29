@@ -46,6 +46,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   there could get lost, and `:bd` ended goedit.
 - `Enter` or `o` could end goedit after a line of Python or YAML that ends in `:` and closes a bracket from a line further in.
 - With `nolsp` set, `:make` and `:test` never finished. `:lsp restart` stopped them too.
+- With `clipboard` set and no clipboard to be had, as over SSH, nothing could be deleted, copied, or put. goedit now says so
+  once and keeps the text to itself.
 
 ### Security
 

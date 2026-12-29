@@ -108,6 +108,9 @@ type Editor struct {
 
 	registers map[string]Register
 	clipboard Clipboard
+	// The clipboard didn't take what was last meant for it by default, and the
+	// user knows.
+	clipboardFails bool
 
 	search    search
 	lastSubst substitution // the last ":s"

@@ -101,7 +101,8 @@ command-line tools:
 | Wayland | `wl-copy` and `wl-paste`, from wl-clipboard |
 | X11 | `xclip` or `xsel` |
 
-Without one, everything else still works, and using the clipboard says `No clipboard available`.
+Without one, everything else still works, and using the clipboard says `No clipboard available`. If the
+[`clipboard`](configuration.md#settings) setting is on, it says so once, and what you copy stays in goedit.
 
 Pasting can need the program that you copied in. If that hangs, goedit gives up after five seconds, and says so.
 

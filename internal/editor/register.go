@@ -26,10 +26,18 @@ const (
 func isClipboard(name string) bool { return name == "+" || name == "*" }
 
 // store saves text to a register, and to the unnamed one so that "p" always
-// puts what was last taken.
+// puts what was last taken. A clipboard that nobody asked for by name mustn't get
+// in the way of editing, so what it doesn't take is kept here only.
 func (e *Editor) store(name string, r Register, isYank bool) bool {
 	if name == "" && e.Clipboard {
-		name = "+"
+		wrong := e.copyOut(r)
+		if wrong != "" && !e.clipboardFails {
+			e.Warn(wrong)
+		}
+		if e.clipboardFails = wrong != ""; !e.clipboardFails {
+			e.registers[unnamed] = r
+			return true
+		}
 	}
 	switch {
 	case name == blackHole:
@@ -39,18 +47,11 @@ func (e *Editor) store(name string, r Register, isYank bool) bool {
 			e.registers[yanked] = r
 		}
 	case isClipboard(name):
-		s := r.Text
-		if r.Lines {
-			s += "\n"
-		}
-		if e.clipboard == nil {
-			e.fail("No clipboard available")
+		if wrong := e.copyOut(r); wrong != "" {
+			e.fail(wrong)
 			return false
 		}
-		if err := e.clipboard.Write(s); err != nil {
-			e.fail("Clipboard: " + err.Error())
-			return false
-		}
+		e.clipboardFails = false
 	default:
 		first, _ := utf8.DecodeRuneInString(name)
 		if !unicode.IsLetter(first) && !unicode.IsDigit(first) {
@@ -81,30 +82,62 @@ func appendTo(old, r Register) Register {
 	return Register{Text: old.Text + sep + r.Text, Lines: lines, Block: block && !lines}
 }
 
+const noClipboard = "No clipboard available"
+
+// copyOut puts text in the clipboard, or says what is wrong.
+func (e *Editor) copyOut(r Register) (wrong string) {
+	if e.clipboard == nil {
+		return noClipboard
+	}
+	s := r.Text
+	if r.Lines {
+		s += "\n"
+	}
+	if err := e.clipboard.Write(s); err != nil {
+		return "Clipboard: " + err.Error()
+	}
+	return ""
+}
+
+// copyIn returns what is in the clipboard, or says what is wrong.
+func (e *Editor) copyIn() (r Register, wrong string) {
+	if e.clipboard == nil {
+		return Register{}, noClipboard
+	}
+	s, err := e.clipboard.Read()
+	if err != nil {
+		return Register{}, "Clipboard: " + err.Error()
+	}
+	s = normalizeBreaks(s)
+	if last := e.registers[unnamed]; last.Block && last.Text == s {
+		return last, "" // the clipboard itself can't say that it's a block
+	}
+	s, lines := strings.CutSuffix(s, "\n")
+	return Register{Text: s, Lines: lines}, ""
+}
+
 // recall reads a register.
 func (e *Editor) recall(name string) (Register, bool) {
-	if name == "" && e.Clipboard {
-		name = "+"
+	if name == "" && e.Clipboard && !e.clipboardFails {
+		r, wrong := e.copyIn()
+		if wrong == "" {
+			return r, true
+		}
+		if _, ok := e.registers[unnamed]; !ok {
+			e.fail(wrong)
+			return Register{}, false
+		}
+		e.Warn(wrong)
 	}
 	if name == "" {
 		name = unnamed
 	}
 	if isClipboard(name) {
-		if e.clipboard == nil {
-			e.fail("No clipboard available")
-			return Register{}, false
+		r, wrong := e.copyIn()
+		if wrong != "" {
+			e.fail(wrong)
 		}
-		s, err := e.clipboard.Read()
-		if err != nil {
-			e.fail("Clipboard: " + err.Error())
-			return Register{}, false
-		}
-		s = normalizeBreaks(s)
-		if last := e.registers[unnamed]; last.Block && last.Text == s {
-			return last, true // the clipboard itself can't say that it's a block
-		}
-		s, lines := strings.CutSuffix(s, "\n")
-		return Register{Text: s, Lines: lines}, true
+		return r, wrong == ""
 	}
 	r, ok := e.registers[strings.ToLower(name)]
 	if s := e.known(name); s != "" {

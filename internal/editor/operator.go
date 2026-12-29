@@ -179,7 +179,7 @@ func yankSpan(e *Editor, v *View, s span, c command) {
 	} else {
 		v.touch(s.from, s.to)
 	}
-	if n := s.to.Line - s.from.Line + 1; s.lines && n > 2 {
+	if n := s.to.Line - s.from.Line + 1; s.lines && n > 2 && !e.isError {
 		e.info(plural(n, "line") + " yanked")
 	}
 	if s.lines && s.from.Line == v.Cursor.Line {

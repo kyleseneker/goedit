@@ -2,6 +2,7 @@ package editor
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -58,6 +59,85 @@ func TestRegisterFailures(t *testing.T) {
 				t.Errorf("text became %q", got)
 			}
 		})
+	}
+}
+
+// The setting mustn't get in the way of editing where there is no clipboard, or
+// one that doesn't work.
+func TestClipboardByDefaultFails(t *testing.T) {
+	const none, broken = "No clipboard available", "Clipboard: no display"
+	tests := []struct {
+		name, text, keys, want string
+		says                   string // by a clipboard that doesn't work
+	}{
+		{"delete", "|ab", "x", "|b", broken},
+		{"delete lines", "|a\nb", "dd", "|b", broken},
+		{"delete a block", "|ab\ncd", "<C-v>jd", "|b\nd", broken},
+		{"change", "|ab c", "cwx<Esc>", "|x c", ""},
+		{"yank", "|ab", "yl", "|ab", broken},
+		{"yank enough to say so", "|a\nb\nc", "yG", "|a\nb\nc", broken},
+		{"put", "|ab", "xp", "b|a", ""},
+		{"put with a command", "|a\nb", "dd:pu<Enter>", "b\n|a", ""},
+		{"what was yanked before", "|ab", `ylx"0p`, "b|a", ""},
+		{"it says so once", "|abc", "xx", "|c", ""},
+		{"put what is in another register", "|ab", `"ayl"_xp`, "b|a", broken},
+		{"put nothing", "|ab", "p", "|ab", broken},
+		{"when asked for", "|ab", `"+x`, "|ab", broken},
+		{"when asked for later", "|ab", `x"+p`, "|b", broken},
+	}
+	for _, tt := range tests {
+		for _, clip := range []Clipboard{nil, &fakeClipboard{err: errors.New("no display")}} {
+			t.Run(fmt.Sprintf("%s, there is one %v", tt.name, clip != nil), func(t *testing.T) {
+				e := open(t, tt.text)
+				e.Clipboard, e.clipboard = true, clip
+				typeKeys(e, tt.keys)
+				if got := marked(e); got != tt.want {
+					t.Errorf("got %q, want %q", got, tt.want)
+				}
+				says := tt.says
+				if clip == nil && says != "" {
+					says = none
+				}
+				if msg, isError := e.Message(); msg != says || isError != (says != "") {
+					t.Errorf("it says %q (error %v), want %q", msg, isError, says)
+				}
+			})
+		}
+	}
+}
+
+func TestClipboardWorksAgain(t *testing.T) {
+	tests := []struct{ name, fails, works, want string }{ // the last two are typed once it works
+		{"put what it didn't take", "x", "p", "b|ac"},
+		{"put what it took since", "x", "xp", "c|b"},
+		{"asked for since", "x", `"+xp`, "c|b"},
+		{"failed while putting", "yl<Esc>", "p", "a|abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, "|abc")
+			clip := &fakeClipboard{text: "old", err: errors.New("no display")}
+			e.Clipboard, e.clipboard = true, clip
+			typeKeys(e, tt.fails)
+			clip.err = nil
+			typeKeys(e, tt.works)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+	e := open(t, "|abc")
+	clip := &fakeClipboard{}
+	e.Clipboard, e.clipboard = true, clip
+	typeKeys(e, "x")
+	clip.err = errors.New("no display")
+	typeKeys(e, "p")
+	if msg, _ := e.Message(); marked(e) != "b|ac" || msg != "Clipboard: no display" {
+		t.Errorf("if only reading fails, there is %q, and it says %q", marked(e), msg)
+	}
+	clip.text, clip.err = "new", nil // from another program
+	if typeKeys(e, "p"); marked(e) != "bane|wc" {
+		t.Errorf("after that there is %q", marked(e))
 	}
 }
 
