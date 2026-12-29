@@ -59,15 +59,16 @@ func init() {
 		}
 		e.save(v, x, nil)
 	}, "w", "write")
+	// With these, "!" is about saving this file, and gives up nothing in others.
 	add(func(e *Editor, v *View, x exCommand) {
-		e.save(v, x, func() { e.leave(x.bang) })
+		e.save(v, x, func() { e.leave(false) })
 	}, "wq")
 	add(func(e *Editor, v *View, x exCommand) {
 		if x.arg == "" && !v.Modified() {
-			e.leave(x.bang)
+			e.leave(false)
 			return
 		}
-		e.save(v, x, func() { e.leave(x.bang) })
+		e.save(v, x, func() { e.leave(false) })
 	}, "x", "xit")
 	add(func(e *Editor, v *View, x exCommand) {
 		if v.Modified() || v.IsNew() && v.Path != "" || x.arg != "" {

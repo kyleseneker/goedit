@@ -62,7 +62,8 @@ Type these after `:`. The short and long names do the same thing.
 | `:wqa` `:xa` | `:wqall`, `:xall` | Save everything and quit |
 | `:cq` | `:cquit` | Quit without saving, and call off what goedit was opened for, such as a `git commit` |
 
-`:q!` and `:qa!` quit without saving.
+`:q!` and `:qa!` quit without saving. `:wq!` and `:x!` save as `:w!` does, and still don't quit if another file has changes
+that aren't saved.
 
 ## Other Programs
 
