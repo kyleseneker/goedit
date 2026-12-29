@@ -239,8 +239,18 @@ func (e *Editor) add(b *buffer.Buffer) *File {
 	e.showFile(f)
 	if old.unused() && !e.visible(old) {
 		e.files = slices.DeleteFunc(e.files, func(f *File) bool { return f == old })
+		e.dropJumps(old)
 	}
 	return f
+}
+
+// dropJumps has no window go back to a file that isn't open any more.
+func (e *Editor) dropJumps(f *File) {
+	for _, w := range e.windows() {
+		v := w.view
+		v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == f })
+		v.at = min(v.at, len(v.jumps))
+	}
 }
 
 // Open loads a file and shows it, or switches to it if it is already open. If
@@ -374,8 +384,6 @@ func (e *Editor) closeFile(f *File) {
 		if w.view.File == f {
 			w.show(e.viewOf(next))
 		}
-		v := w.view
-		v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == f })
-		v.at = min(v.at, len(v.jumps))
 	}
+	e.dropJumps(f)
 }
