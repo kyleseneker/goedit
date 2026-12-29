@@ -112,7 +112,7 @@ func (e *Editor) indentAfter(v *View, p buffer.Pos) string {
 			return text.Indent(v.Line(open.Line))
 		}
 	}
-	depth, leading := 0, true
+	depth, leading, line := 0, true, p.Line // line is the one that in comes from
 	for i, c := range []byte(code[:p.Col]) {
 		switch {
 		case strings.IndexByte(openers, c) >= 0:
@@ -124,7 +124,7 @@ func (e *Editor) indentAfter(v *View, p buffer.Pos) string {
 			depth--
 		case !leading: // or else the line is where it should be already
 			if open, ok := v.openAt(buffer.Pos{Line: p.Line, Col: i}, c); ok {
-				in = text.Indent(v.Line(open.Line))
+				in, line = text.Indent(v.Line(open.Line)), open.Line
 			}
 		}
 	}
@@ -133,7 +133,7 @@ func (e *Editor) indentAfter(v *View, p buffer.Pos) string {
 		if !colons || !strings.HasSuffix(strings.TrimRight(code[:p.Col], " \t"), ":") {
 			return in
 		}
-		for rest := code[len(in):]; strings.HasPrefix(rest, "- "); rest = rest[2:] {
+		for rest := v.Line(line)[len(in):]; strings.HasPrefix(rest, "- "); rest = rest[2:] {
 			width += 2 // what belongs to an item of a list goes further in than its dash
 		}
 	}

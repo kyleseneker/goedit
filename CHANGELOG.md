@@ -41,6 +41,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - A project search, a replace, or the file picker that ran at the very moment of a save could list the file that the save
   writes first, named `.goedit-` and a number. Choosing it opened an empty new file. These files are left out now, and
   language servers no longer hear about them either.
+- `Enter` or `o` could end goedit after a line of Python or YAML that ends in `:` and closes a bracket from a line further in.
 
 ### Security
 

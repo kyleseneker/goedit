@@ -143,10 +143,12 @@ func TestSmartIndent(t *testing.T) {
 		{"python, with a comment", "python", "if x:  # why|:", "A<Enter>y<Esc>", "if x:  # why:\n    |y"},
 		{"python, a colon in a string", "python", "x = 'a|:'", "A<Enter>y<Esc>", "x = 'a:'\n|y"},
 		{"python, a colon in brackets", "python", "x[1|:", "A<Enter>y<Esc>", "x[1:\n    |y"},
+		{"python, a colon after brackets from further in", "python", "        if f(a,\n\tb)|:", "A<Enter>y<Esc>", "        if f(a,\n\tb):\n            |y"},
 		{"python, a colon elsewhere", "python", "x: in|t", "A<Enter>y<Esc>", "x: int\n|y"},
 		{"a colon where that means nothing", "go", "case x|:", "A<Enter>y<Esc>", "case x:\n|y"},
 		{"yaml", "yaml", "a|:", "A<Enter>b<Esc>", "a:\n  |b"},
 		{"yaml, with a value", "yaml", "a: b|", "A<Enter>c<Esc>", "a: b\n|c"},
+		{"yaml, brackets in a list", "yaml", "  - [a,\nb]|:", "A<Enter>c<Esc>", "  - [a,\nb]:\n      |c"},
 		{"yaml, in a list", "yaml", "  - a|:", "A<Enter>b<Esc>", "  - a:\n      |b"},
 
 		{"prose", "markdown", "\ta |(", "A<Enter>b)<Esc>", "\ta (\n\tb|)"},
