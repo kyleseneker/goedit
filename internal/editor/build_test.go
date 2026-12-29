@@ -102,6 +102,9 @@ func TestRunMessages(t *testing.T) {
 		{"stopped", ":make<Enter>", "", nil, "<C-c>", "Stopped go vet ./..."},
 		{"not stopped by leaving Insert mode", ":make<Enter>", "", nil, "ix<C-c>", "go vet ./... is done"},
 		{"another one", ":make<Enter>", "", nil, ":make x<Enter>", "go vet x is done"},
+		{"without language servers", ":set nolsp<Enter>:make<Enter>", "", nil, "", "go vet ./... is done"},
+		{"while turning them off", ":make<Enter>", "", nil, ":set nolsp<Enter>", "go vet ./... is done"},
+		{"while starting them again", ":make<Enter>", "", nil, ":lsp restart<Enter>", "go vet ./... is done"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

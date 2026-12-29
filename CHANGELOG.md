@@ -45,6 +45,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - After the first file was chosen from a list, `Ctrl-O` went back to an empty file that was no longer open. What was typed
   there could get lost, and `:bd` ended goedit.
 - `Enter` or `o` could end goedit after a line of Python or YAML that ends in `:` and closes a bracket from a line further in.
+- With `nolsp` set, `:make` and `:test` never finished. `:lsp restart` stopped them too.
 
 ### Security
 

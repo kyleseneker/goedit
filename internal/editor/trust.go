@@ -77,7 +77,7 @@ func (e *Editor) allow(v *View, dir string) {
 		e.memory.Allow(dir, true)
 		e.learned.Allow(dir, true)
 	}
-	e.stopServers(func(string) bool { return true }) // another may be better
+	e.stopAllServers() // another may be better
 	e.info("Language servers may run code from " + tidy(dir))
 }
 
@@ -95,6 +95,6 @@ func (e *Editor) disallow(v *View) {
 	e.memory.Allow(dir, false)
 	e.learned.Allow(dir, false)
 	e.warned[dir] = true
-	e.stopServers(func(string) bool { return true })
+	e.stopAllServers()
 	e.info("Language servers don't run code from " + tidy(dir) + " any more")
 }

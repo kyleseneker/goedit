@@ -135,7 +135,7 @@ func (s *server) ready() bool { return s != nil && s.Server != nil }
 // about every change that isn't on disk yet.
 func (e *Editor) syncServers() {
 	if !e.Servers {
-		e.Close()
+		e.stopAllServers()
 	}
 	if e.StartServer == nil || !e.Servers {
 		return
@@ -258,15 +258,17 @@ func (e *Editor) dropServer(s *server, why absence) {
 	}
 }
 
-// Close stops everything that was started. Pressing another key would start the
-// language servers again.
+// Close stops everything that was started, for when goedit ends. Pressing another
+// key would start the language servers again.
 func (e *Editor) Close() {
 	if r := e.running; r != nil {
 		e.stopRunning()
 		<-r.done // or it might go on for longer than goedit
 	}
-	e.stopServers(func(string) bool { return true })
+	e.stopAllServers()
 }
+
+func (e *Editor) stopAllServers() { e.stopServers(func(string) bool { return true }) }
 
 func (e *Editor) stopServers(of func(language string) bool) {
 	for _, s := range slices.Clone(e.servers) {
@@ -297,7 +299,7 @@ func serverCommand(e *Editor, v *View, x exCommand) {
 	case x.arg == "disallow":
 		e.disallow(v)
 	case x.arg == "restart":
-		e.Close()
+		e.stopAllServers() // the next key starts them again
 		e.info("Restarting")
 	case len(words) == 1:
 		e.fail("Usage: :lsp, :lsp restart, :lsp allow, :lsp python pylsp")
