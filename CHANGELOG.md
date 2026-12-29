@@ -55,6 +55,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   double quotes.
 - In zsh, `%` in `:!` stood for a program instead of the file if the file's name started with `=`: for one called `=ls`,
   `:!rm %` tried to delete `ls` itself.
+- `:w` didn't notice when a link was changed to lead to another file whose name differs only in capitals, on disks where
+  those matter.
 
 ## [0.6.2] - 2026-12-26
 

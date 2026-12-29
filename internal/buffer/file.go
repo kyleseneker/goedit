@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/diff"
@@ -155,9 +156,7 @@ func (b *Buffer) Save(force bool) error {
 	if err != nil {
 		return err
 	}
-	// Windows gives the name of a file that exists in the case that it has, and
-	// not as it was typed.
-	if b.real != "" && !strings.EqualFold(b.real, real) && !force {
+	if b.real != "" && !samePlace(b.real, real) && !force {
 		// Whoever put a link there may want a file to be written in the user's
 		// name, in a place where they can't.
 		return fmt.Errorf("%w, to %s", ErrElsewhere, real)
@@ -248,6 +247,14 @@ func (b *Buffer) WriteRecovery() (string, error) {
 		}
 	}
 	return "", err
+}
+
+// samePlace compares two paths that have no symlinks in them. They may differ in
+// capitals where those don't matter. Windows gives the name of a file that exists
+// with the ones that it has, and not as it was typed. Elsewhere, only the disk
+// knows whether they matter.
+func samePlace(a, b string) bool {
+	return a == b || strings.EqualFold(a, b) && (runtime.GOOS == "windows" || samePath(a, b))
 }
 
 func samePath(a, b string) bool {

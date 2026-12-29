@@ -459,6 +459,12 @@ func TestPathLeadsElsewhere(t *testing.T) {
 		}
 	}
 	nothing := func(*testing.T) {}
+	var otherLetters error // whether capitals matter is up to the disk
+	probe := filepath.Join(t.TempDir(), "f")
+	write(t, probe, "", 0o644)
+	if _, err := os.Stat(filepath.Join(filepath.Dir(probe), "F")); err != nil {
+		otherLetters = ErrElsewhere
+	}
 	tests := []struct {
 		name, path     string
 		before, change func(t *testing.T)
@@ -494,6 +500,14 @@ func TestPathLeadsElsewhere(t *testing.T) {
 			remove(t, "f")
 			links(t, "f", "two")
 		}, ErrElsewhere, "two"},
+		{"another link, in other letters", "f", func(t *testing.T) {
+			write(t, "One", text, 0o644)
+			links(t, "f", "One")
+		}, func(t *testing.T) {
+			write(t, "one", text, 0o644)
+			remove(t, "f")
+			links(t, "f", "one")
+		}, otherLetters, "one"},
 		{"file for a link", "f", func(t *testing.T) {
 			write(t, "one", text, 0o644)
 			links(t, "f", "one")
