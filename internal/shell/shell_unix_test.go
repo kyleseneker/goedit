@@ -17,7 +17,10 @@ import (
 func TestQuote(t *testing.T) {
 	tests := []struct{ name, want string }{ // csh needs more
 		{"a.txt", "a.txt"},
-		{"/tmp/a-b_c/d+e,f@g=h.go", "/tmp/a-b_c/d+e,f@g=h.go"},
+		{"/tmp/a-b_c/d+e,f@g:h.go", "/tmp/a-b_c/d+e,f@g:h.go"},
+		{"=ls", "'=ls'"}, // or else zsh puts in where the program is
+		{"=1", "'=1'"},   // which means something to tcsh
+		{"a=b", "'a=b'"},
 		{"a b", "'a b'"},
 		{"it's", `'it'\''s'`},
 		{"$HOME", "'$HOME'"},

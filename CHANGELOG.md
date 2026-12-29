@@ -53,6 +53,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 - The name of a file could still run a command where `%` stood for it in `:!`, inside backticks or inside a `$(…)` within
   double quotes.
+- In zsh, `%` in `:!` stood for a program instead of the file if the file's name started with `=`: for one called `=ls`,
+  `:!rm %` tried to delete `ls` itself.
 
 ## [0.6.2] - 2026-12-26
 

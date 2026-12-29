@@ -37,7 +37,9 @@ var keyboard, screen = "/dev/tty", "/dev/tty"
 // Here comes before the name of a program that is in the current folder.
 const Here = "./"
 
-var plain = regexp.MustCompile(`^[\w@+=:,./-]+$`)
+// plain is what no shell reads anything into. That doesn't go for "=", as zsh takes
+// "=ls" for where ls is.
+var plain = regexp.MustCompile(`^[\w@+:,./-]+$`)
 
 // Quote returns a file's name in the form that the shell takes for just that,
 // whatever is in it. That depends on what comes before it in the line, which may
