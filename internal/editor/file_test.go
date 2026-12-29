@@ -75,6 +75,29 @@ func TestPositionsFollowEdits(t *testing.T) {
 	})
 }
 
+// Closing a file leaves a window that has gone back where it was in its list.
+func TestClosedWhileGoingBack(t *testing.T) {
+	const start = ":e b<Enter> /needle<Enter>gg" // from b to line 2 of the other file, and then to line 1
+	const closeB = ":sp<Enter>:b b<Enter>:bd<Enter>:clo<Enter>"
+	tests := []struct{ name, keys, want string }{ // want is file:line
+		{"forward again", "<C-o>" + closeB + "<Tab>", "sub/deep.txt:1"},
+		{"no further back", "<C-o>" + closeB + "<C-o>", "sub/deep.txt:2"},
+		{"back and forward", "<C-o>" + closeB + "<C-o><Tab>", "sub/deep.txt:1"},
+		{"not gone back yet", closeB + "<C-o>", "sub/deep.txt:2"},
+		{"a file from further on", "<C-o><C-o>:sp<Enter>:b sub<Enter>:bd<Enter>:clo<Enter><Tab>", "b:1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := library(t)
+			typeSlowly(e, start+tt.keys)
+			v := e.View()
+			if got := v.Path + ":" + itoa(v.Cursor.Line+1); got != tt.want || len(e.windows()) != 1 {
+				t.Errorf("got %s in %d windows, want %s", got, len(e.windows()), tt.want)
+			}
+		})
+	}
+}
+
 func TestOpened(t *testing.T) {
 	e := workspace(t)
 	full, err := filepath.Abs("a")

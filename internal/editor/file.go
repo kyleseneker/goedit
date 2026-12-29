@@ -244,12 +244,14 @@ func (e *Editor) add(b *buffer.Buffer) *File {
 	return f
 }
 
-// dropJumps has no window go back to a file that isn't open any more.
+// dropJumps has no window go back to a file that isn't open any more. One that has
+// gone back already stays where it is in its list.
 func (e *Editor) dropJumps(f *File) {
+	gone := func(j jump) bool { return j.file == f }
 	for _, w := range e.windows() {
 		v := w.view
-		v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == f })
-		v.at = min(v.at, len(v.jumps))
+		v.at = len(slices.DeleteFunc(slices.Clone(v.jumps[:v.at]), gone))
+		v.jumps = slices.DeleteFunc(v.jumps, gone)
 	}
 }
 

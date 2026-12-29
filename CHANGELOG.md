@@ -44,6 +44,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - `:wq!` and `:x!` quit even if another file had unsaved changes, which were lost. Now they stop and say so, as `:wq` does.
 - After the first file was chosen from a list, `Ctrl-O` went back to an empty file that was no longer open. What was typed
   there could get lost, and `:bd` ended goedit.
+- Closing a file while another window had gone back with `Ctrl-O` could keep `Tab` from going forward again there.
 - `Enter` or `o` could end goedit after a line of Python or YAML that ends in `:` and closes a bracket from a line further in.
 - With `nolsp` set, `:make` and `:test` never finished. `:lsp restart` stopped them too.
 - With `clipboard` set and no clipboard to be had, as over SSH, nothing could be deleted, copied, or put. goedit now says so
