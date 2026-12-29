@@ -8,6 +8,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
 ### Added
 
 - [What Stays the Same](docs/stability.md) says what you can count on from version 1.0 on: keys, commands, and your config
@@ -249,7 +251,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - Saving that swaps a finished file into place where it can, and rescues unsaved text in a crash.
 - Downloads for macOS, Linux, Windows, and FreeBSD.
 
-[Unreleased]: https://github.com/kyleseneker/goedit/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/kyleseneker/goedit/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/kyleseneker/goedit/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/kyleseneker/goedit/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/kyleseneker/goedit/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kyleseneker/goedit/compare/v0.5.0...v0.6.0
