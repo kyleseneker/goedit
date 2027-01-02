@@ -34,6 +34,7 @@ func TestMappings(t *testing.T) {
 		{"not what it seemed", "nmap xyz dd", "|abcd", "xyx", "|bcd"},
 		{"begins again", "nmap xy dd", "|abc\nd", "xxy", "|d"},
 		{"other keys", "nmap <C-s> dd\nnmap <Down> x", "|abc", "<Down><C-s>", "|"},
+		{"with Ctrl or Shift", "nmap <C-Left> dd\nnmap <S-Left> x", "|abc", "<S-Left><Left><C-Left>", "|"},
 		{"with an argument", "nmap Q fb", "|abc", "Q", "a|bc"},
 
 		{"count before it", "nmap Q x", "|abcd", "3Q", "|d"},
@@ -154,7 +155,7 @@ func TestMapCommand(t *testing.T) {
 		{"iunmap", "Usage: :iunmap keys", true},
 		{"nmap <F5> x", "Can't map <F5>", true},
 		{"nmap <S-Tab> x", "Can't map <S-Tab>", true},
-		{"nmap <C-Left> x", "Can't map <C-Left>", true},
+		{"nmap <C-Up> x", "Can't map <C-Up>", true},
 		{"nmap <C-c> x", "Can't map <C-c>", true},
 		{"nmap <silent> x dd", "Can't map <silent>", true},
 		{"nmap x <Cmd>w<CR>", "Can't map <Cmd>", true},

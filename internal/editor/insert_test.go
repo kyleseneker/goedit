@@ -1,6 +1,9 @@
 package editor
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestInsert(t *testing.T) {
 	const spaces = "if:\n    a\n    |b"
@@ -38,6 +41,10 @@ func TestInsert(t *testing.T) {
 		{"", "ab\nc|d", "i<Up>x<Esc>", "a|xb\ncd"},
 		{"", "a|b\ncd", "i<Down>x<Esc>", "ab\nc|xd"},
 		{"", "a|b", "i<Home>x<End>y<Esc>", "xab|y"},
+		{"", "one.two |x", "i<C-Left><S-Left>y<Esc>", "one|y.two x"},
+		{"words over lines", "one\n|two", "i<C-Left>x<Esc>", "|xone\ntwo"},
+		{"", "|one two", "i<S-Right>x<C-Right>y<Esc>", "one xtwo|y"},
+		{"", "a\n b|c", "i<C-Home>x<C-End>y<Esc>", "xa\n bc|y"},
 		{"Up at the top", "a|b", "i<Up>x<Esc>", "a|xb"},
 
 		{"", "|z", "3iab<Esc>", "ababa|bz"},
@@ -186,6 +193,30 @@ func TestPagingWhileInserting(t *testing.T) {
 	typeKeys(e, "<PageUp>y")
 	if got := e.View().Line(0); got != "1y" {
 		t.Errorf("line 1 is %q", got)
+	}
+}
+
+func TestPagingWithShift(t *testing.T) {
+	text := "|" + strings.Repeat("x\n", 40)
+	tests := []struct {
+		keys string
+		want int // the line, from 0
+	}{
+		{"<S-Down>", 8},
+		{"2<S-Down>", 16},
+		{"2<S-Down><S-Up>", 8},
+		{"i<S-Down><Esc>", 8},
+		{"i<S-Down><S-Down><S-Up><Esc>", 8},
+		{"v<S-Down><Esc>", 8},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys, func(t *testing.T) {
+			e := open(t, text)
+			typeKeys(e, tt.keys)
+			if got := e.View().Cursor.Line; got != tt.want {
+				t.Errorf("on line %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
 

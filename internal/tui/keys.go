@@ -34,11 +34,11 @@ func translate(ev *tcell.EventKey) []editor.Key {
 	if !ev.Pressed() {
 		return nil
 	}
-	k := ev.Key()
+	k, ctrl := ev.Key(), ev.Modifiers()&tcell.ModCtrl != 0
 	if code, ok := special[k]; ok {
-		return []editor.Key{{Code: code}}
+		return []editor.Key{editor.Special(code, ctrl, ev.Modifiers()&tcell.ModShift != 0)}
 	}
-	s, ctrl := ev.Str(), ev.Modifiers()&tcell.ModCtrl != 0
+	s := ev.Str()
 	switch {
 	case k >= tcell.KeyCtrlA && k <= tcell.KeyCtrlZ:
 		s, ctrl = string(rune('a'+k-tcell.KeyCtrlA)), true

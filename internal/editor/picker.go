@@ -143,7 +143,7 @@ func (e *Editor) pickerKey(k Key) {
 		p.typed(before)
 		return
 	}
-	switch key := k.String(); key {
+	switch key := k.bare().String(); key {
 	case "<Esc>":
 		e.closePicker()
 	case "<Enter>", "<C-v>", "<C-s>":

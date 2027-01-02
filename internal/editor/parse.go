@@ -36,7 +36,7 @@ const (
 // picksLine lists the commands whose count picks out a line, or how many of them.
 var picksLine = map[string]bool{
 	"G": true, "gg": true, wholeLines: true, "j": true, "k": true, "<Down>": true, "<Up>": true, "+": true, "-": true,
-	"<Enter>": true, "_": true,
+	"<Enter>": true, "_": true, "<C-End>": true,
 }
 
 // takesArg lists the commands completed by one more character. "i" and "a"
@@ -115,6 +115,12 @@ func read(keys []Key, visual bool) (command, parsed) {
 	return c, invalid
 }
 
+// sameAs has the keys that are only other names for a command.
+var sameAs = map[string]string{
+	"<S-Left>": "b", "<C-Left>": "B", "<S-Right>": "w", "<C-Right>": "W",
+	"<S-Up>": "<C-b>", "<S-Down>": "<C-f>", "<C-Home>": "gg",
+}
+
 type parser struct {
 	keys []Key
 	i    int
@@ -150,6 +156,9 @@ func (p *parser) name() (string, parsed) {
 		return "", incomplete
 	}
 	s := p.next()
+	if same, ok := sameAs[s]; ok {
+		return same, complete
+	}
 	switch s {
 	case "g", "z", "Z", "[", "]", " ", "<C-w>":
 		if p.done() {

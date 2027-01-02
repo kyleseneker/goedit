@@ -138,6 +138,7 @@ func TestChoosing(t *testing.T) {
 		{"file", "<C-p>dt<Enter>", "sub/deep.txt:1 1"},
 		{"file seen before", ":e sub/deep.txt<Enter>j:e a<Enter><C-p>dt<Enter>", "sub/deep.txt:2 1"},
 		{"match", " /needle<Enter>", "sub/deep.txt:2 1"},
+		{"down with Shift", ":e a<Enter>:e b<Enter> b<S-Down><Enter>", "b:1 1"},
 		{"match that isn't saved", ":e sub/deep.txt<Enter>Onew<Enter>needle two<Esc>:e a<Enter> /two<Enter>", "sub/deep.txt:2 1"},
 		{"file in a directory", ":e a<Enter>:e sub<Enter><Enter>", "sub/deep.txt:1 1"},
 		{"file in a directory called ~", "<C-p>home<Enter>", "~/home:1 1"},

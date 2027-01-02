@@ -33,6 +33,14 @@ var codeNames = map[string]Code{
 	"Home": Home, "End": End, "PageUp": PageUp, "PageDown": PageDown,
 }
 
+// modified has the keys that do something else with Ctrl or Shift.
+var modified = map[Key]string{
+	{Code: Left, Ctrl: true}: "C-Left", {Code: Left, Shift: true}: "S-Left",
+	{Code: Right, Ctrl: true}: "C-Right", {Code: Right, Shift: true}: "S-Right",
+	{Code: Up, Shift: true}: "S-Up", {Code: Down, Shift: true}: "S-Down",
+	{Code: Home, Ctrl: true}: "C-Home", {Code: End, Ctrl: true}: "C-End",
+}
+
 var namesByCode = func() map[Code]string {
 	m := make(map[Code]string)
 	for name, c := range codeNames {
@@ -43,9 +51,29 @@ var namesByCode = func() map[Code]string {
 
 // Key is one key press, or one paste.
 type Key struct {
-	Code Code
-	Text string
-	Ctrl bool
+	Code  Code
+	Text  string
+	Ctrl  bool
+	Shift bool // only with a code; for a character it is in the text
+}
+
+// Special returns a key that doesn't type a character. Without a use for Ctrl or
+// Shift, it is the same as without them.
+func Special(code Code, ctrl, shift bool) Key {
+	for _, k := range []Key{{Code: code, Ctrl: ctrl}, {Code: code, Shift: shift}} {
+		if _, ok := modified[k]; ok {
+			return k
+		}
+	}
+	return Key{Code: code}
+}
+
+// bare returns a key that doesn't type a character as it is without Ctrl or Shift.
+func (k Key) bare() Key {
+	if k.Code != Char {
+		k.Ctrl, k.Shift = false, false
+	}
+	return k
 }
 
 // String gives the key in Vim's notation: "a", "<C-r>", "<Esc>".
@@ -53,6 +81,8 @@ func (k Key) String() string {
 	switch {
 	case k.Code == Paste:
 		return "<Paste>"
+	case k.Ctrl && k.Code != Char, k.Shift:
+		return "<" + modified[k] + ">"
 	case k.Code != Char:
 		return "<" + namesByCode[k.Code] + ">"
 	case k.Ctrl:
@@ -67,7 +97,7 @@ func (k Key) isDigit() bool {
 	return k.isChar() && len(k.Text) == 1 && k.Text[0] >= '0' && k.Text[0] <= '9'
 }
 
-// The names of keys that Vim has besides those in codeNames, all of which it
+// keyNames are the names of keys. Vim has some besides those in codeNames, all of which it
 // takes in capitals or not.
 var keyNames = func() map[string]Key {
 	all := map[string]Key{
@@ -77,6 +107,9 @@ var keyNames = func() map[string]Key {
 	}
 	for name, code := range codeNames {
 		all[strings.ToLower(name)] = Key{Code: code}
+	}
+	for k, name := range modified {
+		all[strings.ToLower(name)] = k
 	}
 	return all
 }()

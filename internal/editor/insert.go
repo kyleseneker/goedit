@@ -238,6 +238,10 @@ func (e *Editor) typeRegister(k Key) {
 }
 
 func (e *Editor) moveWhileTyping(v *View, k Key) {
+	if k.Ctrl || k.Shift {
+		e.moveFurther(v, k)
+		return
+	}
 	switch k.Code {
 	case Left: // unlike "h", the arrows carry on into the next line
 		p, _ := v.backward(v.Cursor)
@@ -249,6 +253,22 @@ func (e *Editor) moveWhileTyping(v *View, k Key) {
 		e.page(v, k.Code == PageDown, 1)
 	default:
 		e.moveBy(command{name: k.String()})
+	}
+}
+
+// moveFurther is for the arrows and the like with Ctrl or Shift. Either goes by words.
+func (e *Editor) moveFurther(v *View, k Key) {
+	switch k.Code {
+	case Left:
+		v.moveTo(v.prevWord(v.Cursor, false))
+	case Right:
+		v.moveTo(v.nextWord(v.Cursor, false))
+	case Up, Down:
+		e.page(v, k.Code == Down, 1)
+	case Home:
+		v.moveTo(buffer.Pos{})
+	case End:
+		v.moveTo(v.End())
 	}
 }
 

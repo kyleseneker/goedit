@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -115,6 +116,9 @@ func init() {
 				c.count = v.Len()
 			}
 			return v.firstNonBlank(min(c.count, v.Len()) - 1), true
+		}},
+		"<C-End>": {shape: inclusive, jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+			return v.lineEnd(min(cmp.Or(c.count, v.Len()), v.Len()) - 1), true
 		}},
 		"go": {jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
 			return v.AtByte(c.times() - 1), true

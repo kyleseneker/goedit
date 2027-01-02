@@ -238,7 +238,7 @@ func parseMapped(s string) (keys []Key, bad string) {
 		if s[0] == '<' {
 			name, rest, ok := strings.Cut(s[1:], ">")
 			lower := strings.ToLower(name)
-			if ok && noSuchKey.MatchString(lower) {
+			if _, known := keyNames[lower]; ok && !known && noSuchKey.MatchString(lower) {
 				return nil, "<" + name + ">"
 			}
 			if ok && lower == "nop" {

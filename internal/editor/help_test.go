@@ -89,6 +89,7 @@ func TestEverythingIsDocumented(t *testing.T) {
 	names := slices.Collect(maps.Keys(actions))
 	names = slices.AppendSeq(names, maps.Keys(motions))
 	names = slices.AppendSeq(names, maps.Keys(operators))
+	names = slices.AppendSeq(names, maps.Keys(sameAs))
 	for _, name := range names {
 		var parts []string
 		for _, k := range ParseKeys(name) {
@@ -109,12 +110,12 @@ func TestEverythingIsDocumented(t *testing.T) {
 					s = k.Text
 				}
 				parts = append(parts, map[bool]string{true: s, false: "`" + s + "`"}[s == "arrows"])
-			case k.Ctrl:
+			case k.Ctrl && k.Code == Char:
 				parts = append(parts, "`Ctrl-"+strings.ToUpper(k.Text)+"`")
 			case k.Code != Char:
 				long := map[Code]string{Backspace: "Backspace", Delete: "Delete", PageUp: "PageUp", PageDown: "PageDown"}[k.Code]
 				if long == "" {
-					long = strings.Trim(s, "<>")
+					long = strings.NewReplacer("<", "", ">", "", "C-", "Ctrl-", "S-", "Shift-").Replace(s)
 				}
 				parts = append(parts, "`"+long+"`")
 			default:
@@ -150,6 +151,9 @@ func TestPromised(t *testing.T) {
 	}
 	for name := range operators {
 		add("operator", name)
+	}
+	for name := range sameAs {
+		add("key", name)
 	}
 	for name := range settings {
 		add("setting", name)

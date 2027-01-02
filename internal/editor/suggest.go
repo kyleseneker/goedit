@@ -56,7 +56,7 @@ func (e *Editor) Suggestions(n int) (all []Suggestion, back int) {
 // whether k was one.
 func (e *Editor) suggestKey(k Key) bool {
 	g := e.suggest
-	key := k.String()
+	key := k.bare().String()
 	if g != nil {
 		if _, ok := e.typedSince(g); !ok {
 			e.suggest, g = nil, nil

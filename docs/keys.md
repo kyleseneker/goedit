@@ -26,8 +26,8 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 
 | Keys | Moves To |
 |------|----------|
-| `w` `W` | The start of the next word |
-| `b` `B` | The start of this word or the one before |
+| `w` `W` | The start of the next word; `Shift-Right` and `Ctrl-Right` are the same |
+| `b` `B` | The start of this word or the one before; `Shift-Left` and `Ctrl-Left` are the same |
 | `e` `E` | The end of this word or the next one |
 | `ge` `gE` | The end of the word before |
 | `{` `}` | The blank line before or after the paragraph |
@@ -62,7 +62,8 @@ this function if that comes first, so `d]]` at the start of one deletes it and n
 | `g^` `gm` | The first character in the row that isn't a space, or the one in the middle of the window |
 | `+` `-`, `Enter` | The first character of the line below or above; `Enter` is the same as `+` |
 | `_` | The first character of this line, or with a count, that many lines on, counting this one |
-| `gg` `G` | The first line or the last, or with a count, that line |
+| `gg` `G` | The first line or the last, or with a count, that line; `Ctrl-Home` is the same as `gg` |
+| `Ctrl-End` | The end of the last line, or with a count, of that line |
 | `50%` | Halfway through the file, or any other part of it |
 | `go` | The first byte of the file, or with a count, that one |
 | `H` `M` `L` | The top, middle, or bottom of the window |
@@ -163,7 +164,7 @@ With a selection, the ones for brackets and tags select further out each time: `
 | Keys | Moves |
 |------|-------|
 | `Ctrl-D` `Ctrl-U` | Down or up half a window |
-| `Ctrl-F` `Ctrl-B`, `PageDown` `PageUp` | Down or up a whole window |
+| `Ctrl-F` `Ctrl-B`, `PageDown` `PageUp`, `Shift-Down` `Shift-Up` | Down or up a whole window |
 | `Ctrl-E` `Ctrl-Y` | The view down or up a row |
 | `zt` `zz` `zb` | The view, to put this line at the top, middle, or bottom |
 | `z` `Enter`, `z.` `z-` | The same, and the cursor to the line's first character |
@@ -306,6 +307,7 @@ Motions stretch the selection, and operators act on it.
 | `Ctrl-V` and a key | Type that key's character as it is, such as a tab where `Tab` gives spaces; `Ctrl-Q` is the same |
 | `Ctrl-V` `u` and a number | Type the character with that number in Unicode, as in `Ctrl-V` `u00e9` for é |
 | Arrows, `Home` `End`, `PageUp` `PageDown` | Move without leaving Insert mode |
+| `Ctrl-Left` `Ctrl-Right`, `Ctrl-Home` `Ctrl-End` | Move by a word, or to the start or end of the file; `Shift-Left` and `Shift-Right` also go by words |
 | `Ctrl-N` `Ctrl-P` | [Suggest](code.md#suggestions) ways to finish the word |
 
 While there are suggestions:
@@ -330,6 +332,7 @@ After `:`, `/`, or `?`:
 | `Up` `Down` | Go through earlier ones |
 | `Tab` | Complete a file name, after `:` |
 | `Left` `Right`, `Home` `End` | Move the cursor |
+| `Ctrl-Left` `Ctrl-Right` | Move it by a word; so do `Shift-Left` and `Shift-Right` |
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start |
 | `Ctrl-R` and a register | Put in what's in that [register](editing.md#copying-and-pasting) |

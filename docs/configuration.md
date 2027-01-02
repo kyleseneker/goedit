@@ -80,8 +80,11 @@ when you indent it.
 `:map` lists your mappings, or `:imap` only those for Insert mode, and `:map Y` shows one. `:unmap Y` drops it, and `nmap Q <Nop>` makes a key do nothing.
 
 Write special keys as `<Esc>`, `<Enter>`, `<Tab>`, `<Space>`, `<BS>`, `<Del>`, `<Up>`, `<PageUp>`, or `<C-s>` for
-`Ctrl-S`. `<lt>` is a plain `<`. `<Leader>` is the same as `<Space>`, and mappings that begin with it show up in the
-[`Space` menu](finding.md). Function keys, `Alt`, `Shift` with a special key, `Ctrl-C`, and `Ctrl-Z` can't be mapped.
+`Ctrl-S`. `<S-Left>` and `<C-Left>` are an arrow with `Shift` or `Ctrl`. `<lt>` is a plain `<`. `<Leader>` is the same as
+`<Space>`, and mappings that begin with it show up in the [`Space` menu](finding.md).
+
+These can't be mapped: function keys, `Ctrl-C`, `Ctrl-Z`, and keys with `Alt`. Nor can `Shift` or `Ctrl` with a special
+key, unless [goedit has a use for it](keys.md).
 
 When goedit gets a key that a longer mapping starts with, it waits a second for the rest. The bottom of the screen shows
 what it's waiting with.

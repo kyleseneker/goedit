@@ -35,6 +35,9 @@ func TestParse(t *testing.T) {
 		{keys: "99999999999999999999G", want: command{count: maxLine, name: "G"}},
 		{keys: "999999999d999999999j", want: command{op: "d", count: maxLine, name: "j"}},
 
+		{keys: "3<S-Right>", want: command{count: 3, name: "w"}},
+		{keys: "d<C-Left>", want: command{op: "d", name: "B"}},
+
 		{keys: "", state: incomplete},
 		{keys: "3", state: incomplete},
 		{keys: `"`, state: incomplete},

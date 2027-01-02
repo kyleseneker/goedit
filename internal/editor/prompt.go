@@ -131,9 +131,14 @@ func (p *prompt) edit(k Key) {
 	case Delete:
 		p.text = p.text[:p.cursor] + p.text[text.Next(p.text, p.cursor):]
 	case Left:
-		p.cursor = text.Prev(p.text, p.cursor)
+		if p.cursor = text.Prev(p.text, p.cursor); k != k.bare() {
+			p.cursor = strings.LastIndexByte(p.text[:p.cursor], ' ') + 1
+		}
 	case Right:
-		p.cursor = text.Next(p.text, p.cursor)
+		if p.cursor = text.Next(p.text, p.cursor); k != k.bare() {
+			rest, _, _ := strings.Cut(p.text[p.cursor:], " ")
+			p.cursor += len(rest)
+		}
 	case Home:
 		p.cursor = 0
 	case End:
