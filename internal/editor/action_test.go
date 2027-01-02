@@ -328,6 +328,8 @@ func FuzzKeys(f *testing.F) {
 		"<C-w>s<C-w>v2<C-w>+<C-w>Hdd<C-w>jggP<C-w>=", "ma[{d]}50%g*`.=G", "yis(cit<Esc>)dat&",
 		"<C-v>j=<C-v>jgq", "v0p.0.X.p", "Ax<Esc>0i<C-o>.y<Esc>.", "qaix<Esc>wq0i<C-o>@ay<Esc>u.",
 		"Vj!sort<Esc>!!<C-c>!ip", "PPqad9LL@aq@a",
+		"dg^g<Down>dgmgMygojp3go<C-j>d<C-h>", "majmb[`d]'g`ay`}:'{,'}d<Esc>", "]]d][[[y[]P]md]M", "d<C-Right>c<S-Left>x<Esc><C-End>d<C-Home>",
+		":set nowrap<Esc>3zlzszezHz+z^", "yyjgpygP]p3[PVPvgp", "dvjd<C-v>jdVwdvipu.", "gwipg?jgwGg??", "gag8vjg<C-g>",
 	} {
 		f.Add(s)
 	}
