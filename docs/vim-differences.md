@@ -48,7 +48,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Vimscript, plugins, and abbreviations. The config file holds settings and key mappings, and nothing else.
 - Several commands in one line, joined by `|`, and `:w >>name`. goedit says so and does nothing. For the second, there's
   `:w !cat >>name`.
-- Folds, tabs, spell checking, preview windows, and the mouse, nor the keys for them.
+- Folds, tabs, tags, spell checking, preview windows, and the mouse, along with their keys.
 - `:grep` and a terminal in a window. `Space` `/` [searches the project](finding.md), and [`:!`](running.md) runs
   commands.
 - Undo history after you close a file, going through it by time with `g-` and `g+`, and `U`.
