@@ -291,6 +291,7 @@ file.
 | `g` `Ctrl-G` | Show which word, character, and byte of the file this is, or with a selection, how many that has |
 | `ga` `g8` | Show the character's number in Unicode, or its bytes |
 | `ZZ` `ZQ` | The same as `:x` and `:q!` |
+| `Ctrl-L` | Draw the screen again, in case another program has written on it |
 | `Ctrl-C` | The same as `Esc`, in any mode |
 | `Ctrl-Z` | Suspend goedit; not on Windows |
 

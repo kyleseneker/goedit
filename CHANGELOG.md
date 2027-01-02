@@ -29,6 +29,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   a new one. The `Ctrl-W` keys work with text selected, too.
 - `Ctrl-T` goes back to where you were before `gd`, `gf`, or a choice from a list, past any other moves since. `Ctrl-W` `]`
   goes to a definition in a new window.
+- `Ctrl-L` draws the screen again after another program has written on it.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
   to their ends, and `]m`, `[m`, `]M`, and `[M` are the same for methods in a class.
 - `` ]` ``, `` [` ``, `]'`, and `['` go to the next mark or the one before, and `` g` `` and `g'` go to a mark without

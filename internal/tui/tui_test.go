@@ -193,6 +193,24 @@ func TestBackgroundWork(t *testing.T) {
 	}
 }
 
+// Something else may write on the screen, such as a program in the background.
+func TestRedraw(t *testing.T) {
+	term := newTerminal(t, 40, 10, "one\n")
+	done := make(chan error, 1)
+	go func() { done <- Run(term.screen, term.ed, nil) }()
+	eventually(t, "the text", func() bool { return strings.HasSuffix(term.row(0), " one") })
+	if _, err := term.Write([]byte("\x1b[Hjunk junk junk")); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the junk", func() bool { return strings.HasPrefix(term.row(0), "junk") })
+	term.SendRaw([]byte("\x0c")) // Ctrl-L
+	eventually(t, "the text again", func() bool { return strings.HasSuffix(term.row(0), " one") })
+	term.SendRaw([]byte(":q\r"))
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
+
 func TestResize(t *testing.T) {
 	term := newTerminal(t, 40, 10, "a\n")
 	done := make(chan error, 1)

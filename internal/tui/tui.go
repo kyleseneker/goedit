@@ -41,7 +41,7 @@ func Run(s tcell.Screen, e *editor.Editor, signals <-chan os.Signal) error {
 	s.EnablePaste()
 	s.EnableFocus()
 	u := &ui{screen: s, ed: e, stop: stopProcess, send: shell.Filter, give: shell.Visit, signals: signals}
-	e.Filter, e.Visit = u.filter, u.visit
+	e.Filter, e.Visit, e.Redraw = u.filter, u.visit, s.Sync
 	resized, end := sizeSignals()
 	defer end()
 	u.resized = resized

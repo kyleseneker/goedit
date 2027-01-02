@@ -178,15 +178,20 @@ func init() {
 		"zs": sideways(func(v *View, _ int) int { start, _ := v.columns(v.Cursor); return start }),
 		"ze": sideways(func(v *View, _ int) int { _, end := v.columns(v.Cursor); return end - v.width }),
 
-		"<C-o>":  {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
-		"<Tab>":  {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
-		"<C-t>":  {run: goBack},
-		"]q":     {run: nextResult(1)},
-		"[q":     {run: nextResult(-1)},
-		"<C-^>":  {run: switchBack},
-		"<C-6>":  {run: switchBack}, // the same key without Shift
-		"gf":     both(goToFile),
-		"gF":     both(goToFile),
+		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
+		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
+		"<C-t>": {run: goBack},
+		"]q":    {run: nextResult(1)},
+		"[q":    {run: nextResult(-1)},
+		"<C-^>": {run: switchBack},
+		"<C-6>": {run: switchBack}, // the same key without Shift
+		"gf":    both(goToFile),
+		"gF":    both(goToFile),
+		"<C-l>": both(func(e *Editor, _ *View, _ command) {
+			if e.Redraw != nil {
+				e.Redraw()
+			}
+		}),
 		"<C-g>":  {run: func(e *Editor, v *View, _ command) { e.info(v.describe()) }},
 		"g<C-g>": both(countWords),
 		"ga":     character(inUnicode),

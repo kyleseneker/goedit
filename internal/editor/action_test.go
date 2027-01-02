@@ -388,3 +388,12 @@ func FuzzKeys(f *testing.F) {
 		}
 	})
 }
+
+func TestRedraw(t *testing.T) {
+	e, n := open(t, "|ab"), 0
+	typeKeys(e, "<C-l>") // without a screen
+	e.Redraw = func() { n++ }
+	if typeKeys(e, "<C-l>v<C-l>"); n != 2 || e.Mode() != Visual {
+		t.Errorf("drawn again %d times, in %v mode", n, e.Mode())
+	}
+}

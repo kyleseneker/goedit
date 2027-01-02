@@ -176,6 +176,7 @@ key <C-d>
 key <C-e>
 key <C-f>
 key <C-g>
+key <C-l>
 key <C-o>
 key <C-p>
 key <C-q>
@@ -450,6 +451,7 @@ selecting <C-b>
 selecting <C-d>
 selecting <C-e>
 selecting <C-f>
+selecting <C-l>
 selecting <C-q>
 selecting <C-u>
 selecting <C-v>

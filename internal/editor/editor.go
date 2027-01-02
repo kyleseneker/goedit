@@ -187,6 +187,10 @@ type Editor struct {
 	Visit    func(command string, input *string, note string) error
 	lastBang string // for ":!!"
 
+	// Redraw draws the whole screen again, in case something else has written on it.
+	// It may be nil.
+	Redraw func()
+
 	// Run runs a command in a folder, and returns what it prints. If it fails, it
 	// returns an error as well. It is called in the background.
 	Run      func(ctx context.Context, dir, command string) (output string, err error)
