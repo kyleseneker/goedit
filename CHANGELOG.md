@@ -19,6 +19,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - `gp` and `gP` leave the cursor after what they put. `]p` and `[p` indent lines like the one you're on.
 - `gw` fills text as `gq` does, but leaves the cursor where it was. `g?` moves letters 13 places along the alphabet.
 - `v`, `V`, or `Ctrl-V` between an operator and a motion says whether to take characters, lines, or a block, as in `dVw`.
+- `ga` and `g8` show what a character is, and `g` `Ctrl-G` counts words, characters, and bytes, also of what's selected.
 - On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
   end.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go

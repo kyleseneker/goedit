@@ -533,8 +533,12 @@ func TestAtByte(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := FromString(tt.text).AtByte(tt.n); got != tt.want {
+			b := FromString(tt.text)
+			if got := b.AtByte(tt.n); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
+			}
+			if got, want := b.LineBreak(), 1+strings.Count(tt.text[:min(4, len(tt.text))], "\r"); got != want {
+				t.Errorf("a line break takes %d bytes, want %d", got, want)
 			}
 		})
 	}

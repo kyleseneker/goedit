@@ -280,6 +280,8 @@ file.
 | `gn` `gN` | Select the match under the cursor, or the next or previous one |
 | `:` | Type a [command](commands.md) |
 | `Ctrl-G` | Show the file's name and length |
+| `g` `Ctrl-G` | Show which word, character, and byte of the file this is, or with a selection, how many that has |
+| `ga` `g8` | Show the character's number in Unicode, or its bytes |
 | `ZZ` `ZQ` | The same as `:x` and `:q!` |
 | `Ctrl-C` | The same as `Esc`, in any mode |
 | `Ctrl-Z` | Suspend goedit; not on Windows |

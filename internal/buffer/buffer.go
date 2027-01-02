@@ -163,6 +163,14 @@ func (b *Buffer) Format() string {
 	return strings.Join(parts, " ")
 }
 
+// LineBreak returns how many bytes a line break takes up in the file.
+func (b *Buffer) LineBreak() int {
+	if b.crlf {
+		return len("\r\n")
+	}
+	return len("\n")
+}
+
 // Clamp returns the nearest valid position to p, on a character boundary.
 func (b *Buffer) Clamp(p Pos) Pos {
 	if p.Line < 0 {
@@ -177,10 +185,7 @@ func (b *Buffer) Clamp(p Pos) Pos {
 // AtByte returns the position of byte n of the file, counting from 0. A byte order
 // mark doesn't count.
 func (b *Buffer) AtByte(n int) Pos {
-	eol := len("\n")
-	if b.crlf {
-		eol = len("\r\n")
-	}
+	eol := b.LineBreak()
 	for i, line := range b.lines {
 		if n < len(line)+eol {
 			return b.Clamp(Pos{i, n})

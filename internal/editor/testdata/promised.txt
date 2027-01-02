@@ -264,8 +264,10 @@ key ]q
 key a
 key g&
 key g,
+key g8
 key g;
 key g<C-a>
+key g<C-g>
 key g<C-x>
 key gD
 key gF
@@ -273,6 +275,7 @@ key gI
 key gJ
 key gN
 key gP
+key ga
 key gd
 key gf
 key gi
@@ -452,13 +455,16 @@ selecting V
 selecting X
 selecting Y
 selecting g,
+selecting g8
 selecting g;
 selecting g<C-a>
+selecting g<C-g>
 selecting g<C-x>
 selecting gF
 selecting gJ
 selecting gN
 selecting gP
+selecting ga
 selecting gf
 selecting gn
 selecting gp
