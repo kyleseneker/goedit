@@ -26,6 +26,7 @@ flowchart LR
 | `internal/tui` | Drawing and keyboard input, using [tcell](https://github.com/gdamore/tcell) |
 | `internal/editor` | Modes, commands, windows, and everything the keys do |
 | `internal/buffer` | A file's text, undo history, loading, and saving |
+| `internal/gap` | Lists that stay fast to change however long they are, for the lines of a file |
 | `internal/lsp` | Talking to [language servers](https://microsoft.github.io/language-server-protocol/) |
 | `internal/project` | Listing the files in a project, searching them, and asking Git about one |
 | `internal/state` | What goedit keeps for itself: copies of unsaved text, recent files, and earlier commands |

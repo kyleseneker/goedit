@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
@@ -108,6 +109,7 @@ type Editor struct {
 	isError bool
 
 	registers map[string]Register
+	appended  strings.Builder // the register that was last added to, with room for more
 	clipboard Clipboard
 	// The clipboard didn't take what was last meant for it by default, and the
 	// user knows.

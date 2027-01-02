@@ -62,6 +62,21 @@ func BenchmarkSubstituteEveryLine(b *testing.B) {
 	}
 }
 
+// BenchmarkDeleteEveryOther deletes very many lines one by one after listing them, and
+// takes that back. How long each takes mustn't depend on how many there are.
+func BenchmarkDeleteEveryOther(b *testing.B) {
+	content := strings.Repeat("keep this line\ndrop this line\n", 100_000)
+	for b.Loop() {
+		e := New(DefaultSettings(), nil)
+		e.reset(buffer.FromString(content))
+		e.Execute("set ft=go")
+		e.View().colors.Line(e.View().Len() - 1)
+		for _, k := range ParseKeys(":g/drop/<Enter><Esc>:g/drop/d A<Enter>u") {
+			e.HandleKey(k)
+		}
+	}
+}
+
 func BenchmarkSearch(b *testing.B) {
 	e := New(DefaultSettings(), nil)
 	e.reset(buffer.FromString(strings.Repeat("line of a large file, with some text\n", 1_000_000) + "needle"))

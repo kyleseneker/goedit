@@ -182,3 +182,25 @@ func TestClipboardLineBreaks(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Adding to a register takes a shortcut if it was the last one added to, which
+// mustn't change any other that has or had the same text.
+func TestAddToRegisters(t *testing.T) {
+	e := open(t, "|one two three four")
+	typeKeys(e, `"ayiw"byiww"Ayiw`)
+	before := e.registers["a"]
+	typeKeys(e, `"Byiww"Ayiw"ByiwbbP`)
+	want := map[string]string{"a": "onetwothree", "b": "onetwothree", unnamed: "onetwothree"}
+	for name, text := range want {
+		if got := e.registers[name].Text; got != text {
+			t.Errorf("register %s has %q, want %q", name, got, text)
+		}
+	}
+	if before.Text != "onetwo" {
+		t.Errorf("what was there before has become %q", before.Text)
+	}
+	typeKeys(e, `"aywwww"Ayiw`)
+	if got := e.registers["a"].Text; !strings.HasSuffix(got, "four") || e.registers["b"].Text != "onetwothree" {
+		t.Errorf("after starting again, a has %q and b has %q", got, e.registers["b"].Text)
+	}
+}

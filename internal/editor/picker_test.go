@@ -316,6 +316,28 @@ func TestChangeUnderList(t *testing.T) {
 	}
 }
 
+// Files without a name have the same path, "", but a list is only about one of them.
+func TestChangeUnderListWithoutAName(t *testing.T) {
+	e := open(t, "|x\nneedle")
+	e.Resize(40, 20)
+	line := func() int {
+		typeKeys(e, " '")
+		_, from, _ := e.Preview(20, 5)
+		typeKeys(e, "<Esc>")
+		return from.Line + 1
+	}
+	typeKeys(e, ":g/needle/<Enter><Esc>")
+	tests := []struct {
+		keys string
+		want int
+	}{{"", 2}, {"ggOnew<Esc>", 3}, {":new<Enter>Oanother<Esc>", 3}, {":q!<Enter>ggdd", 2}}
+	for _, tt := range tests {
+		if typeKeys(e, tt.keys); line() != tt.want {
+			t.Errorf("after %q, the list shows line %d, want %d", tt.keys, line(), tt.want)
+		}
+	}
+}
+
 func TestLongList(t *testing.T) {
 	e := library(t)
 	for i := range 30 {

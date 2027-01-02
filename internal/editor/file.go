@@ -355,7 +355,7 @@ func (f *File) locate() {
 	}
 }
 
-func samePath(a, b string) bool { return fullPath(a) == fullPath(b) }
+func samePath(a, b string) bool { return a == b || fullPath(a) == fullPath(b) }
 
 // goTo opens a file at a position, which Ctrl-O and Ctrl-T come back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {

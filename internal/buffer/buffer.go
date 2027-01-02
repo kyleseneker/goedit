@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/diff"
+	"github.com/kyleseneker/goedit/internal/gap"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -83,7 +84,7 @@ type Buffer struct {
 	// buffer, but not change it. It may be nil.
 	BeforeChange func()
 
-	lines []string
+	lines gap.List[string]
 	format
 	disk stamp
 	real string // where the path led by then, or "" if that isn't known
@@ -98,7 +99,7 @@ type Buffer struct {
 
 // New returns an empty buffer that will save to path, which may be "".
 func New(path string) *Buffer {
-	return &Buffer{Path: path, lines: []string{""}}
+	return &Buffer{Path: path, lines: gap.Of([]string{""})}
 }
 
 // FromString returns an unnamed buffer holding s.
@@ -109,34 +110,34 @@ func FromString(s string) *Buffer {
 }
 
 // Len returns the number of lines.
-func (b *Buffer) Len() int { return len(b.lines) }
+func (b *Buffer) Len() int { return b.lines.Len() }
 
 // Line returns line n without its line break.
-func (b *Buffer) Line(n int) string { return b.lines[n] }
+func (b *Buffer) Line(n int) string { return b.lines.At(n) }
 
 // Lines returns every line. They are the buffer's own, to look at before the
 // next change and not to be modified.
-func (b *Buffer) Lines() []string { return b.lines }
+func (b *Buffer) Lines() []string { return b.lines.All() }
 
 // Copy returns a buffer that saves the same text to the same path, and has
 // nothing to undo.
 func (b *Buffer) Copy() *Buffer {
-	return &Buffer{Path: b.Path, lines: slices.Clone(b.lines), format: b.format}
+	return &Buffer{Path: b.Path, lines: gap.Of(b.lines.Copy(0, b.Len())), format: b.format}
 }
 
 // Part returns a buffer without a path that holds the lines from first up to
 // end, stored in the same way.
 func (b *Buffer) Part(first, end int) *Buffer {
-	p := &Buffer{lines: slices.Clone(b.lines[first:end]), format: b.format}
-	p.noEOL = b.noEOL && end == len(b.lines)
-	p.blankLine = b.blankLine || len(b.lines) > 1
+	p := &Buffer{lines: gap.Of(b.lines.Copy(first, end)), format: b.format}
+	p.noEOL = b.noEOL && end == b.Len()
+	p.blankLine = b.blankLine || b.Len() > 1
 	return p
 }
 
 // End returns the position after the last character.
 func (b *Buffer) End() Pos {
-	n := len(b.lines) - 1
-	return Pos{n, len(b.lines[n])}
+	n := b.Len() - 1
+	return Pos{n, len(b.Line(n))}
 }
 
 // Version changes whenever the text does.
@@ -176,21 +177,22 @@ func (b *Buffer) Clamp(p Pos) Pos {
 	if p.Line < 0 {
 		return Pos{}
 	}
-	if p.Line >= len(b.lines) {
+	if p.Line >= b.Len() {
 		return b.End()
 	}
-	return Pos{p.Line, text.Snap(b.lines[p.Line], p.Col)}
+	return Pos{p.Line, text.Snap(b.Line(p.Line), p.Col)}
 }
 
 // AtByte returns the position of byte n of the file, counting from 0. A byte order
 // mark doesn't count.
 func (b *Buffer) AtByte(n int) Pos {
 	eol := b.LineBreak()
-	for i, line := range b.lines {
-		if n < len(line)+eol {
+	for i := range b.Len() {
+		size := len(b.Line(i)) + eol
+		if n < size {
 			return b.Clamp(Pos{i, n})
 		}
-		n -= len(line) + eol
+		n -= size
 	}
 	return b.End()
 }
@@ -199,16 +201,16 @@ func (b *Buffer) AtByte(n int) Pos {
 func (b *Buffer) Slice(from, to Pos) string {
 	from, to = Order(b.Clamp(from), b.Clamp(to))
 	if from.Line == to.Line {
-		return b.lines[from.Line][from.Col:to.Col]
+		return b.Line(from.Line)[from.Col:to.Col]
 	}
 	var sb strings.Builder
-	sb.WriteString(b.lines[from.Line][from.Col:])
-	for _, l := range b.lines[from.Line+1 : to.Line] {
+	sb.WriteString(b.Line(from.Line)[from.Col:])
+	for n := from.Line + 1; n < to.Line; n++ {
 		sb.WriteByte('\n')
-		sb.WriteString(l)
+		sb.WriteString(b.Line(n))
 	}
 	sb.WriteByte('\n')
-	sb.WriteString(b.lines[to.Line][:to.Col])
+	sb.WriteString(b.Line(to.Line)[:to.Col])
 	return sb.String()
 }
 
@@ -244,7 +246,7 @@ func (b *Buffer) Insert(p Pos, s string) Pos { return b.Replace(p, p, s) }
 
 // InsertLines adds whole lines so that the first becomes line number at.
 func (b *Buffer) InsertLines(at int, s string) {
-	if at >= len(b.lines) {
+	if at >= b.Len() {
 		b.Insert(b.End(), "\n"+s)
 		return
 	}
@@ -255,10 +257,10 @@ func (b *Buffer) InsertLines(at int, s string) {
 // single empty one.
 func (b *Buffer) DeleteLines(first, last int) {
 	switch {
-	case last+1 < len(b.lines):
+	case last+1 < b.Len():
 		b.Replace(Pos{first, 0}, Pos{last + 1, 0}, "")
 	case first > 0:
-		b.Replace(Pos{first - 1, len(b.lines[first-1])}, b.End(), "")
+		b.Replace(Pos{first - 1, len(b.Line(first - 1))}, b.End(), "")
 	default:
 		b.Replace(Pos{}, b.End(), "")
 	}
@@ -273,7 +275,7 @@ func (b *Buffer) ReplaceLines(first, end int, with []string) {
 	case len(with) == 0:
 		b.DeleteLines(first, end-1)
 	default:
-		b.Replace(Pos{first, 0}, Pos{end - 1, len(b.lines[end-1])}, s)
+		b.Replace(Pos{first, 0}, Pos{end - 1, len(b.Line(end - 1))}, s)
 	}
 }
 
@@ -281,11 +283,12 @@ func (b *Buffer) ReplaceLines(first, end int, with []string) {
 // change to undo. It returns the lines that differed, which are the only ones
 // it touches. cursor is where undo will return to.
 func (b *Buffer) Become(other *Buffer, cursor Pos) []diff.Hunk {
-	hunks := diff.Lines(b.lines, other.lines)
+	lines := other.Lines()
+	hunks := diff.Lines(b.Lines(), lines)
 	b.Begin(cursor)
 	defer b.Commit()
 	for _, h := range slices.Backward(hunks) {
-		b.ReplaceLines(h.OldFrom, h.OldTo, other.lines[h.NewFrom:h.NewTo])
+		b.ReplaceLines(h.OldFrom, h.OldTo, lines[h.NewFrom:h.NewTo])
 	}
 	b.format = other.format
 	return hunks
@@ -296,7 +299,7 @@ func (b *Buffer) EndLike(other *Buffer) { b.noEOL = other.noEOL }
 
 // Same reports whether two buffers would be saved as the same file.
 func (b *Buffer) Same(other *Buffer) bool {
-	return b.format == other.format && slices.Equal(b.lines, other.lines)
+	return b.format == other.format && slices.Equal(b.Lines(), other.Lines())
 }
 
 func (b *Buffer) changing() {
@@ -312,10 +315,10 @@ func (b *Buffer) splice(from, to Pos, s string) Pos {
 	if n == 0 {
 		end.Col += from.Col
 	}
-	tail := b.lines[to.Line][to.Col:]
-	repl[0] = b.lines[from.Line][:from.Col] + repl[0]
+	tail := b.Line(to.Line)[to.Col:]
+	repl[0] = b.Line(from.Line)[:from.Col] + repl[0]
 	repl[n] += tail
-	b.lines = slices.Replace(b.lines, from.Line, to.Line+1, repl...)
+	b.lines.Replace(from.Line, to.Line+1, repl...)
 	b.version++
 	if b.OnChange != nil {
 		b.OnChange(Change{from, to, end})
@@ -467,7 +470,7 @@ func (b *Buffer) decode(data []byte) {
 	s, hasEOL := strings.CutSuffix(string(data), "\n")
 	b.noEOL = !hasEOL && s != ""
 	b.blankLine = hasEOL && s == ""
-	b.lines = strings.Split(s, "\n")
+	b.lines = gap.Of(strings.Split(s, "\n"))
 }
 
 // Bytes returns the file contents. An unmodified buffer gives back exactly the
@@ -482,14 +485,14 @@ func (b *Buffer) Bytes() []byte {
 	if b.bom {
 		out.WriteString(bom)
 	}
-	if len(b.lines) == 1 && b.lines[0] == "" && !b.blankLine {
+	if b.Len() == 1 && b.Line(0) == "" && !b.blankLine {
 		return out.Bytes()
 	}
-	for i, l := range b.lines {
+	for i := range b.Len() {
 		if i > 0 {
 			out.WriteString(eol)
 		}
-		out.WriteString(l)
+		out.WriteString(b.Line(i))
 	}
 	if !b.noEOL {
 		out.WriteString(eol)

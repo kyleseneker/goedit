@@ -42,6 +42,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   ends on the last character of what it puts, as it does without a selection.
 - `Ctrl-W` `p` goes to the window you used last, as in Vim. It was the one before in order, which is now `Ctrl-W` `W`.
 - Searching a huge file is up to 30 times faster, and so is replacing what's only in a few of its lines.
+- Deleting or adding very many lines one by one no longer freezes goedit, as `:g/word/d` or a macro does in a huge file.
+  Deleting a million lines took two minutes and now takes half a second, and undoing that is as quick.
 
 ### Fixed
 

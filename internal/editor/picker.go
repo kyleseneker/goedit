@@ -46,9 +46,9 @@ type Picker struct {
 
 	ordered bool // matches that are equally good stay in order, or else the shortest comes first
 
-	places bool            // the choices are places, to go through one by one with ]q
-	fresh  bool            // none of them was gone to yet
-	in     map[*File][]int // which of them are in a file, once that is needed
+	places bool                // the choices are places, to go through one by one with ]q
+	fresh  bool                // none of them was gone to yet
+	in     map[*File]*placeSet // the ones in a file, once it changes; ask at where one is
 }
 
 // choice is something to choose in a picker.
@@ -65,6 +65,13 @@ type choice struct {
 	path     string // a file to show beside the list; may be ""
 	from, to buffer.Pos
 	placed   bool // from and to mean something
+}
+
+func (c *choice) isIn(f *File) bool {
+	if c.show != nil {
+		return c.show == f
+	}
+	return samePath(c.path, f.Path)
 }
 
 // pick opens a picker.
@@ -88,7 +95,6 @@ func (e *Editor) pickPlace(title string, all []choice) *Picker {
 }
 
 func (p *Picker) filter() {
-	p.in = nil
 	p.found = fuzzy.Filter(p.query(), len(p.all), !p.ordered, func(i int) string { return p.all[i].text })
 	p.chosen, p.top = 0, 0
 }
@@ -166,7 +172,7 @@ func (e *Editor) pickerKey(k Key) {
 			if p.places {
 				e.results, p.fresh = p, false
 			}
-			e.choose(p.all[p.found[p.chosen]], key)
+			e.choose(p.at(p.chosen), key)
 		}
 	case "<Up>", "<C-p>", "<C-k>":
 		p.move(-1)
@@ -254,7 +260,7 @@ func nextResult(dir int) func(*Editor, *View, command) {
 		}
 		at = ((at+dir*c.times())%n + n) % n
 		p.chosen, p.fresh = places[at], false
-		to := p.all[p.found[p.chosen]]
+		to := p.at(p.chosen)
 		opened := e.opened(to.path) != nil
 		e.choose(to, "<Enter>")
 		if !e.failed && (opened || len(e.rescues(e.View().File)) == 0) { // or else there is something more important to say
@@ -279,20 +285,34 @@ func (p *Picker) changed(f *File, c buffer.Change) {
 	if !p.places {
 		return
 	}
-	if p.in[f] == nil {
-		if p.in == nil {
-			p.in = map[*File][]int{}
-		}
-		p.in[f] = []int{}
+	s := p.in[f]
+	if s == nil {
+		var in []*choice
 		for i := range p.all {
-			if samePath(p.all[i].path, f.Path) {
-				p.in[f] = append(p.in[f], i)
+			if one := &p.all[i]; one.placed && one.isIn(f) {
+				in = append(in, one)
 			}
 		}
+		if s = newPlaceSet(in); p.in == nil {
+			p.in = map[*File]*placeSet{}
+		}
+		p.in[f] = s
 	}
-	for _, i := range p.in[f] {
-		p.all[i].from, p.all[i].to = c.Adjust(p.all[i].from), c.Adjust(p.all[i].to)
+	s.changed(c)
+}
+
+// at returns the nth choice that was found, with its place where it is by now.
+func (p *Picker) at(n int) choice {
+	for _, s := range p.in {
+		s.settle()
 	}
+	return p.all[p.found[n]]
+}
+
+// fill gives a picker other choices.
+func (p *Picker) fill(all []choice) {
+	p.all, p.in = all, nil
+	p.filter()
 }
 
 // choose acts on a choice, in a new window if that is what key asks for.
@@ -343,8 +363,8 @@ func (e *Editor) fetch(p *Picker, find func(context.Context) []choice) {
 
 // arrived gives a picker the choices that it was waiting for.
 func (e *Editor) arrived(p *Picker, all []choice) {
-	p.all, p.busy = all, false
-	p.filter()
+	p.busy = false
+	p.fill(all)
 	key := p.eager
 	if p.eager = ""; key != "" && p == e.picker && len(p.found) > 0 {
 		e.pickerKey(ParseKeys(key)[0])
@@ -417,8 +437,8 @@ func (e *Editor) pickText(pattern string) {
 	p.search = func(s string) {
 		if s == "" {
 			p.cancel()
-			p.all, p.busy = nil, false
-			p.filter()
+			p.busy = false
+			p.fill(nil)
 			return
 		}
 		e.sought = s
@@ -485,7 +505,7 @@ func (e *Editor) Preview(width, height int) (v *View, from, to buffer.Pos) {
 	if p.chosen >= len(p.found) {
 		return nil, from, to
 	}
-	c := p.all[p.found[p.chosen]]
+	c := p.at(p.chosen)
 	f := c.show
 	if f == nil {
 		f = e.previewOf(c.path)

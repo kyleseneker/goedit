@@ -60,7 +60,7 @@ func (e *Editor) store(name string, r Register, isYank bool) bool {
 		}
 		if lower := strings.ToLower(name); lower != name {
 			name = lower
-			r = appendTo(e.registers[name], r)
+			r = e.appendTo(e.registers[name], r)
 		}
 		e.registers[name] = r
 	}
@@ -70,7 +70,7 @@ func (e *Editor) store(name string, r Register, isYank bool) bool {
 
 // appendTo joins two registers. If either holds lines or a block, so does the
 // result, and lines win.
-func appendTo(old, r Register) Register {
+func (e *Editor) appendTo(old, r Register) Register {
 	if old == (Register{}) {
 		return r
 	}
@@ -79,7 +79,15 @@ func appendTo(old, r Register) Register {
 	if lines || block {
 		sep = "\n"
 	}
-	return Register{Text: old.Text + sep + r.Text, Lines: lines, Block: block && !lines}
+	// Adding to the same register over and over, as in ":g/x/d A", mustn't copy all of
+	// it each time. What a builder has given out stays as it was when it gets more.
+	if e.appended.String() != old.Text {
+		e.appended.Reset()
+		e.appended.WriteString(old.Text)
+	}
+	e.appended.WriteString(sep)
+	e.appended.WriteString(r.Text)
+	return Register{Text: e.appended.String(), Lines: lines, Block: block && !lines}
 }
 
 const noClipboard = "No clipboard available"
