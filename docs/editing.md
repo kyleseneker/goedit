@@ -110,6 +110,8 @@ It knows its way around:
 
 Code itself isn't text: if there's nothing else in what you picked, `gq` says so and changes nothing.
 
+`gw` does the same as `gq`, but leaves the cursor at the same place in the text.
+
 ## Text Objects
 
 After an operator, `i` (inside) or `a` (around) names the thing the cursor is in, wherever in it you are:

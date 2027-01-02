@@ -11,8 +11,9 @@ import (
 // operators act on the text covered by a motion, text object or selection.
 var operators map[string]func(e *Editor, v *View, s span, c command)
 
-// cases are the operators that change letters to upper or lower case.
-var cases = map[string]func(string) string{"gu": strings.ToLower, "gU": strings.ToUpper, "g~": swapCase}
+// cases are the operators that change each letter to another: upper or lower case,
+// or the one 13 places on.
+var cases = map[string]func(string) string{"gu": strings.ToLower, "gU": strings.ToUpper, "g~": swapCase, "g?": rot13}
 
 func init() {
 	operators = map[string]func(*Editor, *View, span, command){
@@ -25,6 +26,7 @@ func init() {
 	operators["gc"] = toggleComments
 	operators["="] = reindent
 	operators["gq"] = reflow
+	operators["gw"] = reflow
 	operators["!"] = askFilter
 	for name, f := range cases {
 		operators[name] = func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, f) }
@@ -47,11 +49,19 @@ func (e *Editor) operate(c command) {
 		return
 	}
 	s, ok := e.target(v, c)
-	if !ok {
+	switch {
+	case !ok:
 		e.fail("")
-		return
+	case c.force == "<C-v>":
+		s.to.Col = text.Prev(v.Line(s.to.Line), s.to.Col)
+		b := v.blockBetween(s.from, s.to)
+		if c.name == "$" || c.name == "<End>" {
+			b.right = endOfLine
+		}
+		e.operateOnBlock(v, b, c)
+	default:
+		e.apply(v, s, c, v.Cursor)
 	}
-	e.apply(v, s, c, v.Cursor)
 }
 
 // apply runs an operator as a single change. undoTo is where undoing it puts
@@ -70,10 +80,12 @@ func (e *Editor) target(v *View, c command) (span, bool) {
 		return span{cur, buffer.Pos{Line: min(last, v.Len()-1)}, true}, true
 	}
 	if c.name == "i" || c.name == "a" {
-		return v.textObject(c.name == "a", c.arg, c.times())
+		s, ok := v.textObject(c.name == "a", c.arg, c.times())
+		return v.forced(s, c.force), ok
 	}
 	if c.name == "gn" || c.name == "gN" {
-		return e.matchHere(v, cur, c.name == "gN")
+		s, ok := e.matchHere(v, cur, c.name == "gN")
+		return v.forced(s, c.force), ok
 	}
 	if c.op == "c" {
 		// Changing nothing on an empty line still starts inserting.
@@ -89,7 +101,7 @@ func (e *Editor) target(v *View, c command) (span, bool) {
 				end = v.wordEnd(last, big)
 				end.Col = text.Next(v.Line(end.Line), end.Col)
 			}
-			return span{from: cur, to: end}, true
+			return v.forced(span{from: cur, to: end}, c.force), true
 		}
 	}
 	c, ok := e.resolveMotion(c)
@@ -110,7 +122,38 @@ func (e *Editor) target(v *View, c command) (span, bool) {
 			}
 		}
 	}
-	return v.between(cur, to, m.shape), true
+	if c.force != "" && m.shape != exclusive { // or else these may end after the last character
+		to.Col = min(to.Col, text.Last(v.Line(to.Line)))
+	}
+	return v.between(cur, to, c.shaped(m.shape)), true
+}
+
+// shaped returns what shape a motion has after "v", "V", or "<C-v>", whose corners
+// are part of the block.
+func (c command) shaped(sh shape) shape {
+	switch {
+	case c.force == "V":
+		return linewise
+	case c.force == "v" && sh != exclusive:
+		return exclusive
+	case c.force != "":
+		return inclusive
+	}
+	return sh
+}
+
+// forced is the same for text that isn't what a motion passes over.
+func (v *View) forced(s span, force string) span {
+	switch {
+	case force == "V":
+		s.lines = true
+	case force != "" && s.lines:
+		sh := command{force: force}.shaped(linewise)
+		return v.between(buffer.Pos{Line: s.from.Line}, buffer.Pos{Line: s.to.Line}, sh)
+	case force == "v" && !s.empty():
+		s.to, _ = v.backward(s.to)
+	}
+	return s
 }
 
 // between returns the span from one position to another for a motion of the
@@ -224,6 +267,18 @@ func mapSpan(v *View, s span, f func(string) string) {
 	}
 	v.Replace(from, to, f(v.Slice(from, to)))
 	v.moveTo(s.from)
+}
+
+func rot13(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z':
+			return 'a' + (r-'a'+13)%26
+		case r >= 'A' && r <= 'Z':
+			return 'A' + (r-'A'+13)%26
+		}
+		return r
+	}, s)
 }
 
 func swapCase(s string) string {

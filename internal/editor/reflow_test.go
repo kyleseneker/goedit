@@ -29,6 +29,15 @@ func TestReflow(t *testing.T) {
 		{"a width of its own", "text", "|a b c", ":set tw=3<Enter>gqq", "a b\n|c"},
 		{"wide characters", "text", "|日本 語が 出る", "gqq", "日本 語\n|が 出る"},
 
+		{"and the cursor stays", "text", "one two three f|our", "gww", "one two\nthree f|our"},
+		{"in an earlier paragraph", "text", "o|ne two three\n\nfour\nfive", "gwG", "o|ne two\nthree\n\nfour five"},
+		{"in a later one", "text", "one two three\n\nfour\nfi|ve", "gwgg", "one two\nthree\n\nfour fi|ve"},
+		{"where the lines are joined", "text", "one\n|two\nthree", "gwip", "one |two\nthree"},
+		{"between words", "text", "one two| three four", "gwgw", "one tw|o\nthree four"},
+		{"before the first", "text", "| one two three", "gww", "| one two\n three"},
+		{"in a comment", "go", "// one two six\n// th|ree", "gwip", "// one two\n// six\n// th|ree"},
+		{"nothing to do", "text", "one t|wo", "gww", "one t|wo"},
+
 		{"a list", "text", "|- one two three\n- four\n  five", "gqG", "- one two\n  three\n- four\n  |five"},
 		{"a numbered list", "text", "|1. one two\n10. three four", "gqG", "1. one two\n10. three\n    |four"},
 		{"an item that goes on elsewhere", "text", "|- one\n    two\n    three", "gqG", "- one two\n    |three"},

@@ -11,13 +11,15 @@ import (
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
-// reflow is "gq", which fills the lines of each paragraph up to 'textwidth'.
-func reflow(e *Editor, v *View, s span, _ command) {
+// reflow is "gq", which fills the lines of each paragraph up to 'textwidth', and
+// "gw", which also leaves the cursor at the same place in the text.
+func reflow(e *Editor, v *View, s span, c command) {
 	all, ok := v.paragraphs(s.from.Line, s.to.Line)
 	if !ok {
-		e.fail("gq fills text and comments, not code")
+		e.fail(c.op + " fills text and comments, not code")
 		return
 	}
+	at, cursor := v.Cursor, v.Cursor
 	width := e.TextWidth
 	if v.is("commit") {
 		width = min(width, 72) // as is usual there
@@ -26,12 +28,42 @@ func reflow(e *Editor, v *View, s span, _ command) {
 	for _, p := range slices.Backward(all) {
 		from, to := buffer.Pos{Line: p.from}, v.lineEnd(p.to)
 		lines := p.fill(width, v.TabWidth)
-		if now := strings.Join(lines, "\n"); now != v.Slice(from, to) {
+		if was, now := v.Slice(from, to), strings.Join(lines, "\n"); now != was {
+			if at.Line >= p.from && at.Line <= p.to {
+				i := p.sameWord(was, now, len(v.Slice(from, at)))
+				above := strings.Count(now[:i], "\n")
+				cursor = buffer.Pos{Line: p.from + above, Col: i - strings.LastIndexByte(now[:i], '\n') - 1}
+			}
 			v.Replace(from, to, now)
 		}
-		last += len(lines) - (p.to - p.from + 1)
+		added := len(lines) - (p.to - p.from + 1)
+		if last += added; at.Line > p.to {
+			cursor.Line += added
+		}
+	}
+	if c.op == "gw" {
+		v.moveTo(cursor)
+		return
 	}
 	v.moveTo(v.firstNonBlank(last))
+}
+
+// sameWord returns where a place in the paragraph's text is once that is filled.
+func (p *paragraph) sameWord(was, now string, at int) int {
+	from, to := 0, 0 // the word before this one ends here
+	for _, w := range p.words {
+		i := from + strings.Index(was[from:], w.text)
+		j := to + strings.Index(now[to:], w.text)
+		if at < i && from == 0 {
+			return at // what comes before the first one stays as it is
+		} else if at < i {
+			break
+		}
+		if from, to = i+len(w.text), j+len(w.text); at < from {
+			return j + at - i
+		}
+	}
+	return min(to, len(now))
 }
 
 // paragraph is some lines whose words can move from one to the next.

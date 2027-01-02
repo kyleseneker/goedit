@@ -168,10 +168,10 @@ func nextMark(e *Editor, v *View, c command) (buffer.Pos, bool) {
 	}
 	slices.SortFunc(all, func(a, b buffer.Pos) int { return cmp.Or(a.Line-b.Line, a.Col-b.Col) })
 	to := v.Cursor
-	past := func(p buffer.Pos) bool { return to.Before(p) && !(lines && p.Line == to.Line) }
+	past := func(p buffer.Pos) bool { return to.Before(p) && (!lines || p.Line != to.Line) }
 	if c.name[0] == '[' {
 		slices.Reverse(all)
-		past = func(p buffer.Pos) bool { return p.Before(to) && !(lines && p.Line == to.Line) }
+		past = func(p buffer.Pos) bool { return p.Before(to) && (!lines || p.Line != to.Line) }
 	}
 	for range c.times() {
 		i := slices.IndexFunc(all, past)

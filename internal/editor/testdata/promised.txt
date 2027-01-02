@@ -416,10 +416,12 @@ operator =
 operator >
 operator c
 operator d
+operator g?
 operator gU
 operator gc
 operator gq
 operator gu
+operator gw
 operator g~
 operator y
 selecting :

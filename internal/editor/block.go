@@ -27,14 +27,19 @@ func (v *View) columns(p buffer.Pos) (start, end int) {
 
 func (e *Editor) selectedBlock() block {
 	v := e.View()
-	anchor := v.Clamp(v.anchor)
-	b := block{top: min(anchor.Line, v.Cursor.Line), bottom: max(anchor.Line, v.Cursor.Line)}
-	b.left, b.right = v.columns(anchor)
+	b := v.blockBetween(v.Clamp(v.anchor), v.Cursor)
 	if v.want == endOfLine {
+		b.left, _ = v.columns(v.Clamp(v.anchor))
 		b.right = endOfLine
-		return b
 	}
-	start, end := v.columns(v.Cursor)
+	return b
+}
+
+// blockBetween returns the block with these two corners.
+func (v *View) blockBetween(p, q buffer.Pos) block {
+	b := block{top: min(p.Line, q.Line), bottom: max(p.Line, q.Line)}
+	b.left, b.right = v.columns(p)
+	start, end := v.columns(q)
 	b.left, b.right = min(b.left, start), max(b.right, end)
 	return b
 }
@@ -99,9 +104,12 @@ func (e *Editor) operateOnBlock(v *View, b block, c command) {
 		if c.op == "c" {
 			e.typeAcross(v, places)
 		}
-	case "gu", "gU", "g~":
-		b.edit(v, cases[c.op])
-	default: // the rest are for whole lines
+	default:
+		if f, ok := cases[c.op]; ok {
+			b.edit(v, f)
+			return
+		}
+		// The rest are for whole lines.
 		operators[c.op](e, v, span{buffer.Pos{Line: b.top}, buffer.Pos{Line: b.bottom}, true}, c)
 	}
 }

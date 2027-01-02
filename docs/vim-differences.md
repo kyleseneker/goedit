@@ -36,8 +36,8 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `K` | It asks the language server instead of opening a manual page |
 | Indentation | Taken from the file when you open it, ahead of your settings |
 | `=` | It only works in [languages that put brackets around blocks](editing.md#indenting-code) |
-| `gq` | It leaves code alone, and what mustn't be joined in Markdown. [This is what it goes by](editing.md#filling-paragraphs) |
-| `textwidth` | Only `gq` uses it. Lines don't break while you type |
+| `gq` and `gw` | They leave code alone, and what mustn't be joined in Markdown. [This is what they go by](editing.md#filling-paragraphs) |
+| `textwidth` | Only `gq` and `gw` use it. Lines don't break while you type |
 | Your last place in a file | goedit [goes back to it](files-and-windows.md#picking-up-where-you-left-off) without any setup |
 | Swap files | goedit keeps [copies of unsaved text](saving.md#after-a-power-cut) in a folder of its own, not beside the file. [`:recover`](saving.md#after-a-crash) brings one back |
 
@@ -50,6 +50,6 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - `:grep` and a terminal in a window. `Space` `/` [searches the project](finding.md), and [`:!`](running.md) runs
   commands.
 - Undo history after you close a file.
-- Some keys that few people use: `ga`, `gx`, `g?`, `gw`, `q:`, and `U`. Nor can you swap two
+- Some keys that few people use: `ga`, `gx`, `q:`, and `U`. Nor can you swap two
   windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.
 - `:cd`, `:retab`, and commands that go through all files or windows, such as `:bufdo` and `:argdo`.

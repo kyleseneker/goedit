@@ -67,6 +67,39 @@ func TestOperators(t *testing.T) {
 		{"", "O|ne\ntwo", "gUU", "O|NE\ntwo"},
 		{"", "O|ne\ntwo", "gUj", "O|NE\nTWO"},
 		{"length can change", "|ⱥx", "gUl", "|Ⱥx"},
+		{"", "|Nop, é1 xyz", "g?$", "|Abc, é1 klm"},
+		{"", "a|b\nc", "g??", "n|o\nc"},
+		{"", "a|b\nc", "Vjg?", "n|o\np"},
+	})
+}
+
+// "v", "V", and Ctrl-V before a motion say what to take.
+func TestForcedMotions(t *testing.T) {
+	const text = "one tw|o\nthree four\n\nfive"
+	runKeys(t, []keyTest{
+		{"characters", text, "dvj", "one tw|four\n\nfive"},
+		{"not as many", text, "dvb", "one| \nthree four\n\nfive"},
+		{"one more", "|one two", "dvw", "|wo"},
+		{"one less", "|one two", "dve", "|e two"},
+		{"all but the last", "|one two", "dv$", "|o"},
+		{"past a short line", "on|e\na\nb", "dvj", "o|n\na\nb"},
+		{"lines", text, "dVb", "|three four\n\nfive"},
+		{"lines up to a match", text, "dV/five<Enter>", "|"},
+		{"a block", "o|ne\ntwo\nsix", "d<C-v>2j", "o|e\nto\nsx"},
+		{"a block across", "o|ne two\nthree", "d<C-v>fw", "o|o\nthree"},
+		{"a block to the end of each line", "o|ne\nthree", "y<C-v>$P", "o|nene\nthree"},
+		{"a block that ends at a short line", "on|e\n\nb", "d<C-v>j", "|\n\nb"},
+		{"a block changed", "o|ne\ntwo", "c<C-v>jx<Esc>", "o|xe\ntxo"},
+		{"the last one counts", "|one two", "dVvw", "|wo"},
+		{"again", "|a\nb\nc\nd", "dVwu.", "|b\nc\nd"},
+
+		{"a word without its last letter", "|one two", "dviw", "|e two"},
+		{"the line of a word", "one\n|two\nsix", "dViw", "one\n|six"},
+		{"a paragraph's characters", "|a\nb\n\nc", "dvip", "|b\n\nc"},
+		{"a match", "|a\nbcd", "/bcd<Enter>dvgn", "a\n|d"},
+		{"nothing in there", "(|)", "dvi(", "(|)"},
+		{"a changed word", "|one two", "cvwx<Esc>", "|xe two"},
+		{"the line of a changed word", "a\n|one two", "cVwx<Esc>", "a\n|x"},
 	})
 }
 

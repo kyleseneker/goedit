@@ -8,6 +8,7 @@ type command struct {
 	reg   string
 	count int // 0 if none was given
 	op    string
+	force string // "v", "V", or "<C-v>" before the motion, for what it should take
 	name  string // a motion, text object or action
 	arg   string // the character that commands like f and r wait for
 }
@@ -77,8 +78,19 @@ func read(keys []Key, visual bool) (command, parsed) {
 		if visual {
 			return c, complete
 		}
-		if n := p.count(); n > 0 {
-			c.count = min(c.times()*n, maxLine)
+		for more := true; more; {
+			if n := p.count(); n > 0 {
+				c.count = min(c.times()*n, maxLine)
+			}
+			switch p.peek() {
+			case "v", "V", "<C-v>":
+				c.force = p.next()
+			case "<C-q>": // for terminals that paste with Ctrl-V
+				p.next()
+				c.force = "<C-v>"
+			default:
+				more = false
+			}
 		}
 		if name, st = p.name(); st != complete {
 			return c, st

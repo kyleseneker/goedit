@@ -17,6 +17,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - `zl`, `zh`, `zL`, `zH`, `zs`, and `ze` scroll sideways with `nowrap`. `z+` and `z^` go to the line below the window or
   the one above, and `zt`, `zz`, `zb`, and the like take the number of a line.
 - `gp` and `gP` leave the cursor after what they put. `]p` and `[p` indent lines like the one you're on.
+- `gw` fills text as `gq` does, but leaves the cursor where it was. `g?` moves letters 13 places along the alphabet.
+- `v`, `V`, or `Ctrl-V` between an operator and a motion says whether to take characters, lines, or a block, as in `dVw`.
 - On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
   end.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go

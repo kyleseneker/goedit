@@ -96,9 +96,19 @@ Follow one with a motion or a text object, or double it for whole lines. In Visu
 | `>` `<` | `>>` `<<` | Indent, unindent |
 | `=` | `==` | [Indent by the brackets](editing.md#indenting-code) around the lines, in languages that have them |
 | `gq` | `gqq` | [Fill paragraphs](editing.md#filling-paragraphs) of text or comments up to `textwidth` |
+| `gw` | `gww` | The same as `gq`, but the cursor stays at the same place in the text |
 | `gu` `gU` `g~` | `gugu` `gUgU` `g~g~` | Lower case, upper case, swap case |
+| `g?` | `g??` | Move each letter 13 places along the alphabet, to hide what it says; the same again brings it back |
 | `gc` | `gcc` | Turn lines into comments, or back |
 | `!` | `!!` | [Send lines through a command](running.md#sending-lines-through-a-command), such as `sort` |
+
+A key in between says what to take, whatever the motion would:
+
+| Keys | Takes |
+|------|-------|
+| `v` | Characters, as in `dvj`. If the motion does that already, one more or one less, so `dvw` takes the first letter of the next word too |
+| `V` | Whole lines, as in `dVw` |
+| `Ctrl-V` | The block with its corners where the motion starts and ends, as in `d` `Ctrl-V` `3j` |
 
 ## Text Objects
 
