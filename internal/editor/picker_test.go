@@ -438,6 +438,7 @@ func TestChoosingInAFileWithoutAName(t *testing.T) {
 		{"once it has a name", ":g/needle/<Enter><Enter>:w named<Enter>ggOnew<Esc>]q", "named:4:7", ""},
 		{"once it is named and closed", ":g/needle/<Enter><Enter>:w named<Enter>:e a<Enter><C-^>:bd<Enter>]q", "named:3:7", ""},
 		{"once it is closed", ":g/needle/<Enter><Enter>:e a<Enter><C-^>:bd!<Enter>]q", "a:1:1", closed},
+		{"which Ctrl-T doesn't count", ":g/needle/<Enter><Enter>:e a<Enter><C-^>:bd!<Enter>]q<C-t>", "a:1:1", "There's nowhere to go back to"},
 		{"a mark", "jmAggOnew<Esc>:marks<Enter><Enter>", "[No Name]:3:1", ""},
 		{"a mark, after adding a line", "jmA:marks<Enter><Esc>ggOnew<Esc> '<Enter>", "[No Name]:3:1", ""},
 		{"a mark in a file that is closed", "mA:marks<Enter><Esc>:e a<Enter><C-^>:bd!<Enter> '<Enter>", "a:1:1", closed},
