@@ -57,6 +57,12 @@ func TestWindows(t *testing.T) {
 		{"<C-w>v<C-w><Right><C-w><Left>", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb"},
 		{"<C-w>v<C-w>l<C-w><BS>", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb"},
 
+		{"<C-w>v<C-w>t", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb"},
+		{"<C-w>v<C-w>b", "aaaaaa|BBBBBB aaaaaa|BBBBBB aaaaaa|BBBBBB aaaaaa|BBBBBB"},
+		{"<C-w>v<C-w>s<C-w>W", "aaaaaa|CCCCCC aaaaaa|CCCCCC bbbbbb|CCCCCC bbbbbb|CCCCCC"},
+		{"<C-w>v<C-w>s2<C-w>w", "aaaaaa|cccccc aaaaaa|cccccc BBBBBB|cccccc BBBBBB|cccccc"},
+		{"<C-w>v<C-w>s9<C-w>W", "aaaaaa|CCCCCC aaaaaa|CCCCCC bbbbbb|CCCCCC bbbbbb|CCCCCC"},
+
 		{"<C-w>s<C-w>c", "AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA"},
 		{"<C-w>s:q<Enter>", "AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA"},
 		{"<C-w>v<C-w>s<C-w>c", "AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb AAAAAA|bbbbbb"},
@@ -117,6 +123,10 @@ func TestWindowSizes(t *testing.T) {
 		{"<C-w>s<C-w>s2<C-w>_<C-w>v<C-w>s", "[20x2] 20x2 20x4 41x9 41x7"},
 		{"splitting evens them out", "[41x6] 41x7 41x7"},
 		{"and so does closing", "[41x10] 41x10"},
+		{"5<C-w>s", "[41x6] 41x14"},
+		{"5<C-w>v", "[5x20] 35x20"},
+		{"5<C-w>n", "[41x6] 41x14"},
+		{"9<C-w>s", "[41x10] 41x10"},
 		{"only one", "[41x20]"},
 		{"only the other way", "[20x20] 20x20"},
 	}
@@ -144,6 +154,81 @@ func TestWindowSizes(t *testing.T) {
 	typeKeys(e, "<C-w>s5<C-w>+")
 	if e.Resize(41, 40); sizes(e) != "[41x30] 41x10" {
 		t.Errorf("in a larger terminal: %s", sizes(e))
+	}
+}
+
+// Each window shows its own file, a to d, the last of them in the top window.
+func TestMovingAmongWindows(t *testing.T) {
+	const (
+		column = ":e a<Enter>:sp b<Enter>:sp c<Enter>"    // [c] b a
+		mixed  = ":e a<Enter>:sp b<Enter>:vs c<Enter>"    // [c] and b in a row above a
+		three  = column + "<C-w>b<C-w>t"                  // the same, coming from a
+		nested = mixed + "<C-w>j:vs d<Enter><C-w>t<C-w>l" // c [b] above d a
+	)
+	tests := []struct{ name, keys, want string }{
+		{"swap with the next", column + "<C-w>x", "[b] c a"},
+		{"swap the last with the one before", column + "<C-w>b<C-w>x", "c a [b]"},
+		{"swap with one by number", column + "3<C-w>x", "[a] b c"},
+		{"swap with itself", column + "1<C-w>x", "[c] b a"},
+		{"swap with one that isn't there", column + "9<C-w>x", "[c] b a"},
+		{"swap only in the row", mixed + "<C-w>x", "[b] c a"},
+		{"swap with a row", mixed + "<C-w>j<C-w>x", "a [c] b"},
+		{"there and back", column + "<C-w>x<C-w>x", "[c] b a"},
+		{"ends a selection", column + "v<C-w>xx", "[b] c a"},
+		{"rotate", column + "<C-w>r", "a [c] b"},
+		{"rotate twice", column + "2<C-w>r", "b a [c]"},
+		{"rotate all the way", column + "3<C-w>r", "[c] b a"},
+		{"rotate back", column + "<C-w>R", "b a [c]"},
+		{"rotate back further", column + "5<C-w>R", "a [c] b"},
+		{"rotate a row", nested + "<C-w>r", "[b] c d a"},
+		{"rotate what's in rows", mixed + "<C-w>j<C-w>r", "[a] c b"},
+		{"further down", column + "2<C-w>j", "c b [a]"},
+		{"as far down as there are", column + "9<C-w>j", "c b [a]"},
+		{"alone", ":e a<Enter><C-w>x<C-w>r<C-w>R<C-w>p", "[a]"},
+
+		{"the last one used", three + "<C-w>p", "c b [a]"},
+		{"and back", three + "<C-w>p<C-w>p", "[c] b a"},
+		{"the one it was split from", column + "<C-w>p", "c [b] a"},
+		{"after splitting", three + ":sp d<Enter><C-w>p", "d [c] b a"},
+		{"after rotating", three + "<C-w>r<C-w>p", "[a] c b"},
+		{"after swapping", three + "<C-w>x<C-w>p", "b [c] a"},
+		{"after moving it to the edge", three + "<C-w>J<C-w>p", "b [a] c"},
+		{"after there was no room", three + "<C-w>s<C-w>s<C-w>s<C-w>s<C-w>c<C-w>c<C-w>c<C-w>p", "c b [a]"},
+		{"after one between them is gone", three + ":sp d<Enter><C-w>p:q<Enter><C-w>p", "[d] b a"},
+		{"after closing", three + "<C-w>j<C-w>c<C-w>p", "[c] a"},
+		{"by way of a command", three + "<C-w>j:q<Enter><C-w>p<C-w>p", "c [a]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			e.Resize(40, 12)
+			typeKeys(e, tt.keys)
+			var got []string
+			for _, w := range e.Windows() {
+				name := w.View.Name()
+				if w.Focused {
+					name = "[" + name + "]"
+				}
+				got = append(got, name)
+			}
+			if s := strings.Join(got, " "); s != tt.want {
+				t.Errorf("got %s, want %s", s, tt.want)
+			}
+		})
+	}
+}
+
+// A window takes its size along to where it goes.
+func TestSizesMoveAlong(t *testing.T) {
+	e := open(t, "one")
+	e.Resize(41, 20)
+	typeKeys(e, "<C-w>s5<C-w>_<C-w>x")
+	if got, want := sizes(e), "[41x14] 41x6"; got != want {
+		t.Errorf("swapped: got %s, want %s", got, want)
+	}
+	typeKeys(e, "<C-w>r")
+	if got, want := sizes(e), "41x6 [41x14]"; got != want {
+		t.Errorf("rotated: got %s, want %s", got, want)
 	}
 }
 
@@ -288,6 +373,32 @@ func TestWindowsAndFiles(t *testing.T) {
 				t.Errorf("%d files open, quitting %v; want %d, %v", total, e.Quitting(), tt.total, tt.quit)
 			}
 		})
+	}
+}
+
+func TestWindowKeysWithASelection(t *testing.T) {
+	tests := []struct {
+		keys string
+		mode Mode
+		want string // the sizes of the windows
+	}{
+		{"<C-w>svl<C-w>j", Normal, "41x10 [41x10]"},
+		{"<C-w>svl<C-w>p", Normal, "41x10 [41x10]"},
+		{"<C-w>svl<C-w>c", Normal, "[41x20]"},
+		{"vl<C-w>s", Normal, "[41x10] 41x10"},
+		{"<C-w>svl3<C-w>+", Visual, "[41x13] 41x7"},
+		{"<C-w>svl<C-w>H", Visual, "[20x20] 20x20"},
+	}
+	for _, tt := range tests {
+		e := open(t, "|abc")
+		e.Resize(41, 20)
+		typeKeys(e, tt.keys)
+		if got := sizes(e); got != tt.want || e.Mode() != tt.mode {
+			t.Errorf("%s gives %s in %v mode, want %s in %v mode", tt.keys, got, e.Mode(), tt.want, tt.mode)
+		}
+		if typeKeys(e, "<Esc>gvd"); tt.mode == Visual && marked(e) != "|c" {
+			t.Errorf("after %s, the selection has become something else: %q", tt.keys, marked(e))
+		}
 	}
 }
 

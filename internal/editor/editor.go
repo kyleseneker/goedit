@@ -80,10 +80,11 @@ type Copies interface {
 type Editor struct {
 	Settings
 
-	files []*File
-	root  *pane // all the windows
-	focus *pane // the window being used
-	mode  Mode
+	files  []*File
+	root   *pane // all the windows
+	focus  *pane // the window being used
+	visits int   // how many times a window became that
+	mode   Mode
 
 	width, height int // size of the area holding the windows
 

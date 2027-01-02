@@ -13,13 +13,28 @@ import (
 
 // switchBack is Ctrl-^, which goes to the file that this window showed before.
 func switchBack(e *Editor, v *View, _ command) {
-	if v.before == v.File || !slices.Contains(e.files, v.before) {
-		e.fail("There's no file to go back to")
+	if !e.hasBefore(v) {
 		return
 	}
 	v.addJump()
 	e.showFile(v.before)
 	e.info(e.View().describe())
+}
+
+// switchBackBeside is "Ctrl-W ^", which shows that file in a new window.
+func switchBackBeside(e *Editor, v *View, c command) {
+	if e.hasBefore(v) && e.splitInto(false, c) {
+		switchBack(e, e.View(), command{})
+	}
+}
+
+// hasBefore reports whether there is a file to go back to, and fails if there isn't.
+func (e *Editor) hasBefore(v *View) bool {
+	if v.before == v.File || !slices.Contains(e.files, v.before) {
+		e.fail("There's no file to go back to")
+		return false
+	}
+	return true
 }
 
 // goToFile is "gf", which opens the file whose name is under the cursor or

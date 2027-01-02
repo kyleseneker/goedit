@@ -187,7 +187,8 @@ With a selection, the ones for brackets and tags select further out each time: `
 
 ### Windows
 
-The second key works whether or not `Ctrl` is still held.
+The second key works whether or not `Ctrl` is still held. A count before `Ctrl-W` says how many rows or columns of text a
+new window gets, and elsewhere, how far to go.
 
 | Keys | Does |
 |------|------|
@@ -195,7 +196,9 @@ The second key works whether or not `Ctrl` is still held.
 | `Ctrl-W` `v` | Split side by side |
 | `Ctrl-W` `n` | Split, and start a new file |
 | `Ctrl-W` `h` `j` `k` `l`, or arrows | Go to the window in that direction |
-| `Ctrl-W` `w` `p` | Go to the next or previous window |
+| `Ctrl-W` `w` `W` | Go to the next or previous window, or with a count, to the one with that number |
+| `Ctrl-W` `p` | Go to the window you used last |
+| `Ctrl-W` `t` `b` | Go to the first or last window |
 | `Ctrl-W` `c` | Close this window |
 | `Ctrl-W` `o` | Close all the others |
 | `Ctrl-W` `q` | The same as `:q` |
@@ -205,14 +208,17 @@ The second key works whether or not `Ctrl` is still held.
 | `Ctrl-W` <code>&#124;</code> | Make it as wide as it can be, or with a count, that many columns |
 | `Ctrl-W` `=` | Make all windows the same size again |
 | `Ctrl-W` `H` `J` `K` `L` | Move it to the left, bottom, top, or right edge of the screen |
+| `Ctrl-W` `x` | Swap it with the next one in its row or column, or with a count, with the one with that number |
+| `Ctrl-W` `r` `R` | Move all the windows in its row or column on by one place, or back |
 
 ### Files
 
 | Keys | Does |
 |------|------|
 | `gf` `gF` | Open the [file named under the cursor](files-and-windows.md#files-named-in-the-text) |
-| `Ctrl-W` `f` | Open it in a new window |
+| `Ctrl-W` `f` `F` | Open it in a new window |
 | `Ctrl-^` | Go back to the file that was in this window before; `Ctrl-6` is the same key |
+| `Ctrl-W` `^`, `Ctrl-W` `6` | Show that file in a new window, with `Ctrl` still held for the `6` |
 
 ### Find
 

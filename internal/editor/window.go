@@ -17,6 +17,7 @@ type pane struct {
 	kids   []*pane
 	beside bool // the kids lie side by side
 	share  int  // how much of its parent it takes, compared to its siblings; 0 for all of them if that's equal
+	used   int  // when a window was last gone to, by the editor's count of that
 
 	x, y, w, h int
 }
@@ -37,6 +38,14 @@ func (p *pane) each(f func(*pane)) {
 	for _, k := range p.kids {
 		k.each(f)
 	}
+}
+
+// first returns the window at the top left.
+func (p *pane) first() *pane {
+	for p.view == nil {
+		p = p.kids[0]
+	}
+	return p
 }
 
 func (e *Editor) windows() []*pane {
@@ -243,7 +252,7 @@ func (e *Editor) attach(p *pane, beside, first bool) {
 	}
 	e.root.kids = slices.Insert(e.root.kids, at, moved)
 	e.root.even()
-	e.focus = moved
+	e.enter(moved)
 }
 
 // arrange lays out the windows and makes sure each shows its cursor.
@@ -283,13 +292,30 @@ func (e *Editor) split(beside bool) bool {
 	return e.rearrange(func() { e.divideWindow(beside) })
 }
 
+// splitInto does so and makes the new half as large as a count says, if any.
+func (e *Editor) splitInto(beside bool, c command) bool {
+	ok := e.split(beside)
+	if ok && c.count > 0 {
+		e.sizeTo(beside, c.count)
+	}
+	return ok
+}
+
+// sizeTo gives the current window that many rows or columns of text, or as many as
+// there is room for.
+func (e *Editor) sizeTo(beside bool, n int) {
+	if by := n + 1 - e.focus.size(beside); by != 0 {
+		e.resize(beside, by)
+	}
+}
+
 func (e *Editor) divideWindow(beside bool) {
 	old := e.focus
 	added := &pane{view: old.view.copy()}
 	parent := old.parent
 	if parent == nil || parent.beside != beside {
 		// Turn the window into a divided pane that holds it.
-		moved := &pane{view: old.view}
+		moved := &pane{view: old.view, used: old.used}
 		old.view, old.beside = nil, beside
 		old.kids = []*pane{moved}
 		moved.parent = old
@@ -298,7 +324,7 @@ func (e *Editor) divideWindow(beside bool) {
 	added.parent = parent
 	parent.kids = slices.Insert(parent.kids, slices.Index(parent.kids, old), added)
 	parent.even()
-	e.focus = added
+	e.enter(added)
 }
 
 // closeWindow removes the current window. Its file stays open. It reports
@@ -309,6 +335,7 @@ func (e *Editor) closeWindow() bool {
 	}
 	v := e.detach(e.focus).view
 	v.parked = v
+	e.enter(e.focus)
 	e.arrange()
 	return true
 }
@@ -325,18 +352,13 @@ func (e *Editor) detach(p *pane) *pane {
 		parent.absorb(next)
 		next = parent
 	}
-	e.focus = nil
-	next.each(func(w *pane) {
-		if e.focus == nil {
-			e.focus = w
-		}
-	})
+	e.focus = next.first()
 	return p
 }
 
 // absorb makes a pane take the place of its only remaining kid.
 func (p *pane) absorb(kid *pane) {
-	p.view, p.kids, p.beside = kid.view, kid.kids, kid.beside
+	p.view, p.kids, p.beside, p.used = kid.view, kid.kids, kid.beside, kid.used
 	home := p
 	if up := p.parent; up != nil && p.view == nil && up.beside == p.beside {
 		// Divided the same way as the pane around it, so hand the kids over.
@@ -356,7 +378,13 @@ func (e *Editor) focusOn(p *pane) {
 	if e.selecting() {
 		e.stopVisual()
 	}
-	e.focus = p
+	e.enter(p)
+}
+
+// enter makes a window the current one, and the last one used.
+func (e *Editor) enter(p *pane) {
+	e.visits++
+	e.focus, p.used = p, e.visits
 }
 
 // neighbor returns the window next to the current one, on a level with the
@@ -384,28 +412,44 @@ func (e *Editor) neighbor(direction string) *pane {
 }
 
 // windowActions returns the commands that start with Ctrl-W. The second key
-// works whether or not Ctrl is still held down.
+// works whether or not Ctrl is still held down. They end a selection, except for
+// those that only change the window's size or place.
 func windowActions() map[string]action {
-	keys := map[string]func(*Editor){
-		"s": func(e *Editor) { e.split(false) },
-		"v": func(e *Editor) { e.split(true) },
-		"c": func(e *Editor) { e.Execute("close") },
-		"q": func(e *Editor) { e.Execute("q") },
-		"o": func(e *Editor) { e.Execute("only") },
-		"f": (*Editor).goToFileBeside,
-		"n": func(e *Editor) { e.Execute("new") },
-		"w": func(e *Editor) { e.cycleWindow(1) },
-		"p": func(e *Editor) { e.cycleWindow(-1) },
+	type does = func(*Editor, *View, command)
+	just := func(f func(*Editor)) does { return func(e *Editor, _ *View, _ command) { f(e) } }
+	ex := func(line string) does { return func(e *Editor, _ *View, _ command) { e.Execute(line) } }
+	keys := map[string]does{
+		"s": func(e *Editor, _ *View, c command) { e.splitInto(false, c) },
+		"v": func(e *Editor, _ *View, c command) { e.splitInto(true, c) },
+		"n": func(e *Editor, _ *View, c command) {
+			if e.splitInto(false, c) {
+				e.add(buffer.New(""))
+			}
+		},
+		"c": ex("close"),
+		"q": ex("q"),
+		"o": ex("only"),
+		"^": switchBackBeside,
+		"w": func(e *Editor, _ *View, c command) { e.cycleWindow(1, c.count) },
+		"p": just((*Editor).lastWindow),
+		"t": func(e *Editor, _ *View, _ command) { e.cycleWindow(0, 1) },
+		"b": func(e *Editor, _ *View, _ command) { e.cycleWindow(0, maxLine) },
+		"x": func(e *Editor, _ *View, c command) { e.exchange(c.count) },
+		"r": func(e *Editor, _ *View, c command) { e.rotate(c.times()) },
 	}
 	all := map[string]action{}
-	add := func(key string, f func(*Editor)) {
-		all["<C-w>"+key] = action{run: func(e *Editor, _ *View, _ command) { f(e) }}
+	add := func(key string, f does) {
+		all["<C-w>"+key] = action{run: f, visual: func(e *Editor, v *View, c command) {
+			e.stopVisual()
+			f(e, v, c)
+		}}
 	}
+	keep := func(key string, f does) { all["<C-w>"+key] = action{run: f, visual: f} }
 	for name, others := range map[string][]string{
 		"h": {"<Left>", "<BS>"}, // terminals send Ctrl-H as Backspace
 		"j": {"<Down>"}, "k": {"<Up>"}, "l": {"<Right>"},
 	} {
-		keys[name] = func(e *Editor) { e.moveWindow(name) }
+		keys[name] = func(e *Editor, _ *View, c command) { e.moveWindow(name, c.times()) }
 		for _, o := range others {
 			add(o, keys[name])
 		}
@@ -414,39 +458,114 @@ func windowActions() map[string]action {
 		add(name, f)
 		add("<C-"+name+">", f)
 	}
-	add("=", (*Editor).evenOut)
-	add("H", func(e *Editor) { e.moveToEdge(true, true) })
-	add("J", func(e *Editor) { e.moveToEdge(false, false) })
-	add("K", func(e *Editor) { e.moveToEdge(false, true) })
-	add("L", func(e *Editor) { e.moveToEdge(true, false) })
+	add("<C-6>", keys["^"]) // the same key without Shift
+	for _, name := range []string{"f", "<C-f>", "F"} {
+		keep(name, just((*Editor).goToFileBeside)) // whose name may be what's selected
+	}
+	add("W", func(e *Editor, _ *View, c command) { e.cycleWindow(-1, c.count) })
+	add("R", func(e *Editor, _ *View, c command) { e.rotate(-c.times()) })
+	keep("=", just((*Editor).evenOut))
+	keep("H", just(func(e *Editor) { e.moveToEdge(true, true) }))
+	keep("J", just(func(e *Editor) { e.moveToEdge(false, false) }))
+	keep("K", just(func(e *Editor) { e.moveToEdge(false, true) }))
+	keep("L", just(func(e *Editor) { e.moveToEdge(true, false) }))
 	// With a count, "_" and "|" ask for that many rows or columns of text.
-	const most = 1 << 20
-	for name, f := range map[string]func(e *Editor, v *View, c command){
+	for name, f := range map[string]does{
 		"+": func(e *Editor, _ *View, c command) { e.resize(false, c.times()) },
 		"-": func(e *Editor, _ *View, c command) { e.resize(false, -c.times()) },
 		">": func(e *Editor, _ *View, c command) { e.resize(true, c.times()) },
 		"<": func(e *Editor, _ *View, c command) { e.resize(true, -c.times()) },
-		"_": func(e *Editor, _ *View, c command) { e.resize(false, cmp.Or(c.count, most)+1-e.focus.h) },
-		"|": func(e *Editor, _ *View, c command) { e.resize(true, cmp.Or(c.count, most)-e.focus.w) },
+		"_": func(e *Editor, _ *View, c command) { e.sizeTo(false, cmp.Or(c.count, maxLine)) },
+		"|": func(e *Editor, _ *View, c command) { e.sizeTo(true, cmp.Or(c.count, maxLine)) },
 	} {
-		all["<C-w>"+name] = action{run: f}
+		keep(name, f)
 	}
 	return all
 }
 
-func (e *Editor) moveWindow(direction string) {
+// moveWindow goes to the window in a direction, and on from there up to n times.
+func (e *Editor) moveWindow(direction string, n int) {
 	w := e.neighbor(direction)
 	if w == nil {
 		e.fail("")
-		return
 	}
-	e.focusOn(w)
+	for ; w != nil && n > 0; n-- {
+		e.focusOn(w)
+		w = e.neighbor(direction)
+	}
 }
 
-func (e *Editor) cycleWindow(by int) {
+// cycleWindow goes to the next window or the one before, or with a count, to the
+// one with that number.
+func (e *Editor) cycleWindow(by, count int) {
 	all := e.windows()
-	i := slices.Index(all, e.focus) + by
-	e.focusOn(all[(i+len(all))%len(all)])
+	i := (slices.Index(all, e.focus) + by + len(all)) % len(all)
+	if count > 0 {
+		i = min(count, len(all)) - 1
+	}
+	e.focusOn(all[i])
+}
+
+// lastWindow is "Ctrl-W p", which goes to the window used before this one.
+func (e *Editor) lastWindow() {
+	var last *pane
+	for _, w := range e.windows() {
+		if w != e.focus && (last == nil || w.used > last.used) {
+			last = w
+		}
+	}
+	if last == nil {
+		e.fail("")
+		return
+	}
+	e.focusOn(last)
+}
+
+// row returns the panes that lie in a row or a column with the current window, and
+// which of them that is. It fails if there are no others.
+func (e *Editor) row() (kids []*pane, i int) {
+	if e.focus.parent == nil {
+		e.fail("")
+		return nil, 0
+	}
+	kids = e.focus.parent.kids
+	return kids, slices.Index(kids, e.focus)
+}
+
+// exchange is "Ctrl-W x", which swaps the current window with the one after it, or
+// if it is the last, before it. With a count, that is the one with that number.
+// What was there is then the current window.
+func (e *Editor) exchange(count int) {
+	kids, i := e.row()
+	if kids == nil {
+		return
+	}
+	j := i + 1
+	if j == len(kids) {
+		j = i - 1
+	}
+	if count > 0 {
+		j = count - 1
+	}
+	if j == i || j >= len(kids) {
+		e.fail("")
+		return
+	}
+	kids[i], kids[j] = kids[j], kids[i]
+	e.focusOn(kids[i].first())
+	e.arrange()
+}
+
+// rotate moves every window in this row or column on by that many places. The ones
+// at the end come back at the start.
+func (e *Editor) rotate(by int) {
+	kids, _ := e.row()
+	if kids == nil {
+		return
+	}
+	n := (by%len(kids) + len(kids)) % len(kids)
+	e.focus.parent.kids = slices.Concat(kids[len(kids)-n:], kids[:len(kids)-n])
+	e.arrange()
 }
 
 // splitCommand handles ":split" and ":vsplit", which can also open a file.

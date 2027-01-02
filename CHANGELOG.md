@@ -24,6 +24,9 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   typed the last time.
 - On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
   end.
+- `Ctrl-W` `x` swaps two windows, and `r` and `R` move them all on by a place. `t`, `b`, and `W` go to the first, last, and
+  previous one, and `Ctrl-W` `^` splits to show the file from before. Counts work for going to a window and for the size of
+  a new one. The `Ctrl-W` keys work with text selected, too.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
   to their ends, and `]m`, `[m`, `]M`, and `[M` are the same for methods in a class.
 - `` ]` ``, `` [` ``, `]'`, and `['` go to the next mark or the one before, and `` g` `` and `g'` go to a mark without
@@ -34,6 +37,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 - With text selected, `P` no longer puts it in the register, so you can replace several things with the same text. `p`
   ends on the last character of what it puts, as it does without a selection.
+- `Ctrl-W` `p` goes to the window you used last, as in Vim. It was the one before in order, which is now `Ctrl-W` `W`.
 - Searching a huge file is up to 30 times faster, and so is replacing what's only in a few of its lines.
 
 ### Fixed

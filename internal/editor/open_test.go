@@ -20,6 +20,11 @@ func TestSwitchBack(t *testing.T) {
 		{":e a<Enter>:e b<Enter>:e crlf<Enter><C-^><C-^>", "crlf:1:1", ""},
 		{":e a<Enter>:e b<Enter><C-^><C-o>", "b:1:1", ""},
 		{":e a<Enter>:e b<Enter>:sp<Enter>:e crlf<Enter><C-w>w<C-^>", "a:1:1", ""}, // each window has its own
+		{":e a<Enter>:e b<Enter><C-w>^", "a:1:1", `"a" 1 line`},
+		{":e a<Enter>l:e b<Enter><C-w>^<C-w>j", "b:1:1", ""},
+		{":e a<Enter>l:e b<Enter><C-w><C-^><C-w>c", "b:1:1", ""},
+		{":e a<Enter>l:e b<Enter><C-w><C-6>", "a:1:2", ""},
+		{"<C-w>^", "[No Name]:1:1", none},
 		{"<C-^>", "[No Name]:1:1", none},
 		{":e a<Enter><C-^>", "a:1:1", none}, // the empty file from the start is gone
 		{":e a<Enter>:e b<Enter><C-^>:bd<Enter><C-^>", "b:1:1", none},

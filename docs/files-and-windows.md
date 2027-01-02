@@ -61,6 +61,7 @@ A window shows a file. Split one to see two files, or two parts of the same file
 | `Ctrl-W` `n` | `:new` | Split, and start a new file |
 | `Ctrl-W` `h` `j` `k` `l` | | Go to the window in that direction |
 | `Ctrl-W` `w` | | Go to the next window |
+| `Ctrl-W` `p` | | Go back to the window you used last |
 | `Ctrl-W` `c` | `:clo` | Close this window |
 | `Ctrl-W` `o` | `:on` | Close all the others |
 
@@ -81,6 +82,8 @@ higher.
 | `Ctrl-W` <code>&#124;</code> | Make it as wide as it can be |
 | `Ctrl-W` `=` | Make all windows the same size again |
 | `Ctrl-W` `H` `J` `K` `L` | Move it to the left, bottom, top, or right edge of the screen |
+| `Ctrl-W` `x` | Swap it with the next one |
+| `Ctrl-W` `r` `R` | Move all the windows in its row or column on by one place, or back |
 
 Two windows one above the other become two side by side with `Ctrl-W` `H`, and `Ctrl-W` `K` turns them back. Opening or
 closing a window evens out the ones next to it.
