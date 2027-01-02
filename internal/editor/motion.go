@@ -136,6 +136,11 @@ func init() {
 		"])": toBracket('(', ')', true),
 		"]}": toBracket('{', '}', true),
 
+		"]]": toSection(1, false, false), "[[": toSection(-1, false, false),
+		"][": toSection(1, true, false), "[]": toSection(-1, true, false),
+		"]m": toSection(1, false, true), "[m": toSection(-1, false, true),
+		"]M": toSection(1, true, true), "[M": toSection(-1, true, true),
+
 		"f": {shape: inclusive, move: findChar},
 		"t": {shape: inclusive, move: findChar},
 		"F": {move: findChar},

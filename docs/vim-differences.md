@@ -32,6 +32,7 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | `:diff` | It [marks the differences](files-and-windows.md#comparing) in the margin, instead of showing two windows side by side. `Space` `z` is Vim's `do`; there's no `dp` |
 | Files changed by other programs | They're [read again](files-and-windows.md#when-another-program-changes-a-file) if you had nothing to save, as with `autoread` |
 | `:help` | It [lists what matches](finding.md#finding-help) and shows these docs, not Vim's |
+| `]]`, `[[`, and `]m` | They [find functions](keys.md#functions-and-headings) in any language. Vim only looks for a `{`, which for `]]` has to be in the first column |
 | `K` | It asks the language server instead of opening a manual page |
 | Indentation | Taken from the file when you open it, ahead of your settings |
 | `=` | It only works in [languages that put brackets around blocks](editing.md#indenting-code) |
@@ -49,6 +50,6 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - `:grep` and a terminal in a window. `Space` `/` [searches the project](finding.md), and [`:!`](running.md) runs
   commands.
 - Undo history after you close a file.
-- Some keys that few people use: `gp`, `ga`, `gx`, `g?`, `gw`, `]p`, `[[`, `]]`, `]m`, `q:`, and `U`. Nor can you swap two
+- Some keys that few people use: `gp`, `ga`, `gx`, `g?`, `gw`, `]p`, `q:`, and `U`. Nor can you swap two
   windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.
 - `:cd`, `:retab`, and commands that go through all files or windows, such as `:bufdo` and `:argdo`.

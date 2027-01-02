@@ -39,6 +39,19 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 The capitals only count spaces as the end of a word. A sentence ends at `.`, `!`, or `?` with a space after it, and at
 the end of a paragraph.
 
+### Functions and Headings
+
+| Keys | Moves To |
+|------|----------|
+| `]]` `[[` | The start of the next function, or of this one or the one before |
+| `][` `[]` | The end of this function or the next one, or of the one before |
+| `]m` `[m` | The same as `]]` and `[[`, but for methods in a class as well |
+| `]M` `[M` | The same as `][` and `[]`, but for methods in a class as well |
+
+Classes, types, and whatever else starts at the left edge and has more inside count as well as functions. In Markdown,
+these go to headings, in TOML to tables, and in a diff to files and hunks. After an operator, `]]` stops below the end of
+this function if that comes first, so `d]]` at the start of one deletes it and nothing else.
+
 ### Lines and the Screen
 
 | Keys | Moves To |

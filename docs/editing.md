@@ -20,6 +20,7 @@ A motion moves the cursor. These cover most of it:
 | `0` `^` `$` | To the start of the line, its first character, its end |
 | `f` and a character | To that character in the line; `;` repeats it and `,` goes back |
 | `{` `}` | To the blank line before or after this paragraph |
+| `]]` `[[` | To the next function, or to the start of this one; in Markdown, to a heading |
 | `gg` `G` | To the first line, the last line; `42G` goes to line 42 |
 | `%` | To the matching bracket |
 | `/` and a pattern | To the next match |
