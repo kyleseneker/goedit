@@ -82,6 +82,7 @@ nav:
       - Keys: keys.md
       - Commands: commands.md
       - Differences from Vim: vim-differences.md
+      - Speed: speed.md
       - What Stays the Same: stability.md
       - Changelog: https://github.com/kyleseneker/goedit/blob/main/CHANGELOG.md
   - Internals:

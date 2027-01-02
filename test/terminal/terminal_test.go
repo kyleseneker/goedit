@@ -146,17 +146,24 @@ func (win *window) ends(code int) {
 	}
 }
 
-// The real program runs in a real terminal. GOEDIT_TO_TRY is one to take instead
-// of building it, such as a download, and GOEDIT_BEFORE an older one that it is
-// to follow on from.
-func TestInTerminal(t *testing.T) {
-	program := os.Getenv("GOEDIT_TO_TRY")
-	if program == "" {
-		program = filepath.Join(t.TempDir(), "goedit.exe")
-		if out, err := exec.Command("go", "build", "-o", program, "github.com/kyleseneker/goedit").CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
+// toTry is the program to run. GOEDIT_TO_TRY is one to take instead of building
+// it, such as a download.
+func toTry(t *testing.T) string {
+	t.Helper()
+	if program := os.Getenv("GOEDIT_TO_TRY"); program != "" {
+		return program
 	}
+	program := filepath.Join(t.TempDir(), "goedit.exe")
+	if out, err := exec.Command("go", "build", "-o", program, "github.com/kyleseneker/goedit").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return program
+}
+
+// The real program runs in a real terminal. GOEDIT_BEFORE is an older one that
+// it is to follow on from.
+func TestInTerminal(t *testing.T) {
+	program := toTry(t)
 	const text = "one\ntwo\nthree\n"
 	tests := []struct {
 		name string

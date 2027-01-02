@@ -46,6 +46,7 @@ goedit starts in Normal mode. Commands there combine: `d` deletes, `w` moves by 
 | [Keys](keys.md) | Every key in every mode |
 | [Commands](commands.md) | Options for `goedit` itself, every `:` command, and line ranges |
 | [Differences from Vim](vim-differences.md) | What works another way, and what isn't there |
+| [Speed](speed.md) | How fast it is next to Vim, Neovim, and Helix |
 | [What Stays the Same](stability.md) | What you can count on from version 1.0 on |
 | [How Saving Works](saving.md) | What goedit does to avoid losing or altering a file |
 | [Architecture](architecture.md) | The packages, and how a key press becomes a change |

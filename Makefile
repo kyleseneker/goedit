@@ -1,4 +1,4 @@
-.PHONY: help build test vet snapshot docs docs-serve
+.PHONY: help build test vet speed snapshot docs docs-serve
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -11,6 +11,9 @@ test: ## Run the tests
 
 vet: ## Look for mistakes the compiler doesn't catch
 	go vet ./...
+
+speed: ## Compare goedit's speed with that of Vim, Neovim, and Helix; needs all three
+	GOEDIT_SPEED=vim,nvim,hx go test -count 1 -run 'TestSpeed$$' -v ./test/terminal
 
 snapshot: ## Build what a release would hold into dist/, without publishing; needs GoReleaser
 	goreleaser release --snapshot --clean

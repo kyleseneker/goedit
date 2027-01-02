@@ -39,8 +39,9 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	others := []string{"index", "architecture", "speed"}
 	for _, name := range all {
-		if name = strings.TrimSuffix(name, ".md"); !slices.Contains(names, name) && name != "index" && name != "architecture" {
+		if name = strings.TrimSuffix(name, ".md"); !slices.Contains(names, name) && !slices.Contains(others, name) {
 			t.Errorf("%s.md is missing", name)
 		}
 	}
