@@ -294,7 +294,7 @@ func TestFollow(t *testing.T) {
 		{"none left", nil, buffer.Change{From: at(5, 0), To: at(5, 0), End: at(6, 0)}, nil},
 	}
 	for _, tt := range tests {
-		w := &follow{lines: tt.lines}
+		w := newFollow(tt.lines)
 		w.changed(tt.c)
 		var got []int
 		for n, ok := w.next(); ok; n, ok = w.next() {

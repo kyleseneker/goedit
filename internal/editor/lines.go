@@ -341,7 +341,7 @@ func (e *Editor) onLines(v *View, lines []int, name string, do func()) {
 	v.addJump()
 	v.Begin(v.Cursor)
 	defer f.Commit()
-	f.follow = &follow{lines: lines}
+	f.follow = newFollow(lines)
 	defer func() { f.follow = nil }()
 	done, why := 0, ""
 	for {
@@ -378,36 +378,41 @@ func (e *Editor) onLines(v *View, lines []int, name string, do func()) {
 func (e *Editor) following(f *File) bool { return f.follow != nil }
 
 // follow keeps track of lines, in order, while the text changes.
-type follow struct {
-	lines []int
-	by    int // how far they all have moved, to be added
+type follow struct{ lines lineup[aLine] }
+
+type aLine int
+
+func (n aLine) line() int         { return int(n) }
+func (n aLine) down(by int) aLine { return n + aLine(by) }
+
+func newFollow(lines []int) *follow {
+	all := make([]aLine, len(lines))
+	for i, n := range lines {
+		all[i] = aLine(n)
+	}
+	return &follow{newLineup(all)}
 }
 
 func (w *follow) next() (line int, ok bool) {
-	if len(w.lines) == 0 {
+	if w.lines.len() == 0 {
 		return 0, false
 	}
-	line, w.lines = w.lines[0]+w.by, w.lines[1:]
+	line = w.lines.at(0).line()
+	w.lines.replace(0, 1, nil, 0)
 	return line, true
 }
 
 func (w *follow) changed(c buffer.Change) {
-	// Those further down only move, and there may be very many. So look at the
-	// rest alone, from the last one up, and close the gaps that this leaves.
-	near := 0
-	for near < len(w.lines) && w.lines[near]+w.by <= c.To.Line {
-		near++
-	}
-	by, first := w.by+c.End.Line-c.To.Line, near
-	for _, n := range slices.Backward(w.lines[:near]) {
-		at := buffer.Pos{Line: n + w.by}
+	from, to := w.lines.below(c.From.Line-1), w.lines.below(c.To.Line)
+	var left []aLine
+	for i := from; i < to; i++ {
+		at := buffer.Pos{Line: w.lines.at(i).line()}
 		// A line goes on if its beginning does, or if it is given other text.
 		inside := c.From.Before(at) && !c.To.Before(at) && (at.Before(c.To) || c.End.Col > 0)
 		whole := c.From == at && c.To.Line > at.Line && c.To.Col == 0 && c.End == c.From
 		if !inside && !whole {
-			first--
-			w.lines[first] = c.Adjust(at).Line - by
+			left = append(left, aLine(c.Adjust(at).Line))
 		}
 	}
-	w.lines, w.by = w.lines[first:], by
+	w.lines.replace(from, to, left, c.End.Line-c.To.Line)
 }

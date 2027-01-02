@@ -77,6 +77,18 @@ func BenchmarkDeleteEveryOther(b *testing.B) {
 	}
 }
 
+// BenchmarkMoveEveryOther is the same for moving them to either end.
+func BenchmarkMoveEveryOther(b *testing.B) {
+	content := strings.Repeat("keep this line\nmove this line\n", 100_000)
+	for b.Loop() {
+		e := New(DefaultSettings(), nil)
+		e.reset(buffer.FromString(content))
+		for _, k := range ParseKeys(":g/move/<Enter><Esc>:g/move/m0<Enter>u:g/move/m$<Enter>u") {
+			e.HandleKey(k)
+		}
+	}
+}
+
 func BenchmarkSearch(b *testing.B) {
 	e := New(DefaultSettings(), nil)
 	e.reset(buffer.FromString(strings.Repeat("line of a large file, with some text\n", 1_000_000) + "needle"))

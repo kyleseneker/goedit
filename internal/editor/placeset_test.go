@@ -91,7 +91,7 @@ func TestPlacesNearby(t *testing.T) {
 	for range 50 {
 		s.changed(buffer.Change{From: buffer.Pos{Line: 10}, To: buffer.Pos{Line: 11}, End: buffer.Pos{Line: 10}})
 	}
-	if above, below := len(s.above), len(s.below); above != 12 || below != 39 {
-		t.Errorf("there are %d above and %d below", above, below)
+	if n := s.places.len(); n != 51 {
+		t.Errorf("there are %d, want 51", n)
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// check compares a list with what should be in it, and makes sure that there is
-// nothing left in the room to spare.
+// check compares a list with what should be in it, and makes sure that the room to
+// spare is in order, with nothing left in it.
 func check(t *testing.T, l *List[int], want []int) {
 	t.Helper()
 	if l.Len() != len(want) {
@@ -18,9 +18,15 @@ func check(t *testing.T, l *List[int], want []int) {
 			t.Fatalf("item %d is %d, want %d", i, l.At(i), x)
 		}
 	}
-	for i, x := range l.all[l.at : l.at+l.room] {
-		if x != 0 {
-			t.Fatalf("%d is still there, %d into the room", x, i)
+	if l.a.at < 0 || l.a.at > l.b.at || l.b.at > l.Len() || l.a.size < 0 || l.b.size < 0 {
+		t.Fatalf("there is room at %v and %v of %d items", l.a, l.b, l.Len())
+	}
+	second := l.b.at + l.a.size
+	for _, room := range [][]int{l.all[l.a.at : l.a.at+l.a.size], l.all[second : second+l.b.size]} {
+		for i, x := range room {
+			if x != 0 {
+				t.Fatalf("%d is still there, %d into the room", x, i)
+			}
 		}
 	}
 }
@@ -127,6 +133,84 @@ func TestOutOfRange(t *testing.T) {
 			}()
 			l.At(i)
 		}()
+	}
+}
+
+func TestReach(t *testing.T) {
+	tests := []struct {
+		name           string
+		a, b, from, to int
+		wantA, wantB   int
+	}{
+		{"before both", 5, 9, 1, 2, 2, 9},
+		{"after both", 5, 9, 11, 12, 5, 11},
+		{"nearer to the first", 1, 9, 3, 4, 3, 7},
+		{"nearer to the second", 1, 9, 6, 7, 3, 7},
+		{"the first is there", 5, 9, 4, 5, 5, 9},
+		{"the second is there", 5, 9, 9, 9, 5, 9},
+		{"both are", 5, 9, 1, 12, 5, 9},
+		{"both are at the same place", 5, 5, 7, 7, 5, 7},
+	}
+	for _, tt := range tests {
+		if a, b := Reach(tt.a, tt.b, tt.from, tt.to); a != tt.wantA || b != tt.wantB {
+			t.Errorf("%s: got %d and %d, want %d and %d", tt.name, a, b, tt.wantA, tt.wantB)
+		}
+	}
+}
+
+// Going back and forth between two places mustn't take the whole way each time, also
+// while one of them is moving along.
+func TestBackAndForth(t *testing.T) {
+	const n = 1000
+	there := func(i int) int { return i }
+	tests := []struct {
+		name     string
+		from, to func(i int) int // where an item is taken from, and put
+	}{
+		{"to the start", there, func(int) int { return 0 }},
+		{"to the end", func(int) int { return 0 }, func(int) int { return n - 1 }},
+		{"from the end", func(int) int { return n - 1 }, there},
+		{"from both ends", there, func(i int) int { return n - 1 - i }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l, far := Of(make([]int, n)), 0
+			replace := func(from, to int, with ...int) {
+				a, b := l.a.at, l.b.at
+				l.Replace(from, to, with...)
+				far += max(a-l.a.at, l.a.at-a) + max(b-l.b.at, l.b.at-b)
+			}
+			for i := range n {
+				x := l.At(tt.from(i))
+				replace(tt.from(i), tt.from(i)+1)
+				replace(tt.to(i), tt.to(i), x)
+			}
+			if far > 10*n {
+				t.Errorf("the room moved past %d items, for %d changes", far, 2*n)
+			}
+		})
+	}
+}
+
+// What is left over where items were taken out isn't kept for good.
+func TestRoomIsGivenUp(t *testing.T) {
+	l := Of(make([]int, 100))
+	for range 100_000 {
+		l.Replace(99, 100)
+		l.Replace(0, 0, 1)
+	}
+	if len(l.all) > 200 {
+		t.Errorf("100 items take up the place of %d", len(l.all))
+	}
+}
+
+func BenchmarkMoveEveryOther(b *testing.B) {
+	for b.Loop() {
+		l := Of(make([]string, 1_000_000))
+		for i := range 500_000 {
+			l.Replace(2*i, 2*i+1)
+			l.Replace(0, 0, "")
+		}
 	}
 }
 
