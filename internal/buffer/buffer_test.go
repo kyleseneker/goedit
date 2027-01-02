@@ -516,6 +516,30 @@ func TestClamp(t *testing.T) {
 	}
 }
 
+func TestAtByte(t *testing.T) {
+	tests := []struct {
+		name, text string
+		n          int
+		want       Pos
+	}{
+		{"start", "ab\ncd\n", 0, Pos{0, 0}},
+		{"line break", "ab\ncd\n", 2, Pos{0, 2}},
+		{"next line", "ab\ncd\n", 3, Pos{1, 0}},
+		{"past the end", "ab\ncd\n", 99, Pos{1, 2}},
+		{"longer line breaks", "ab\r\ncd\r\n", 4, Pos{1, 0}},
+		{"in the middle of one", "ab\r\ncd\r\n", 3, Pos{0, 2}},
+		{"in the middle of a character", "é\n", 1, Pos{0, 0}},
+		{"byte order mark", "\ufeffab\n", 1, Pos{0, 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FromString(tt.text).AtByte(tt.n); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestVersionChangesWithText(t *testing.T) {
 	b := FromString("a")
 	seen := map[int]bool{b.Version(): true}

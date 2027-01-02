@@ -43,12 +43,16 @@ func init() {
 		return v.firstNonBlank(p.Line), ok
 	}}
 
+	rowStart := onRow(exclusive, func(_ *View, row text.Row) int { return row.Start })
+	rowEnd := onRow(inclusive, func(v *View, row text.Row) int { return v.lastIn(row) })
+
 	motions = map[string]motion{
-		"h": left, "<Left>": left, "<BS>": left,
+		"h": left, "<Left>": left, "<BS>": left, "<C-h>": left,
 		"l": right, "<Right>": right,
 		"k": up, "<Up>": up,
-		"j": down, "<Down>": down,
-		"gj": byRow(1), "gk": byRow(-1),
+		"j": down, "<Down>": down, "<C-j>": down, "<C-n>": down,
+		"gj": byRow(1), "g<Down>": byRow(1),
+		"gk": byRow(-1), "g<Up>": byRow(-1),
 		"0": lineStart, "<Home>": lineStart,
 		"$": lineEnd, "<End>": lineEnd,
 		"+": nextLine, "<Enter>": nextLine,
@@ -62,13 +66,22 @@ func init() {
 		"^": {move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return v.firstNonBlank(v.Cursor.Line), true
 		}},
-		"g0": {move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
-			_, row := v.cursorRow()
-			return buffer.Pos{Line: v.Cursor.Line, Col: row.Start}, true
-		}},
-		"g$": {shape: inclusive, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
-			_, row := v.cursorRow()
-			return buffer.Pos{Line: v.Cursor.Line, Col: max(row.Start, text.Prev(v.line(), row.End))}, true
+		"g0": rowStart, "g<Home>": rowStart,
+		"g$": rowEnd, "g<End>": rowEnd,
+		"g^": onRow(exclusive, func(v *View, row text.Row) int {
+			in := len(text.Indent(v.line()[row.Start:row.End]))
+			return min(row.Start+in, v.lastIn(row))
+		}),
+		"gm": onRow(exclusive, func(v *View, row text.Row) int {
+			return min(text.AtColumn(v.line(), row.Col+v.width/2, v.TabWidth), v.lastIn(row))
+		}),
+		"gM": {move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+			line, percent := v.line(), 50
+			if c.count > 0 {
+				percent = min(c.count, 100)
+			}
+			col := text.AtColumn(line, text.Column(line, len(line), v.TabWidth)*percent/100, v.TabWidth)
+			return buffer.Pos{Line: v.Cursor.Line, Col: min(col, text.Last(line))}, true
 		}},
 		"g_": {shape: inclusive, move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 			return buffer.Pos{Line: v.Cursor.Line, Col: text.Last(strings.TrimRight(v.line(), " \t"))}, true
@@ -98,6 +111,9 @@ func init() {
 				c.count = v.Len()
 			}
 			return v.firstNonBlank(min(c.count, v.Len()) - 1), true
+		}},
+		"go": {jump: true, move: func(_ *Editor, v *View, c command) (buffer.Pos, bool) {
+			return v.AtByte(c.times() - 1), true
 		}},
 		"H": onScreen(func(v *View, count int) int { return min(v.Top+count-1, v.Len()-1) }),
 		"M": onScreen(func(v *View, _ int) int {
@@ -156,6 +172,14 @@ func onScreen(line func(v *View, count int) int) motion {
 	return motion{shape: linewise, jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
 		e.arrange() // in case a macro has moved on
 		return v.firstNonBlank(line(v, c.times())), true
+	}}
+}
+
+// onRow makes a motion within the part of a line that is on the cursor's row.
+func onRow(sh shape, col func(v *View, row text.Row) int) motion {
+	return motion{shape: sh, move: func(e *Editor, v *View, _ command) (buffer.Pos, bool) {
+		e.arrange() // in case a macro has moved on
+		return buffer.Pos{Line: v.Cursor.Line, Col: col(v, v.shownRow())}, true
 	}}
 }
 

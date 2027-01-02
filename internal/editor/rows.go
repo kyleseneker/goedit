@@ -49,6 +49,23 @@ func (v *View) cursorRow() (spot, text.Row) {
 	return spot{v.Cursor.Line, i}, rows[i]
 }
 
+// shownRow returns the row the cursor is on. If long lines don't wrap, it has only
+// what is on screen.
+func (v *View) shownRow() text.Row {
+	_, row := v.cursorRow()
+	if v.wrap {
+		return row
+	}
+	line := v.line()
+	if row.Start = text.AtColumn(line, v.Left, v.TabWidth); text.Column(line, row.Start, v.TabWidth) < v.Left {
+		row.Start = text.Next(line, row.Start) // that one is cut off
+	}
+	return text.Row{Start: row.Start, End: text.AtColumn(line, v.Left+v.width, v.TabWidth), Col: v.Left}
+}
+
+// lastIn returns the last character of the cursor's row.
+func (v *View) lastIn(row text.Row) int { return max(row.Start, text.Prev(v.line(), row.End)) }
+
 func (v *View) top() spot {
 	line := max(0, min(v.Top, v.Len()-1))
 	return spot{line, min(v.Skip, len(v.rows(line))-1)}

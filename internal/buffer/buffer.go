@@ -174,6 +174,22 @@ func (b *Buffer) Clamp(p Pos) Pos {
 	return Pos{p.Line, text.Snap(b.lines[p.Line], p.Col)}
 }
 
+// AtByte returns the position of byte n of the file, counting from 0. A byte order
+// mark doesn't count.
+func (b *Buffer) AtByte(n int) Pos {
+	eol := len("\n")
+	if b.crlf {
+		eol = len("\r\n")
+	}
+	for i, line := range b.lines {
+		if n < len(line)+eol {
+			return b.Clamp(Pos{i, n})
+		}
+		n -= len(line) + eol
+	}
+	return b.End()
+}
+
 // Slice returns the text between two positions, with "\n" for line breaks.
 func (b *Buffer) Slice(from, to Pos) string {
 	from, to = Order(b.Clamp(from), b.Clamp(to))

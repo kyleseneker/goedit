@@ -11,12 +11,13 @@ These work in Normal and Visual mode, and after an operator. Most take a count f
 
 | Keys | Moves To |
 |------|----------|
-| `h` `l`, `Left` `Right` | The character before or after; `Backspace` is the same as `h` |
+| `h` `l`, `Left` `Right` | The character before or after; `Backspace` and `Ctrl-H` are the same as `h` |
 | `0`, `Home` | The start of the line |
 | `^` | The first character that isn't a space |
 | `$`, `End` | The end of the line |
 | `g_` | The last character that isn't a space |
 | <code>&#124;</code> | The first column, or with a count, that column |
+| `gM` | The middle of the line, or with a count, that many percent along it |
 | `f` `F` and a character | The next or previous one in the line |
 | `t` `T` and a character | Just before the next one, or just after the previous one |
 | `;` `,` | Repeat the last `f`, `F`, `t`, or `T`, the same way or the other way |
@@ -42,13 +43,15 @@ the end of a paragraph.
 
 | Keys | Moves To |
 |------|----------|
-| `j` `k`, `Down` `Up` | The line below or above |
-| `gj` `gk` | The row below or above, where a long line wraps |
-| `g0` `g$` | The start or end of the row |
+| `j` `k`, `Down` `Up` | The line below or above; `Ctrl-J` and `Ctrl-N` are the same as `j` |
+| `gj` `gk`, `g` `Down` `g` `Up` | The row below or above, where a long line wraps |
+| `g0` `g$`, `g` `Home` `g` `End` | The start or end of the row, or of what you see of the line if it doesn't wrap |
+| `g^` `gm` | The first character in the row that isn't a space, or the one in the middle of the window |
 | `+` `-`, `Enter` | The first character of the line below or above; `Enter` is the same as `+` |
 | `_` | The first character of this line, or with a count, that many lines on, counting this one |
 | `gg` `G` | The first line or the last, or with a count, that line |
 | `50%` | Halfway through the file, or any other part of it |
+| `go` | The first byte of the file, or with a count, that one |
 | `H` `M` `L` | The top, middle, or bottom of the window |
 
 ### Searches, Marks, and Jumps

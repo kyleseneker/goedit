@@ -118,6 +118,27 @@ func TestMotions(t *testing.T) {
 		{"on another line", "a{\n{b}\n|c\n}", "[{", "a|{\n{b}\nc\n}"},
 		{"", "a{\n|c{b}\n}", "]}", "a{\nc{b}\n|}"},
 		{"up to one", "a(b, |c)", "d])", "a(b, |)"},
+		{"", "a\n|b", "<C-j>", "a\n|b"},
+		{"", "|a\nb\nc", "<C-j>", "a\n|b\nc"},
+		{"", "|a\nb\nc", "2<C-n>", "a\nb\n|c"},
+		{"", "ab|c", "<C-h>", "a|bc"},
+		{"with a count", "|abcdef", "5<C-n>3l2<C-h>", "a|bcdef"},
+
+		{"", "a|bcd", "gM", "ab|cd"},
+		{"part of the way", "|0123456789", "20gM", "01|23456789"},
+		{"all the way", "|0123456789", "100gM", "012345678|9"},
+		{"further than that", "|0123456789", "900gM", "012345678|9"},
+		{"by display width", "|\tabcdefgh", "gM", "\tab|cdefgh"},
+		{"gM on an empty line", "|\na", "gM", "|\na"},
+		{"", "|abcd", "dgM", "|cd"},
+
+		{"", "ab\nc|d", "go", "|ab\ncd"},
+		{"", "|ab\ncd", "4go", "ab\n|cd"},
+		{"to a line break", "|ab\ncd", "3go", "a|b\ncd"},
+		{"past the end", "|ab\ncd", "99go", "ab\nc|d"},
+		{"and back", "a|b\ncd", "5go<C-o>", "a|b\ncd"},
+		{"", "|ab\ncd", "d5go", "|d"},
+
 		{"no bracket around", "(a) |b", "[(", "(a) |b"},
 		{"none closes it", "(a |b", "])", "(a |b"},
 	})

@@ -123,3 +123,42 @@ func TestSidewaysScrolling(t *testing.T) {
 		})
 	}
 }
+
+// These go by what is on screen. The window is 11 columns wide, one of which is
+// for the cursor if lines wrap, so the rows are "one two", "three four", and "five".
+func TestWithinRow(t *testing.T) {
+	const long = "\t01234567890123456789"
+	tests := []struct {
+		name, text, keys, want string
+	}{
+		{"", "one two three fo|ur five", "g0", "one two |three four five"},
+		{"", "one two three fo|ur five", "g<Home>", "one two |three four five"},
+		{"", "one two |three four five", "g$", "one two three four| five"},
+		{"", "one two |three four five", "g<End>", "one two three four| five"},
+		{"", "one two three fo|ur five", "g^", "one two |three four five"},
+		{"past the indentation", "  on|e", "g^", "  |one"},
+		{"nothing but spaces", "|   ", "g^", "  | "},
+		{"no text at all", "|", "g^gmg$g0", "|"},
+		{"", "one two three fo|ur five", "gm", "one two three| four five"},
+		{"a short row", "one two three four |five", "gm", "one two three four fiv|e"},
+		{"up to the middle", "one two |three four five", "dgm", "one two | four five"},
+		{"", "|one two three four five", "g<Down>", "one two |three four five"},
+		{"", "one two three four |five", "2g<Up>", "|one two three four five"},
+		{"up to the start", "one two three |four five", "dg0", "one two |four five"},
+
+		{"to the edge of the window", "|" + long, ":set nowrap<Enter>$g0", "\t01234567890123|456789"},
+		{"the middle of it", "|" + long, ":set nowrap<Enter>14lgm", "\t0123456789012|3456789"},
+		{"the other edge", "|" + long, ":set nowrap<Enter>g$", "\t012345|67890123456789"},
+		{"a character that is cut off", "|0123456世789012345", ":set nowrap<Enter>12lg0", "0123456世|789012345"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.keys+" "+tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			e.Resize(11, 6)
+			typeKeys(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("%q on %q\n got %q\nwant %q (Left is %d)", tt.keys, tt.text, got, tt.want, e.View().Left)
+			}
+		})
+	}
+}

@@ -8,6 +8,11 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 ## [Unreleased]
 
+### Added
+
+- `g^`, `gm`, and `gM` move within a row or a line, and `go` goes to a byte. `Ctrl-J` and `Ctrl-N` are the same as `j`, and
+  `Ctrl-H` is the same as `h`.
+
 ### Changed
 
 - Searching a huge file is up to 30 times faster, and so is replacing what's only in a few of its lines.
@@ -15,6 +20,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 ### Fixed
 
 - Counts above 99,999 work where they're about lines, as in `500000G` and `200000dd`.
+- With `nowrap`, `g0` and `g$` go to the edges of the window instead of the ends of the line, as in Vim.
 
 ## [0.7.0] - 2026-12-29
 
