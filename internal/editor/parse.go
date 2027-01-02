@@ -26,8 +26,18 @@ const (
 // wholeLines is the motion of a doubled operator such as "dd".
 const wholeLines = "lines"
 
-// maxCount keeps a slip of the keyboard from tying up the editor.
-const maxCount = 99_999
+// maxCount keeps a slip of the keyboard from tying up the editor. What only picks
+// out a line is quick however far down it is, so that goes up to maxLine.
+const (
+	maxCount = 99_999
+	maxLine  = 999_999_999
+)
+
+// picksLine lists the commands whose count picks out a line, or how many of them.
+var picksLine = map[string]bool{
+	"G": true, "gg": true, wholeLines: true, "j": true, "k": true, "<Down>": true, "<Up>": true, "+": true, "-": true,
+	"<Enter>": true, "_": true,
+}
 
 // takesArg lists the commands completed by one more character. "i" and "a"
 // are here for text objects, where they never start Insert mode.
@@ -39,6 +49,14 @@ func takesArg(name string) bool {
 // start on every key, which keeps the state of a half-typed command down to
 // the list of keys.
 func parse(keys []Key, visual bool) (command, parsed) {
+	c, st := read(keys, visual)
+	if !picksLine[c.name] {
+		c.count = min(c.count, maxCount)
+	}
+	return c, st
+}
+
+func read(keys []Key, visual bool) (command, parsed) {
 	c := command{}
 	p := parser{keys: keys}
 	for p.peek() == `"` {
@@ -59,7 +77,7 @@ func parse(keys []Key, visual bool) (command, parsed) {
 			return c, complete
 		}
 		if n := p.count(); n > 0 {
-			c.count = min(c.times()*n, maxCount)
+			c.count = min(c.times()*n, maxLine)
 		}
 		if name, st = p.name(); st != complete {
 			return c, st
@@ -120,7 +138,7 @@ func (p *parser) next() string {
 func (p *parser) count() int {
 	n := 0
 	for !p.done() && p.keys[p.i].isDigit() && (n > 0 || p.peek() != "0") {
-		n = min(n*10+int(p.next()[0]-'0'), maxCount)
+		n = min(n*10+int(p.next()[0]-'0'), maxLine)
 	}
 	return n
 }
