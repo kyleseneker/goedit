@@ -53,6 +53,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - While typing, `Ctrl-W` and `Ctrl-U` stop once where you began, so they no longer take what was there before along with
   what you typed.
 - With `nowrap`, `g0` and `g$` go to the edges of the window instead of the ends of the line, as in Vim.
+- Searching the project for text that isn't UTF-8, such as some copied from an old file, no longer crashes goedit.
 
 ## [0.7.0] - 2026-12-29
 

@@ -112,11 +112,13 @@ func TestPickedOut(t *testing.T) {
 		{" /\\s+indented", "tabs:1: [indented]"},
 		{" /q.*", "tabs:2: [" + strings.Repeat("q", maxShown) + "]"},
 		{" /last$", "tabs:3: " + strings.Repeat("r", maxShown)},
+		{" /caf\xe9", "tabs:4: [caf\ufffd] noir"},
+		{":e tabs<Enter>Gyy /<C-r>\"<BS>", "tabs:4: [caf\ufffd noi]r"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.keys, func(t *testing.T) {
 			e := library(t)
-			write(t, "tabs", "\t\tindented  \n"+strings.Repeat("q", 3*maxShown)+"\n"+strings.Repeat("r", maxShown)+"last\n")
+			write(t, "tabs", "\t\tindented  \n"+strings.Repeat("q", 3*maxShown)+"\n"+strings.Repeat("r", maxShown)+"last\ncaf\xe9 noir\n")
 			typeSlowly(e, tt.keys)
 			row, got := e.Picker().Rows(1)[0], ""
 			for i, r := range row.Text {

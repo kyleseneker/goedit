@@ -444,7 +444,8 @@ func (e *Editor) pickText(pattern string) {
 		e.sought = s
 		re, err := compile(s)
 		if err != nil { // probably not finished yet
-			re = regex.MustCompile(regexp.QuoteMeta(s))
+			valid := string([]rune(s)) // in which a byte that isn't UTF-8 matches any other such byte
+			re = regex.MustCompile(regexp.QuoteMeta(valid))
 		}
 		unsaved, added := e.unsaved(dir)
 		e.fetch(p, func(ctx context.Context) []choice {
