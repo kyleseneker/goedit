@@ -47,6 +47,22 @@
   one. Text you haven't saved [survives a power cut](docs/saving.md#after-a-power-cut).
   [How Saving Works](docs/saving.md) has the details, and the exceptions.
 
+## Why Not Just Vim?
+
+Vim and Neovim can do all of this and more, once you've picked the plugins and written the config. Helix needs no setup
+either, but you'd learn its own keys. goedit is for when you know Vim's keys and want the rest to be there already.
+
+| | goedit | Vim | Neovim | Helix |
+|---|--------|-----|--------|-------|
+| Keys | Vim's everyday ones | Vim's | Vim's | Its own |
+| Finding files and text as you type | Built in | Plugin | Plugin | Built in |
+| Code help from a language server | Built in | Plugin | Built in, but you set up each server | Built in |
+| Git changes in the margin | Built in | Plugin | Plugin | Built in |
+| Plugins and scripting | No | Yes | Yes | No |
+
+Stay with Vim or Neovim if you rely on your plugins, on folds, tabs, or spell checking, or if you mostly work on servers
+that already have Vim. [Differences from Vim](docs/vim-differences.md) lists what you'd miss.
+
 ## Quick Start
 
 On macOS or Linux, with [Homebrew](https://brew.sh):
