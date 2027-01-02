@@ -22,6 +22,8 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 | Digit registers | `"1` to `"9` only hold what you put there. Deleted text doesn't move through them |
 | `Ctrl-A` and dashes | In `2026-01-05`, the dashes aren't minus signs, so `Ctrl-A` on the `05` gives `06` |
 | `gf` | It goes to the line number after the name, as `gF` does |
+| `gr` and `gI` | They go to [where something is used](code.md#looking-around) and to what implements it. `0i` types at the start of a line, as Vim's `gI` does |
+| `Ctrl-T` | There are no tags, so it goes back from whatever `gd`, `gf`, or a choice from a list led to |
 | `Ctrl-^` | It goes back to the file the window showed before only while that's open |
 | `Space` and `Ctrl-P` | `Space` opens a menu instead of moving right, and `Ctrl-P` [finds a file](finding.md) instead of moving up |
 | Completion | Suggestions [come up as you type](code.md#suggestions) if there's a language server. `Ctrl-N` asks for them, and `Ctrl-X` isn't there |
@@ -46,10 +48,14 @@ goedit has Vim's everyday keys, and they do what your fingers expect. This page 
 - Vimscript, plugins, and abbreviations. The config file holds settings and key mappings, and nothing else.
 - Several commands in one line, joined by `|`, and `:w >>name`. goedit says so and does nothing. For the second, there's
   `:w !cat >>name`.
-- Folds, tabs, and spell checking.
+- Folds, tabs, spell checking, preview windows, and the mouse, nor the keys for them.
 - `:grep` and a terminal in a window. `Space` `/` [searches the project](finding.md), and [`:!`](running.md) runs
   commands.
-- Undo history after you close a file.
-- Some keys that few people use: `gx`, `q:`, and `U`. Nor can you swap two
-  windows with `Ctrl-W` `x` or `r`, or type digraphs with `Ctrl-K`.
+- Undo history after you close a file, going through it by time with `g-` and `g+`, and `U`.
+- What may follow a second `/` in a search, as in `/word/e`. Here `/` is a character like any other, so you can search for
+  `internal/editor`. To change a match, there's `cgn`.
+- Select mode (`gh`), Ex mode (`Q`), and the window with earlier commands (`q:`). `:` and `Up` goes through those.
+- Digraphs (`Ctrl-K`) and expressions (`Ctrl-R` `=`) while typing. `Ctrl-V` `u` and a number types any character.
+- The registers `".`, `"-`, and `"#`. `Ctrl-A` types again what you typed last, and `:e #` goes to the file from before.
+- Some keys that few people use: `gx`, `gR`, `gs`, `zy`, `zp`, `[/`, `[#`, `[i`, and the like, and `Ctrl-G` while typing.
 - `:cd`, `:retab`, and commands that go through all files or windows, such as `:bufdo` and `:argdo`.
