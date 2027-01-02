@@ -82,6 +82,7 @@ this function if that comes first, so `d]]` at the start of one deletes it and n
 | `` ]` `` `` [` `` | The next mark with a small letter, or the one before |
 | `]'` `['` | The first character of the next line with such a mark, or the one before |
 | `Ctrl-O` `Tab` | Back and forward through where long moves started, even in another file; Normal mode only |
+| `Ctrl-T` | Back to where you were before you went to a definition, a file by its name, or a choice from a list, past any other moves since |
 | `g;` `g,` | Back and forward through [what you've changed](editing.md#going-back) in this file; not after an operator |
 
 ## Operators
@@ -251,6 +252,7 @@ These need a [language server](code.md).
 | Keys | Does |
 |------|------|
 | `gd` `gD` | Go to the definition or declaration; `Ctrl-]` is the same as `gd` |
+| `Ctrl-W` `]` | Go to the definition in a new window |
 | `gy` `gI` | Go to the type or the implementations |
 | `gr` | Go to where it's used |
 | `K` | Explain what's under the cursor |

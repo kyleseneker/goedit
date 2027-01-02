@@ -27,6 +27,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - `Ctrl-W` `x` swaps two windows, and `r` and `R` move them all on by a place. `t`, `b`, and `W` go to the first, last, and
   previous one, and `Ctrl-W` `^` splits to show the file from before. Counts work for going to a window and for the size of
   a new one. The `Ctrl-W` keys work with text selected, too.
+- `Ctrl-T` goes back to where you were before `gd`, `gf`, or a choice from a list, past any other moves since. `Ctrl-W` `]`
+  goes to a definition in a new window.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
   to their ends, and `]m`, `[m`, `]M`, and `[M` are the same for methods in a class.
 - `` ]` ``, `` [` ``, `]'`, and `['` go to the next mark or the one before, and `` g` `` and `g'` go to a mark without

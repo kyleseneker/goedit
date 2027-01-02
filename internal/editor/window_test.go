@@ -33,6 +33,19 @@ func layout(e *Editor) string {
 	return strings.Join(out, " ")
 }
 
+// shown returns the name of the file in each window, with the focused one in brackets.
+func shown(e *Editor) string {
+	var all []string
+	for _, w := range e.Windows() {
+		name := w.View.Name()
+		if w.Focused {
+			name = "[" + name + "]"
+		}
+		all = append(all, name)
+	}
+	return strings.Join(all, " ")
+}
+
 func TestWindows(t *testing.T) {
 	tests := []struct{ keys, want string }{
 		{"", "AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA AAAAAAAAAAAAA"},
@@ -203,15 +216,7 @@ func TestMovingAmongWindows(t *testing.T) {
 			e := workspace(t)
 			e.Resize(40, 12)
 			typeKeys(e, tt.keys)
-			var got []string
-			for _, w := range e.Windows() {
-				name := w.View.Name()
-				if w.Focused {
-					name = "[" + name + "]"
-				}
-				got = append(got, name)
-			}
-			if s := strings.Join(got, " "); s != tt.want {
+			if s := shown(e); s != tt.want {
 				t.Errorf("got %s, want %s", s, tt.want)
 			}
 		})
@@ -358,15 +363,7 @@ func TestWindowsAndFiles(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e := workspace(t)
 			typeKeys(e, tt.keys)
-			var got []string
-			for _, w := range e.Windows() {
-				name := w.View.Name()
-				if w.Focused {
-					name = "[" + name + "]"
-				}
-				got = append(got, name)
-			}
-			if s := strings.Join(got, " "); s != tt.showing {
+			if s := shown(e); s != tt.showing {
 				t.Errorf("showing %s, want %s", s, tt.showing)
 			}
 			if _, total := e.Files(); total != tt.total || e.Quitting() != tt.quit {

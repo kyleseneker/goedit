@@ -430,6 +430,11 @@ func windowActions() map[string]action {
 		"q": ex("q"),
 		"o": ex("only"),
 		"^": switchBackBeside,
+		"]": func(e *Editor, v *View, c command) {
+			e.askWhere(v, "definitionProvider", "textDocument/definition", "definitions", func() bool {
+				return e.splitInto(false, c)
+			})
+		},
 		"w": func(e *Editor, _ *View, c command) { e.cycleWindow(1, c.count) },
 		"p": just((*Editor).lastWindow),
 		"t": func(e *Editor, _ *View, _ command) { e.cycleWindow(0, 1) },

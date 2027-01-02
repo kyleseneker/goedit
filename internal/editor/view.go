@@ -54,7 +54,7 @@ const (
 // copy returns a separate view of the same place.
 func (v *View) copy() *View {
 	c := *v
-	c.jumps = slices.Clone(v.jumps)
+	c.jumps, c.followed = slices.Clone(v.jumps), slices.Clone(v.followed)
 	return &c
 }
 
@@ -141,6 +141,8 @@ type trail struct {
 	jumps []jump
 	at    int // where Ctrl-O has got to; len(jumps) when not going back
 
+	followed []jump // only those to somewhere that a name or a list led to, for Ctrl-T
+
 	before *File // the one shown before this, for Ctrl-^; may be nil
 }
 
@@ -149,8 +151,11 @@ func (v *View) addJump() {
 	v.marks["`"] = v.Cursor
 	v.jumps = slices.DeleteFunc(v.jumps, func(j jump) bool { return j.file == v.File && j.Line == v.Cursor.Line })
 	v.jumps = append(v.jumps, jump{v.File, v.Cursor})
-	if len(v.jumps) > 100 {
+	if len(v.jumps) > maxJumps {
 		v.jumps = v.jumps[1:]
 	}
 	v.at = len(v.jumps)
 }
+
+// maxJumps is how many places to remember.
+const maxJumps = 100

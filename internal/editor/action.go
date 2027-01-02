@@ -180,6 +180,7 @@ func init() {
 
 		"<C-o>":  {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>":  {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
+		"<C-t>":  {run: goBack},
 		"]q":     {run: nextResult(1)},
 		"[q":     {run: nextResult(-1)},
 		"<C-^>":  {run: switchBack},

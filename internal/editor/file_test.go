@@ -98,6 +98,43 @@ func TestClosedWhileGoingBack(t *testing.T) {
 	}
 }
 
+func TestGoBack(t *testing.T) {
+	const nowhere = "There's nowhere to go back to"
+	tests := []struct{ name, keys, want, message string }{
+		{"", "gf<C-t>", "start:1:3", ""},
+		{"past other moves", "gfG$gg<C-t>", "start:1:3", ""},
+		{"from the one after that", "gfjgf<C-t>", "sub/one:2:1", ""},
+		{"all the way", "gfjgf<C-t><C-t>", "start:1:3", ""},
+		{"all at once", "gfjgf2<C-t>", "start:1:3", ""},
+		{"too far", "gfjgf3<C-t>", "start:1:1", nowhere},
+		{"once more", "gf<C-t><C-t>", "start:1:3", nowhere},
+		{"on from there", "gfjgf<C-t>gg0gf<C-t><C-t>", "start:1:3", ""},
+		{"undone", "gfG$<C-t><C-o>", "sub/one:3:4", ""},
+		{"nowhere", "<C-t>", "start:1:3", nowhere},
+		{"after it failed", "jgf<C-t>", "start:2:3", nowhere},
+		{"with an edit before it", "gf:b start<Enter>Ox<Esc>:b sub/one<Enter><C-t>", "start:2:3", ""},
+		{"to a file that is closed", "gf:b start<Enter>:bd<Enter>:b sub/one<Enter><C-t>", "sub/one:1:1", nowhere},
+		{"in a window split off", "gf:sp<Enter><C-t>", "start:1:3", ""},
+		{"in the other window", "gf:sp<Enter><C-t><C-w>j", "sub/one:1:1", ""},
+		{"a hundred times", strings.Repeat("gf:b start<Enter>", 101) + "100<C-t>", "start:1:3", ""},
+		{"more than that", strings.Repeat("gf:b start<Enter>", 101) + "101<C-t>", "start:1:3", nowhere},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			workspace(t)
+			write(t, "start", "a sub/one\na none\n")
+			write(t, "sub/one", "start\nstart\nlast\n")
+			e := New(DefaultSettings(), nil)
+			e.Resize(40, 10)
+			typeKeys(e, ":e start<Enter>2l"+tt.keys)
+			msg, _ := e.Message()
+			if got := where(e); got != tt.want || tt.message != "" && !strings.HasPrefix(msg, tt.message) {
+				t.Errorf("at %s with message %q, want %s with %q", got, msg, tt.want, tt.message)
+			}
+		})
+	}
+}
+
 func TestOpened(t *testing.T) {
 	e := workspace(t)
 	full, err := filepath.Abs("a")

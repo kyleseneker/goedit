@@ -122,9 +122,11 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 		if v == hidden {
 			hidden = nil
 		}
-		for i, j := range v.jumps {
-			if j.file == f {
-				v.jumps[i].Pos = c.Adjust(j.Pos)
+		for _, jumps := range [][]jump{v.jumps, v.followed} {
+			for i, j := range jumps {
+				if j.file == f {
+					jumps[i].Pos = c.Adjust(j.Pos)
+				}
 			}
 		}
 		if v.File != f {
@@ -251,7 +253,7 @@ func (e *Editor) dropJumps(f *File) {
 	for _, w := range e.windows() {
 		v := w.view
 		v.at = len(slices.DeleteFunc(slices.Clone(v.jumps[:v.at]), gone))
-		v.jumps = slices.DeleteFunc(v.jumps, gone)
+		v.jumps, v.followed = slices.DeleteFunc(v.jumps, gone), slices.DeleteFunc(v.followed, gone)
 	}
 }
 
@@ -355,10 +357,34 @@ func (f *File) locate() {
 
 func samePath(a, b string) bool { return fullPath(a) == fullPath(b) }
 
-// goTo opens a file at a position, which Ctrl-O comes back from.
+// goTo opens a file at a position, which Ctrl-O and Ctrl-T come back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {
-	e.View().addJump()
-	return e.goInto(path, p)
+	v := e.View()
+	v.addJump()
+	n := len(v.followed)
+	v.followed = append(v.followed, jump{v.File, v.Cursor})
+	if !e.goInto(path, p) {
+		v.followed = v.followed[:n]
+		return false
+	}
+	if v = e.View(); len(v.followed) > maxJumps {
+		v.followed = v.followed[1:]
+	}
+	return true
+}
+
+// goBack is Ctrl-T, which goes back to where goTo was the last time, or the nth last.
+func goBack(e *Editor, v *View, c command) {
+	at := len(v.followed) - c.times()
+	if at < 0 {
+		e.fail("There's nowhere to go back to")
+		return
+	}
+	v.addJump()
+	to := v.followed[at]
+	v.followed = v.followed[:at]
+	e.showFile(to.file)
+	e.View().moveTo(to.Pos)
 }
 
 // goInto is goTo without remembering where it came from.

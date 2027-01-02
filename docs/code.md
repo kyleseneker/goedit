@@ -100,7 +100,7 @@ While you're typing in a line, goedit leaves out the reason after it.
 | Keys | Does |
 |------|------|
 | `K` | Explain what's under the cursor; any key closes it |
-| `gd` | Go to where it's defined |
+| `gd` | Go to where it's defined; `Ctrl-W` `]` does so in a new window |
 | `gD` | Go to where it's declared |
 | `gy` | Go to its type |
 | `gI` | Go to what implements it |
@@ -109,7 +109,8 @@ While you're typing in a line, goedit leaves out the reason after it.
 | `Space` `S` | Go to a name anywhere in the project |
 
 If there are several places, they come up in a [list](finding.md#using-the-list), and `]q` and `[q`
-[go through them](finding.md#going-through-results). `Ctrl-O` brings you back.
+[go through them](finding.md#going-through-results). `Ctrl-T` brings you back, however much you've moved around there.
+`Ctrl-O` goes back one long move at a time.
 
 ## Suggestions
 

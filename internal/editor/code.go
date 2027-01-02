@@ -16,7 +16,7 @@ import (
 // codeActions are the commands that need a language server.
 func codeActions() map[string]action {
 	goes := func(capability, method, what string) action {
-		return action{run: func(e *Editor, v *View, _ command) { e.askWhere(v, capability, method, what) }}
+		return action{run: func(e *Editor, v *View, _ command) { e.askWhere(v, capability, method, what, nil) }}
 	}
 	return map[string]action{
 		"gd":    goes("definitionProvider", "textDocument/definition", "definitions"),
@@ -44,8 +44,8 @@ func (e *Editor) placeOf(v *View) map[string]any {
 }
 
 // askWhere goes to the place that a server gives, or lists them if there are
-// several.
-func (e *Editor) askWhere(v *View, capability, method, what string) {
+// several. If there is a split, it makes a new window for that.
+func (e *Editor) askWhere(v *View, capability, method, what string, split func() bool) {
 	params := e.placeOf(v)
 	if method == "textDocument/references" && params != nil {
 		params["context"] = map[string]bool{"includeDeclaration": true}
@@ -63,6 +63,7 @@ func (e *Editor) askWhere(v *View, capability, method, what string) {
 			e.fail(err.Error())
 		case len(all) == 0:
 			e.info("No " + what + " found")
+		case split != nil && !split():
 		case len(places) > 1:
 			e.pickPlace(strings.ToUpper(what[:1])+what[1:], places)
 		case len(places) == 1: // the others were the same, or can't be read

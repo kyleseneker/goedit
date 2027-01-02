@@ -40,6 +40,8 @@ func TestGoToCode(t *testing.T) {
 		{"only reference", "gr", "references", "[" + location("main.go", 1, 2, 5) + "]", "main.go", "one two\nth|ree", ""},
 		{"in another file", "gd", "definition", location("sub/deep.txt", 1, 7, 9), "sub/deep.txt", "x\nneedle |one", `"sub/deep.txt" 2 lines`},
 		{"and back", "gd<C-o>", "definition", location("sub/deep.txt", 1, 7, 9), "main.go", "o|ne two\nthree", ""},
+		{"and back another way", "gdgg<C-t>", "definition", location("sub/deep.txt", 1, 7, 9), "main.go", "o|ne two\nthree", ""},
+		{"in a new window", "<C-w>]<C-w>j", "definition", location("sub/deep.txt", 1, 7, 9), "main.go", "o|ne two\nthree", ""},
 		{"past the end", "gd", "definition", location("main.go", 9, 9, 9), "main.go", "one two\nthre|e", ""},
 		{"several", "gr<Down><Enter>", "references", "[" + two + "]", "sub/deep.txt", "x\n|needle one", `"sub/deep.txt" 2 lines`},
 		{"the same one twice", "gd", "definition", "[" + location("sub/deep.txt", 1, 7, 9) + "," + location("sub//deep.txt", 1, 7, 9) + "]", "sub/deep.txt", "x\nneedle |one", `"sub/deep.txt" 2 lines`},
@@ -65,6 +67,31 @@ func TestGoToCode(t *testing.T) {
 			}
 			if got := s.last("textDocument/" + tt.method); !strings.Contains(got, `"position":{"line":0,"character":1}`) {
 				t.Errorf("it was asked %s", got)
+			}
+		})
+	}
+}
+
+func TestDefinitionInANewWindow(t *testing.T) {
+	two := location("main.go", 1, 0, 5) + "," + location("sub/deep.txt", 1, 0, 6)
+	tests := []struct {
+		name, answer, keys, want string // the file in each window, with the focused one in brackets
+		height                   int
+	}{
+		{"", location("sub/deep.txt", 1, 7, 9), "<C-w>]", "[sub/deep.txt] main.go", 20},
+		{"with Ctrl", location("sub/deep.txt", 1, 7, 9), "<C-w><C-]>", "[sub/deep.txt] main.go", 20},
+		{"in the same file", location("main.go", 1, 2, 5), "<C-w>]", "[main.go] main.go", 20},
+		{"several", "[" + two + "]", "<C-w>]<Down><Enter>", "[sub/deep.txt] main.go", 20},
+		{"none", "[]", "<C-w>]", "[main.go]", 20},
+		{"no room", location("sub/deep.txt", 1, 7, 9), "<C-w>]", "[main.go]", 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e, _ := coding(t, "o|ne two\nthree\n", answers{"textDocument/definition": tt.answer})
+			e.Resize(40, tt.height)
+			typeSlowly(e, tt.keys)
+			if got := shown(e); got != tt.want {
+				t.Errorf("showing %s, want %s", got, tt.want)
 			}
 		})
 	}

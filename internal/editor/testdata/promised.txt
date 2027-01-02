@@ -180,6 +180,7 @@ key <C-o>
 key <C-p>
 key <C-q>
 key <C-r>
+key <C-t>
 key <C-u>
 key <C-v>
 key <C-w>+
@@ -187,6 +188,7 @@ key <C-w>-
 key <C-w><
 key <C-w><BS>
 key <C-w><C-6>
+key <C-w><C-]>
 key <C-w><C-^>
 key <C-w><C-b>
 key <C-w><C-c>
@@ -218,6 +220,7 @@ key <C-w>K
 key <C-w>L
 key <C-w>R
 key <C-w>W
+key <C-w>]
 key <C-w>^
 key <C-w>_
 key <C-w>b
@@ -455,6 +458,7 @@ selecting <C-w>-
 selecting <C-w><
 selecting <C-w><BS>
 selecting <C-w><C-6>
+selecting <C-w><C-]>
 selecting <C-w><C-^>
 selecting <C-w><C-b>
 selecting <C-w><C-c>
@@ -486,6 +490,7 @@ selecting <C-w>K
 selecting <C-w>L
 selecting <C-w>R
 selecting <C-w>W
+selecting <C-w>]
 selecting <C-w>^
 selecting <C-w>_
 selecting <C-w>b
