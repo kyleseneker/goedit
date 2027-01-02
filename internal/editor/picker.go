@@ -325,6 +325,8 @@ func (e *Editor) choose(c choice, key string) {
 	switch {
 	case c.run != nil:
 		c.run()
+	case c.show != nil:
+		e.leaveFor(func() bool { return e.goIntoFile(c.show, c.from) })
 	case c.placed:
 		e.goTo(c.path, c.from)
 	default:

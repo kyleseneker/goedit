@@ -328,10 +328,6 @@ func (e *Editor) listLines(v *View, lines []int, re *regex.Regex) {
 		c := found(v.Name(), n, v.Line(n), at)
 		if c.path = v.Path; c.path == "" {
 			c.show = v.File
-			c.run = func() {
-				v.addJump()
-				v.arriveAt(at.from)
-			}
 		}
 		all = append(all, c)
 	}

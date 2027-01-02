@@ -54,6 +54,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   what you typed.
 - With `nowrap`, `g0` and `g$` go to the edges of the window instead of the ends of the line, as in Vim.
 - Searching the project for text that isn't UTF-8, such as some copied from an old file, no longer crashes goedit.
+- In a file without a name, choosing from a list of its lines or marks, or `]q` and `[q` after that, goes to where the place
+  is now, not to its old line number after a change above it, and to that file if you're in another one.
 
 ## [0.7.0] - 2026-12-29
 

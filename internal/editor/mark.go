@@ -215,13 +215,6 @@ func (e *Editor) markIn(f *File, name string, p buffer.Pos) choice {
 	c := found(name+"  "+f.Name(), p.Line, f.Line(p.Line), span{from: p, to: p})
 	if c.path = f.Path; c.path == "" {
 		c.show = f
-		c.run = func() {
-			if slices.Contains(e.files, f) { // not if it was closed since
-				e.View().addJump()
-				e.showFile(f)
-				e.View().arriveAt(p)
-			}
-		}
 	}
 	return c
 }

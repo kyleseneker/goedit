@@ -359,11 +359,16 @@ func samePath(a, b string) bool { return a == b || fullPath(a) == fullPath(b) }
 
 // goTo opens a file at a position, which Ctrl-O and Ctrl-T come back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {
+	return e.leaveFor(func() bool { return e.goInto(path, p) })
+}
+
+// leaveFor goes somewhere, remembering where from unless it fails.
+func (e *Editor) leaveFor(somewhere func() bool) bool {
 	v := e.View()
 	v.addJump()
 	n := len(v.followed)
 	v.followed = append(v.followed, jump{v.File, v.Cursor})
-	if !e.goInto(path, p) {
+	if !somewhere() {
 		v.followed = v.followed[:n]
 		return false
 	}
@@ -395,6 +400,20 @@ func (e *Editor) goInto(path string, p buffer.Pos) bool {
 	}
 	e.View().arriveAt(p)
 	return true
+}
+
+// goIntoFile is goInto for a file that may have no name to open it by.
+func (e *Editor) goIntoFile(f *File, p buffer.Pos) bool {
+	switch {
+	case slices.Contains(e.files, f):
+		e.showFile(f)
+		e.View().arriveAt(p)
+		return true
+	case f.Path != "": // it has been given one, and closed since
+		return e.goInto(f.Path, p)
+	}
+	e.fail(f.Name() + " isn't open any more")
+	return false
 }
 
 // closeFile forgets a file. Windows showing it move on to the one before.

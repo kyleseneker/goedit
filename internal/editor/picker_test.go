@@ -418,3 +418,38 @@ func TestPreview(t *testing.T) {
 		})
 	}
 }
+
+// A file without a name can't be found by its path, but its places must be gone to
+// all the same: where they are by now, and in the window being used.
+func TestChoosingInAFileWithoutAName(t *testing.T) {
+	const closed = "[No Name] isn't open any more"
+	const start = ":enew<Enter>ione<Enter>two needle<Enter>three needle<Esc>gg"
+	tests := []struct{ name, keys, want, message string }{
+		{"from the list", ":g/needle/<Enter><Enter>", "[No Name]:2:5", ""},
+		{"the next one", ":g/needle/<Enter><Enter>]q", "[No Name]:3:7", "2 of 2: [No Name]:3: three needle"},
+		{"after adding a line above", ":g/needle/<Enter><Enter>ggOnew<Esc>]q", "[No Name]:4:7", ""},
+		{"after deleting one", ":g/needle/<Enter><Enter>ggdd]q", "[No Name]:2:7", ""},
+		{"after adding one, from the list", ":g/needle/<Enter><Esc>ggOnew<Esc> '<Enter>", "[No Name]:3:5", ""},
+		{"from another file", ":g/needle/<Enter><Enter>:e a<Enter>]q", "[No Name]:3:7", ""},
+		{"and back", ":g/needle/<Enter><Enter>:e a<Enter>l]q<C-o>", "a:1:2", ""},
+		{"and back another way", ":g/needle/<Enter><Enter>:e a<Enter>l]qgg<C-t>", "a:1:2", ""},
+		{"in a new window", ":g/needle/<Enter><Down><C-v>", "[No Name]:3:7", ""},
+		{"leaving the other one alone", ":g/needle/<Enter><Down><C-v><C-w>p", "[No Name]:1:1", ""},
+		{"once it has a name", ":g/needle/<Enter><Enter>:w named<Enter>ggOnew<Esc>]q", "named:4:7", ""},
+		{"once it is named and closed", ":g/needle/<Enter><Enter>:w named<Enter>:e a<Enter><C-^>:bd<Enter>]q", "named:3:7", ""},
+		{"once it is closed", ":g/needle/<Enter><Enter>:e a<Enter><C-^>:bd!<Enter>]q", "a:1:1", closed},
+		{"a mark", "jmAggOnew<Esc>:marks<Enter><Enter>", "[No Name]:3:1", ""},
+		{"a mark, after adding a line", "jmA:marks<Enter><Esc>ggOnew<Esc> '<Enter>", "[No Name]:3:1", ""},
+		{"a mark in a file that is closed", "mA:marks<Enter><Esc>:e a<Enter><C-^>:bd!<Enter> '<Enter>", "a:1:1", closed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := workspace(t)
+			typeKeys(e, start+tt.keys)
+			msg, _ := e.Message()
+			if got := where(e); got != tt.want || tt.message != "" && msg != tt.message {
+				t.Errorf("at %s with message %q, want %s with %q", got, msg, tt.want, tt.message)
+			}
+		})
+	}
+}
