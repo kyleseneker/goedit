@@ -50,6 +50,9 @@ func TestOperators(t *testing.T) {
 		{"", "|one two", "ywP", "one| one two"},
 		{"", "one t|wo", "yiwP", "one tw|otwo"},
 		{"yy leaves the cursor", "a|b", "yyx", "|a"},
+		{"", "\ta|B", "guu", "\t|ab"},
+		{"copying selected lines", "a\nb|c\nd", "Vjy", "a\n|bc\nd"},
+		{"copying them from the end", "abc\nb|c\nd", "Vky", "a|bc\nbc\nd"},
 		{"yk moves up", "a\n|b\nc", "ykp", "a\n|a\nb\nb\nc"},
 		{"empty yank", "(|)", "yi(p", "(|)"},
 
@@ -64,12 +67,12 @@ func TestOperators(t *testing.T) {
 		{"", "|One two", "gUw", "|ONE two"},
 		{"", "|One two", "guw", "|one two"},
 		{"", "|One two", "g~w", "|oNE two"},
-		{"", "O|ne\ntwo", "gUU", "O|NE\ntwo"},
+		{"", "O|ne\ntwo", "gUU", "|ONE\ntwo"},
 		{"", "O|ne\ntwo", "gUj", "O|NE\nTWO"},
 		{"length can change", "|ⱥx", "gUl", "|Ⱥx"},
 		{"", "|Nop, é1 xyz", "g?$", "|Abc, é1 klm"},
-		{"", "a|b\nc", "g??", "n|o\nc"},
-		{"", "a|b\nc", "Vjg?", "n|o\np"},
+		{"", "a|b\nc", "g??", "|no\nc"},
+		{"", "a|b\nc", "Vjg?", "|no\np"},
 	})
 }
 

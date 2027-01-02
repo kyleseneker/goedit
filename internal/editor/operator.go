@@ -29,7 +29,12 @@ func init() {
 	operators["gw"] = reflow
 	operators["!"] = askFilter
 	for name, f := range cases {
-		operators[name] = func(_ *Editor, v *View, s span, _ command) { mapSpan(v, s, f) }
+		operators[name] = func(_ *Editor, v *View, s span, c command) {
+			if c.name == wholeLines {
+				s.from = v.firstNonBlank(s.from.Line)
+			}
+			mapSpan(v, s, f)
+		}
 	}
 }
 
@@ -225,8 +230,9 @@ func yankSpan(e *Editor, v *View, s span, c command) {
 	if n := s.to.Line - s.from.Line + 1; s.lines && n > 2 && !e.isError {
 		e.info(plural(n, "line") + " yanked")
 	}
-	if s.lines && s.from.Line == v.Cursor.Line {
-		return
+	selectedDown := c.name == "" && v.anchor.Line <= v.Cursor.Line
+	if s.lines && s.from.Line == v.Cursor.Line && !selectedDown {
+		return // the cursor is there already
 	}
 	v.moveTo(s.from)
 }

@@ -405,6 +405,7 @@ func (e *Editor) selected() span {
 	v := e.View()
 	from, to := buffer.Order(v.Clamp(v.anchor), v.Cursor)
 	if e.mode == VisualLine {
+		from.Col = 0
 		return span{from, to, true}
 	}
 	to, _ = v.forward(to)

@@ -36,6 +36,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 ### Fixed
 
 - Counts above 99,999 work where they're about lines, as in `500000G` and `200000dd`.
+- After changing the case of lines, or copying, replacing, or changing lines that were selected, the cursor is where Vim
+  leaves it.
 - With `nowrap`, `g0` and `g$` go to the edges of the window instead of the ends of the line, as in Vim.
 
 ## [0.7.0] - 2026-12-29
