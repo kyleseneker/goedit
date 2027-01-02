@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/regex"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -108,7 +109,7 @@ func sortLines(e *Editor, v *View, x exCommand) {
 		x.from, x.to = 0, v.Len()-1
 	}
 	var fold, numeric, byMatch, unique bool
-	var re *regexp.Regexp
+	var re *regex.Regex
 	flags := map[byte]*bool{'i': &fold, 'n': &numeric, 'r': &byMatch, 'u': &unique}
 	for s := x.arg; s != ""; s = strings.TrimLeft(s, " ") {
 		if f := flags[s[0]]; f != nil {
@@ -204,7 +205,7 @@ var aNumber = regexp.MustCompile(`-?\d+(\.\d+)?`)
 
 // pattern compiles a pattern in a command. An empty one is the last that was
 // searched for. It returns nil, and says why, if there is none.
-func (e *Editor) pattern(s string) *regexp.Regexp {
+func (e *Editor) pattern(s string) *regex.Regex {
 	if s == "" {
 		if e.search.re == nil {
 			e.fail("Nothing to search for yet")
@@ -317,7 +318,7 @@ func (e *Editor) abandon() {
 }
 
 // listLines lists lines of the file being edited to choose from.
-func (e *Editor) listLines(v *View, lines []int, re *regexp.Regexp) {
+func (e *Editor) listLines(v *View, lines []int, re *regex.Regex) {
 	var all []choice
 	for _, n := range lines {
 		at := span{v.firstNonBlank(n), v.lineEnd(n), false}

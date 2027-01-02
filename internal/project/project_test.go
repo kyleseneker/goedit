@@ -8,11 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kyleseneker/goedit/internal/regex"
 )
 
 // tree creates files, given as path and contents, in a new directory.
@@ -143,7 +144,7 @@ func TestSearch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprint(tt.pattern, tt.limit), func(t *testing.T) {
 			var got []string
-			for _, h := range Search(t.Context(), root, files, unsaved, regexp.MustCompile(tt.pattern), tt.limit) {
+			for _, h := range Search(t.Context(), root, files, unsaved, regex.MustCompile(tt.pattern), tt.limit) {
 				got = append(got, fmt.Sprintf("%s:%d:%d-%d %s", h.Path, h.Line, h.Start, h.End, h.Text))
 			}
 			if !slices.Equal(got, tt.want) {
@@ -153,10 +154,10 @@ func TestSearch(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
-	if got := Search(ended, root, files, unsaved, regexp.MustCompile("one"), 10); got != nil {
+	if got := Search(ended, root, files, unsaved, regex.MustCompile("one"), 10); got != nil {
 		t.Errorf("a cancelled search returned %v", got)
 	}
-	if got := Search(t.Context(), filepath.Join(root, "gone"), files, unsaved, regexp.MustCompile("one"), 10); got != nil {
+	if got := Search(t.Context(), filepath.Join(root, "gone"), files, unsaved, regex.MustCompile("one"), 10); got != nil {
 		t.Errorf("a search of a missing folder returned %v", got)
 	}
 }
@@ -170,7 +171,7 @@ func TestSearchLeavesOutLinks(t *testing.T) {
 		}
 	}
 	files := []string{"a", "file", "folder/private", "inside", "../" + filepath.Base(outside) + "/private"}
-	got := Search(t.Context(), root, files, nil, regexp.MustCompile("one"), 10)
+	got := Search(t.Context(), root, files, nil, regex.MustCompile("one"), 10)
 	if len(got) != 1 || got[0].Path != "a" {
 		t.Errorf("found %v, want only the one in a", got)
 	}
@@ -265,7 +266,7 @@ func TestStage(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, "new"), nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			modes := func() string { return regexp.MustCompile(`(?m) .*$`).ReplaceAllString(git("ls-files", "--stage"), "") }
+			modes := func() string { return regex.MustCompile(`(?m) .*$`).ReplaceAllString(git("ls-files", "--stage"), "") }
 			before := modes()
 			path := filepath.Join(root, tt.path)
 			err := Stage(path, []byte(tt.was), []byte(tt.now))
@@ -343,7 +344,7 @@ func TestBlame(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := Blame(filepath.Join(root, tt.path), []byte(tt.text), tt.line)
-			if !regexp.MustCompile(tt.want).MatchString(got) {
+			if !regex.MustCompile(tt.want).MatchString(got) {
 				t.Errorf("got %q, want %s", got, tt.want)
 			}
 			if (err != nil) != (tt.err != "") || err != nil && !strings.Contains(err.Error(), tt.err) {

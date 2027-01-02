@@ -61,3 +61,13 @@ func BenchmarkSubstituteEveryLine(b *testing.B) {
 		e.Execute("%s/large/big/")
 	}
 }
+
+func BenchmarkSearch(b *testing.B) {
+	e := New(DefaultSettings(), nil)
+	e.reset(buffer.FromString(strings.Repeat("line of a large file, with some text\n", 1_000_000) + "needle"))
+	for b.Loop() {
+		for _, k := range ParseKeys("gg/needle<Enter>") {
+			e.HandleKey(k)
+		}
+	}
+}

@@ -8,6 +8,10 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 ## [Unreleased]
 
+### Changed
+
+- Searching a huge file is up to 30 times faster, and so is replacing what's only in a few of its lines.
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

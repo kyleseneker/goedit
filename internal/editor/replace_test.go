@@ -2,12 +2,12 @@ package editor
 
 import (
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/regex"
 )
 
 func TestReplaceEverywhere(t *testing.T) {
@@ -154,7 +154,7 @@ func TestReplacements(t *testing.T) {
 	}
 	for _, tt := range tests {
 		var got []string
-		for _, s := range replacements(open(t, tt.text).View().File, regexp.MustCompile(tt.pattern), tt.repl) {
+		for _, s := range replacements(open(t, tt.text).View().File, regex.MustCompile(tt.pattern), tt.repl) {
 			got = append(got, itoa(s.from.Col)+"-"+itoa(s.to.Col)+" "+s.text)
 		}
 		if s := strings.Join(got, ","); s != tt.want {

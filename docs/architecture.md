@@ -33,6 +33,7 @@ flowchart LR
 | `internal/help` | Laying out these docs for the terminal, and finding topics in them |
 | `internal/fuzzy` | Matching a few typed letters against a path |
 | `internal/syntax` | Working out which parts of a line to color |
+| `internal/regex` | Regular expressions that skip lines which can't match |
 | `internal/text` | Characters, their width on screen, and wrapping |
 | `internal/clipboard` | The system clipboard |
 | `internal/shell` | Running other programs |

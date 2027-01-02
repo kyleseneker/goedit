@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/diff"
+	"github.com/kyleseneker/goedit/internal/regex"
 )
 
 // Root returns the directory that a project starts in: the nearest one holding
@@ -228,7 +228,7 @@ const maxSize = 4 << 20
 //
 // It leaves out links. What they lead to is either in the project under its own
 // name, or not in it, and nothing says so when someone replaces what was found.
-func Search(ctx context.Context, root string, files []string, unsaved map[string]string, re *regexp.Regexp, limit int) []Hit {
+func Search(ctx context.Context, root string, files []string, unsaved map[string]string, re *regex.Regex, limit int) []Hit {
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil
@@ -247,7 +247,7 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 					return
 				}
 				if s, ok := unsaved[files[i]]; ok {
-					hits[i] = searchText(files[i], []byte(s), re, limit)
+					hits[i] = searchText(files[i], s, re, limit)
 				} else {
 					hits[i] = searchFile(dir, files[i], re, limit)
 				}
@@ -263,7 +263,7 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 	return all[:min(len(all), limit)]
 }
 
-func searchFile(root *os.Root, path string, re *regexp.Regexp, limit int) []Hit {
+func searchFile(root *os.Root, path string, re *regex.Regex, limit int) []Hit {
 	info, err := root.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
 		return nil
@@ -272,16 +272,17 @@ func searchFile(root *os.Root, path string, re *regexp.Regexp, limit int) []Hit 
 	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil
 	}
-	return searchText(path, bytes.TrimPrefix(data, []byte("\ufeff")), re, limit)
+	return searchText(path, strings.TrimPrefix(string(data), "\ufeff"), re, limit)
 }
 
-func searchText(path string, data []byte, re *regexp.Regexp, limit int) []Hit {
+func searchText(path, s string, re *regex.Regex, limit int) []Hit {
 	var hits []Hit
 	n := 0
-	for line := range bytes.Lines(data) {
-		line = bytes.TrimRight(line, "\r\n")
-		if at := re.FindIndex(line); at != nil && len(hits) < limit {
-			hits = append(hits, Hit{Path: path, Line: n, Text: string(line), Start: at[0], End: at[1]})
+	for line := range strings.Lines(s) {
+		line = strings.TrimRight(line, "\r\n")
+		if at := re.FindStringIndex(line); at != nil && len(hits) < limit {
+			// A copy of the line, as the line itself would keep the whole file in memory.
+			hits = append(hits, Hit{Path: path, Line: n, Text: strings.Clone(line), Start: at[0], End: at[1]})
 		}
 		n++
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/fuzzy"
 	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/regex"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -423,7 +424,7 @@ func (e *Editor) pickText(pattern string) {
 		e.sought = s
 		re, err := compile(s)
 		if err != nil { // probably not finished yet
-			re = regexp.MustCompile(regexp.QuoteMeta(s))
+			re = regex.MustCompile(regexp.QuoteMeta(s))
 		}
 		unsaved, added := e.unsaved(dir)
 		e.fetch(p, func(ctx context.Context) []choice {

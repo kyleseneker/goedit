@@ -7,18 +7,19 @@ import (
 	"unicode"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/regex"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
 type search struct {
-	re       *regexp.Regexp // nil until something has been searched for
+	re       *regex.Regex // nil until something has been searched for
 	backward bool
 	hidden   bool // ":noh" was used since the last search
 }
 
 // compile builds a pattern. It ignores case unless the pattern has a capital
 // letter in it, not counting escapes such as \S.
-func compile(pattern string) (*regexp.Regexp, error) {
+func compile(pattern string) (*regex.Regex, error) {
 	escaped, capital := false, false
 	for _, r := range pattern {
 		if !escaped && unicode.IsUpper(r) {
@@ -29,12 +30,12 @@ func compile(pattern string) (*regexp.Regexp, error) {
 	if !capital {
 		pattern = "(?i)" + pattern
 	}
-	return regexp.Compile(pattern)
+	return regex.Compile(pattern)
 }
 
 // matches returns the byte ranges of a pattern's matches in a line, starting
 // on character boundaries.
-func matches(re *regexp.Regexp, line string) [][]int {
+func matches(re *regex.Regex, line string) [][]int {
 	found := re.FindAllStringIndex(line, -1)
 	for _, m := range found {
 		m[0] = text.Snap(line, m[0])
@@ -58,7 +59,7 @@ func (e *Editor) MatchesIn(line string) [][]int {
 
 // findFrom returns the nearest match after p, or before it if backward is
 // set, going round the end of the file if need be.
-func (v *View) findFrom(p buffer.Pos, re *regexp.Regexp, backward bool) (hit buffer.Pos, wrapped, ok bool) {
+func (v *View) findFrom(p buffer.Pos, re *regex.Regex, backward bool) (hit buffer.Pos, wrapped, ok bool) {
 	n := v.Len()
 	for i := range n + 1 { // the first line is looked at twice: each side of p
 		if !backward {
@@ -122,7 +123,7 @@ func (e *Editor) searchWord(v *View, count int, backward, whole bool) (buffer.Po
 		word, _ := v.wordHere()
 		pattern = regexp.QuoteMeta(word)
 	}
-	e.search = search{re: regexp.MustCompile(pattern), backward: backward}
+	e.search = search{re: regex.MustCompile(pattern), backward: backward}
 	v.Cursor = from // so that searching backward skips this occurrence
 	return e.searchAgain(v, count, backward)
 }

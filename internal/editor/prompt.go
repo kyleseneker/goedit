@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kyleseneker/goedit/internal/regex"
 	"github.com/kyleseneker/goedit/internal/shell"
 	"github.com/kyleseneker/goedit/internal/text"
 )
@@ -24,7 +25,7 @@ type prompt struct {
 	answer func(Key) // takes every key instead, for a question; may be nil
 	about  *span     // what the question is about
 
-	preview *regexp.Regexp // matches to highlight while typing a search
+	preview *regex.Regex // matches to highlight while typing a search
 
 	past  int    // how far back in history we are; 0 is the line being typed
 	draft string // the line being typed, kept while looking at history

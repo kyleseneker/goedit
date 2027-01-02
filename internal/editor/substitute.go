@@ -1,16 +1,16 @@
 package editor
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/regex"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
 // substitution is what a ":s" does.
 type substitution struct {
-	re    *regexp.Regexp
+	re    *regex.Regex
 	repl  string
 	flags string
 }

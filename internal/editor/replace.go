@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
 	"github.com/kyleseneker/goedit/internal/project"
+	"github.com/kyleseneker/goedit/internal/regex"
 )
 
 // maxReplaced is in how many lines something can be replaced at once.
@@ -39,7 +39,7 @@ func (e *Editor) replaceEverywhere() {
 
 // findToReplace looks for the files that something is in, and proposes to replace
 // it there.
-func (e *Editor) findToReplace(title string, re *regexp.Regexp, repl string) {
+func (e *Editor) findToReplace(title string, re *regex.Regex, repl string) {
 	dir, steady := root(), e.steady()
 	unsaved, added := e.unsaved(dir)
 	e.info("Searching the project")
@@ -105,7 +105,7 @@ func loadAll(paths []string) (all []*buffer.Buffer, err error) {
 
 // rehearseReplacing tries it out on copies of the files, as long as they are what
 // they were when they were searched.
-func (e *Editor) rehearseReplacing(files []*File, re *regexp.Regexp, repl string, steady func(*File) bool) ([]*target, error) {
+func (e *Editor) rehearseReplacing(files []*File, re *regex.Regex, repl string, steady func(*File) bool) ([]*target, error) {
 	var all []*target
 	for _, f := range files {
 		if !steady(f) || !slices.Contains(e.files, f) && f.CheckDisk() != nil {
@@ -123,7 +123,7 @@ func (e *Editor) rehearseReplacing(files []*File, re *regexp.Regexp, repl string
 }
 
 // replacements returns the changes that replace every match in a file.
-func replacements(f *File, re *regexp.Regexp, repl string) []swap {
+func replacements(f *File, re *regex.Regex, repl string) []swap {
 	var all []swap
 	for n, line := range f.Lines() {
 		for _, m := range re.FindAllStringSubmatchIndex(line, -1) {

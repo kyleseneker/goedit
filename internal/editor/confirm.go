@@ -1,17 +1,17 @@
 package editor
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/regex"
 )
 
 // confirmation is a ":s" that asks about each match. The text changes as the
 // answers come in, and everything is undone together afterwards.
 type confirmation struct {
 	v      *View
-	re     *regexp.Regexp
+	re     *regex.Regex
 	repl   string
 	every  bool        // ask about every match in a line, not just the first
 	steady func() bool // whether the text is as the last answer left it
@@ -28,7 +28,7 @@ type confirmation struct {
 
 // confirm asks about each match in the lines from first to last. It reports
 // whether there are any.
-func (e *Editor) confirm(v *View, first, last int, re *regexp.Regexp, repl string, every bool) bool {
+func (e *Editor) confirm(v *View, first, last int, re *regex.Regex, repl string, every bool) bool {
 	c := &confirmation{v: v, re: re, repl: repl, every: every, left: last - first + 1, at: buffer.Pos{Line: first - 1}}
 	if !c.next() {
 		return false
