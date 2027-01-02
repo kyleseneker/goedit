@@ -42,7 +42,7 @@ var picksLine = map[string]bool{
 // takesArg lists the commands completed by one more character. "i" and "a"
 // are here for text objects, where they never start Insert mode.
 func takesArg(name string) bool {
-	return len(name) == 1 && strings.Contains("fFtTrm`'q@", name)
+	return len(name) == 1 && strings.Contains("fFtTrm`'q@", name) || name == "g`" || name == "g'"
 }
 
 // parse reads a command from the keys typed so far. It runs again from the

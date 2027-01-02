@@ -23,6 +23,29 @@ func isCapital(name string) bool {
 	return unicode.IsUpper(r)
 }
 
+func isSmall(name string) bool {
+	r, _ := utf8.DecodeRuneInString(name)
+	return unicode.IsLetter(r) && !unicode.IsUpper(r)
+}
+
+// mark finds a mark in this file. Some depend on where the cursor is.
+func (v *View) mark(name string) (buffer.Pos, bool) {
+	switch name {
+	case "'":
+		name = "`"
+	case "{":
+		return v.paragraphUp(v.Cursor, false), true
+	case "}":
+		return v.paragraphDown(v.Cursor, false), true
+	case "(":
+		return v.prevSentence(v.Cursor, false), true
+	case ")":
+		return v.nextSentence(v.Cursor, false), true
+	}
+	p, ok := v.marks[name]
+	return v.Clamp(p), ok
+}
+
 func setMark(e *Editor, v *View, c command) {
 	if r, _ := utf8.DecodeRuneInString(c.arg); !unicode.IsLetter(r) {
 		e.fail("Marks are named with a letter")
@@ -82,7 +105,8 @@ func (e *Editor) markElsewhere(v *View, name string) (f *File, path string, p bu
 // goToMark goes to a mark in another file. It reports false if c is about
 // anything else.
 func (e *Editor) goToMark(v *View, c command) bool {
-	if c.name != "`" && c.name != "'" || c.op != "" || e.selecting() {
+	name, quietly := strings.CutPrefix(c.name, "g") // which isn't remembered as a jump
+	if name != "`" && name != "'" || c.op != "" || e.selecting() {
 		return false
 	}
 	f, path, p, ok := e.markElsewhere(v, c.arg)
@@ -94,37 +118,73 @@ func (e *Editor) goToMark(v *View, c command) bool {
 			e.fail("Mark " + c.arg + " is in a file that isn't there any more: " + path)
 			return true
 		}
-		if !e.goTo(path, p) {
+		if !quietly {
+			v.addJump()
+		}
+		if !e.goInto(path, p) {
 			return true
 		}
 	default:
-		v.addJump()
+		if !quietly {
+			v.addJump()
+		}
 		e.showFile(f)
 		e.View().arriveAt(p)
 	}
-	if v = e.View(); c.name == "'" {
+	if v = e.View(); name == "'" {
 		v.moveTo(v.firstNonBlank(v.Cursor.Line))
 	}
 	return true
 }
 
 func toMark(e *Editor, v *View, c command) (buffer.Pos, bool) {
-	name := c.arg
-	if name == "'" {
-		name = "`"
+	if p, ok := v.mark(c.arg); ok {
+		return p, true
 	}
-	if p, ok := v.marks[name]; ok {
-		return v.Clamp(p), true
-	}
-	if f, path, _, ok := e.markElsewhere(v, name); ok {
+	if f, path, _, ok := e.markElsewhere(v, c.arg); ok {
 		if f != nil {
 			path = f.Name()
 		}
-		e.fail("Mark " + name + " is in " + path)
+		e.fail("Mark " + c.arg + " is in " + path)
 	} else {
 		e.fail("Mark not set: " + c.arg)
 	}
 	return v.Cursor, false
+}
+
+// nextMark goes to the next small letter's mark, or back to the one before. The
+// motions that take whole lines leave out the others in this one.
+func nextMark(e *Editor, v *View, c command) (buffer.Pos, bool) {
+	var all []buffer.Pos
+	lines := motions[c.name].shape == linewise
+	for name, p := range v.marks {
+		if p = v.Clamp(p); !isSmall(name) {
+			continue
+		}
+		if lines {
+			p = v.firstNonBlank(p.Line)
+		}
+		all = append(all, p)
+	}
+	slices.SortFunc(all, func(a, b buffer.Pos) int { return cmp.Or(a.Line-b.Line, a.Col-b.Col) })
+	to := v.Cursor
+	past := func(p buffer.Pos) bool { return to.Before(p) && !(lines && p.Line == to.Line) }
+	if c.name[0] == '[' {
+		slices.Reverse(all)
+		past = func(p buffer.Pos) bool { return p.Before(to) && !(lines && p.Line == to.Line) }
+	}
+	for range c.times() {
+		i := slices.IndexFunc(all, past)
+		if i < 0 {
+			break
+		}
+		to = all[i]
+	}
+	if to == v.Cursor {
+		e.fail("No more marks that way")
+		return to, false
+	}
+	return to, true
 }
 
 // listMarks is ":marks", which lists the marks in this file and the capital
@@ -133,7 +193,7 @@ func listMarks(e *Editor, v *View, _ exCommand) {
 	var all []choice
 	for _, f := range e.files {
 		for name, p := range f.marks {
-			if r, _ := utf8.DecodeRuneInString(name); unicode.IsUpper(r) || unicode.IsLetter(r) && f == v.File {
+			if isCapital(name) || isSmall(name) && f == v.File {
 				all = append(all, e.markIn(f, name, p))
 			}
 		}
@@ -174,10 +234,7 @@ func deleteMarks(e *Editor, v *View, x exCommand) {
 		return
 	}
 	if x.bang {
-		maps.DeleteFunc(v.marks, func(name string, _ buffer.Pos) bool {
-			r, _ := utf8.DecodeRuneInString(name)
-			return unicode.IsLetter(r) && !unicode.IsUpper(r)
-		})
+		maps.DeleteFunc(v.marks, func(name string, _ buffer.Pos) bool { return isSmall(name) })
 	}
 	for i := 0; i < len(names); i = text.Next(names, i) {
 		name := names[i:text.Next(names, i)]

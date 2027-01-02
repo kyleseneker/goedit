@@ -55,8 +55,10 @@ goedit sets some marks itself:
 | `^` | You last stopped typing |
 | `[` `]` | The text that was last changed, copied, or put back starts and ends |
 | `<` `>` | The last selection starts and ends |
+| `{` `}` | This paragraph starts and ends |
+| `(` `)` | This sentence starts and ends |
 
-So `` `[v`] `` selects what you've just put back with `p`.
+So `` `[v`] `` selects what you've just put back with `p`, and `:'{,'}sort` sorts the lines of this paragraph.
 
 ## Operators
 

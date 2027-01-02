@@ -64,6 +64,9 @@ the end of a paragraph.
 | `g*` `g#` | The same, but also as a part of longer words |
 | `` ` `` and a letter | A [mark](editing.md#marks); a capital's may be in another file |
 | `'` and a letter | The first character of a mark's line |
+| `` g` `` `g'` and a letter | The same two, without adding to the jumps |
+| `` ]` `` `` [` `` | The next mark with a small letter, or the one before |
+| `]'` `['` | The first character of the next line with such a mark, or the one before |
 | `Ctrl-O` `Tab` | Back and forward through where long moves started, even in another file; Normal mode only |
 | `g;` `g,` | Back and forward through [what you've changed](editing.md#going-back) in this file; not after an operator |
 

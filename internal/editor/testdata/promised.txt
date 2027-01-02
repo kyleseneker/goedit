@@ -318,9 +318,13 @@ motion M
 motion N
 motion T
 motion W
+motion ['
 motion [(
+motion [`
 motion [{
+motion ]'
 motion ])
+motion ]`
 motion ]}
 motion ^
 motion _
@@ -330,6 +334,7 @@ motion e
 motion f
 motion g#
 motion g$
+motion g'
 motion g*
 motion g0
 motion g<Down>
@@ -340,6 +345,7 @@ motion gE
 motion gM
 motion g^
 motion g_
+motion g`
 motion ge
 motion gg
 motion gj

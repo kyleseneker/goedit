@@ -12,6 +12,9 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 - `g^`, `gm`, and `gM` move within a row or a line, and `go` goes to a byte. `Ctrl-J` and `Ctrl-N` are the same as `j`, and
   `Ctrl-H` is the same as `h`.
+- `` ]` ``, `` [` ``, `]'`, and `['` go to the next mark or the one before, and `` g` `` and `g'` go to a mark without
+  adding to the jumps. `'{` and `'}` are where this paragraph starts and ends, as in `:'{,'}sort`, and `'(` and `')` are
+  the same for a sentence.
 
 ### Changed
 

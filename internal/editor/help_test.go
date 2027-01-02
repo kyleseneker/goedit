@@ -95,6 +95,8 @@ func TestEverythingIsDocumented(t *testing.T) {
 			switch s := k.String(); {
 			case s == " ":
 				parts = append(parts, "`Space`")
+			case s == "`" && len(parts) > 0:
+				parts[0] = "`` " + strings.Trim(parts[0], "`") + "` ``" // as in `` g` ``
 			case s == "`":
 				parts = append(parts, "`` ` ``")
 			case len(parts) > 0 && parts[0] == "`Ctrl-W`": // Ctrl can be held for the second key too

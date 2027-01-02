@@ -358,6 +358,11 @@ func samePath(a, b string) bool { return fullPath(a) == fullPath(b) }
 // goTo opens a file at a position, which Ctrl-O comes back from.
 func (e *Editor) goTo(path string, p buffer.Pos) bool {
 	e.View().addJump()
+	return e.goInto(path, p)
+}
+
+// goInto is goTo without remembering where it came from.
+func (e *Editor) goInto(path string, p buffer.Pos) bool {
 	if err := e.openFile(path); err != nil {
 		e.fail("Can't open " + path + ": " + err.Error())
 		return false

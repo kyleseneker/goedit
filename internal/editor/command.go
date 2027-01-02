@@ -261,7 +261,7 @@ func parseAddress(v *View, s string) (line int, rest string, found bool, err err
 		line, found = digits()-1, true
 	case s[0] == '\'' && len(s) > 1:
 		end := text.Next(s, 1)
-		p, ok := v.marks[s[1:end]]
+		p, ok := v.mark(s[1:end])
 		if !ok {
 			return 0, s, false, errors.New("Mark not set: " + s[1:end])
 		}

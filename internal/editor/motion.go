@@ -34,6 +34,10 @@ func init() {
 	right := motion{move: charRight, lazy: true}
 	up := motion{shape: linewise, move: lineUp, keep: true}
 	down := motion{shape: linewise, move: lineDown, keep: true}
+	toMarksLine := func(e *Editor, v *View, c command) (buffer.Pos, bool) {
+		p, ok := toMark(e, v, c)
+		return v.firstNonBlank(p.Line), ok
+	}
 	lineStart := motion{move: func(_ *Editor, v *View, _ command) (buffer.Pos, bool) {
 		return buffer.Pos{Line: v.Cursor.Line}, true
 	}}
@@ -137,11 +141,10 @@ func init() {
 		"F": {move: findChar},
 		"T": {move: findChar},
 
-		"`": {jump: true, move: toMark},
-		"'": {shape: linewise, jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
-			p, ok := toMark(e, v, c)
-			return v.firstNonBlank(p.Line), ok
-		}},
+		"`": {jump: true, move: toMark}, "'": {shape: linewise, jump: true, move: toMarksLine},
+		"g`": {move: toMark}, "g'": {shape: linewise, move: toMarksLine},
+		"]`": {jump: true, move: nextMark}, "]'": {shape: linewise, jump: true, move: nextMark},
+		"[`": {jump: true, move: nextMark}, "['": {shape: linewise, jump: true, move: nextMark},
 
 		"n": {jump: true, move: func(e *Editor, v *View, c command) (buffer.Pos, bool) {
 			return e.searchAgain(v, c.times(), e.search.backward)
