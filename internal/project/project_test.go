@@ -162,6 +162,84 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// Files must be searched in the order given, wherever they are, and none before the
+// last hit may be missing.
+func TestSearchInFolders(t *testing.T) {
+	texts, unsaved := map[string]string{}, map[string]string{"new/folder/a": "one\n", "a/x3": "one\none\n"}
+	var files, want []string
+	for _, folder := range []string{"", "a/", "a/b/c/", "d/"} {
+		for i := range 2*maxTogether + 5 {
+			name := fmt.Sprintf("%sx%d", folder, i)
+			texts[name] = []string{"one\n", "two\n", "one\ntwo\none\n"}[i%3]
+			files = append(files, name)
+		}
+	}
+	files = append(files, "gone/a", "new/folder/a", "a/x1", "d/x0") // also out of order
+	for _, f := range files {
+		text, ok := unsaved[f]
+		if !ok {
+			text = texts[f]
+		}
+		for n, line := range strings.Split(text, "\n") {
+			if line == "one" {
+				want = append(want, fmt.Sprintf("%s:%d", f, n))
+			}
+		}
+	}
+	root := tree(t, texts)
+	for _, limit := range []int{0, 1, 2, 30, maxTogether, 70, len(want) - 1, len(want), len(want) + 1} {
+		var got []string
+		for _, h := range Search(t.Context(), root, files, unsaved, regex.MustCompile("one"), limit) {
+			got = append(got, fmt.Sprintf("%s:%d", h.Path, h.Line))
+		}
+		if want := want[:min(limit, len(want))]; !slices.Equal(got, want) {
+			t.Fatalf("with a limit of %d: got %q, want %q", limit, got, want)
+		}
+	}
+}
+
+func BenchmarkSearch(b *testing.B) {
+	root := b.TempDir()
+	var files []string
+	for i := range 2000 {
+		name := fmt.Sprintf("src/main/folder%d/file%d", i/10, i)
+		files = append(files, name)
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			b.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte("some text\n"), 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	re := regex.MustCompile("needle")
+	for b.Loop() {
+		Search(b.Context(), root, files, nil, re, 10)
+	}
+}
+
+func TestTogether(t *testing.T) {
+	large := make([]string, maxTogether+1)
+	for i := range large {
+		large[i] = fmt.Sprintf("a/%d", i)
+	}
+	tests := []struct {
+		name  string
+		files []string
+		want  []some
+	}{
+		{"none", nil, nil},
+		{"at the top", []string{"a", "b"}, []some{{0, 2}}},
+		{"in folders", []string{"a", "b/a", "b/b", "c/a"}, []some{{0, 1}, {1, 3}, {3, 4}}},
+		{"in a folder inside", []string{"a/a", "a/b/a", "a/c"}, []some{{0, 1}, {1, 2}, {2, 3}}},
+		{"too many", large, []some{{0, maxTogether}, {maxTogether, maxTogether + 1}}},
+	}
+	for _, tt := range tests {
+		if got := together(tt.files); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestSearchLeavesOutLinks(t *testing.T) {
 	outside := tree(t, map[string]string{"private": "one\n"})
 	root := tree(t, map[string]string{"a": "one\n"})

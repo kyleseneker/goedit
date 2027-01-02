@@ -235,23 +235,33 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 	}
 	defer func() { _ = dir.Close() }()
 	hits := make([][]Hit, len(files))
+	folders := together(files)
 	var next, total atomic.Int64
 	var wg sync.WaitGroup
 	for range min(runtime.GOMAXPROCS(0), 8) {
 		wg.Go(func() {
-			// Files are taken in order, so by the time there are enough hits,
-			// no earlier file has been left out.
+			// These are taken in order and always finished, so by the time there
+			// are enough hits, no earlier file has been left out.
 			for total.Load() < int64(limit) && ctx.Err() == nil {
 				i := int(next.Add(1)) - 1
-				if i >= len(files) {
+				if i >= len(folders) {
 					return
 				}
-				if s, ok := unsaved[files[i]]; ok {
-					hits[i] = searchText(files[i], s, re, limit)
-				} else {
-					hits[i] = searchFile(dir, files[i], re, limit)
+				from, to := folders[i].from, folders[i].to
+				// Getting to a file opens each folder on the way, which can take longer
+				// than reading it. This does so once for all of them.
+				in, err := dir.OpenRoot(filepath.Dir(files[from]))
+				for i := from; i < to && ctx.Err() == nil; i++ {
+					if s, ok := unsaved[files[i]]; ok {
+						hits[i] = searchText(files[i], s, re, limit)
+					} else if err == nil {
+						hits[i] = searchFile(in, files[i], re, limit)
+					}
+					total.Add(int64(len(hits[i])))
 				}
-				total.Add(int64(len(hits[i])))
+				if err == nil {
+					_ = in.Close()
+				}
 			}
 		})
 	}
@@ -263,12 +273,36 @@ func Search(ctx context.Context, root string, files []string, unsaved map[string
 	return all[:min(len(all), limit)]
 }
 
-func searchFile(root *os.Root, path string, re *regex.Regex, limit int) []Hit {
-	info, err := root.Lstat(path)
+// some are files that are next to each other in a list.
+type some struct{ from, to int }
+
+// maxTogether limits how many files are searched without looking at whether there
+// are enough hits, and leaves something for others to do in a large folder.
+const maxTogether = 16
+
+// together divides files into those in the same folder.
+func together(files []string) []some {
+	var all []some
+	last := ""
+	for i, f := range files {
+		folder := f[:strings.LastIndexByte(f, '/')+1]
+		if n := len(all) - 1; n >= 0 && folder == last && i-all[n].from < maxTogether {
+			all[n].to = i + 1
+		} else {
+			all = append(all, some{i, i + 1})
+		}
+		last = folder
+	}
+	return all
+}
+
+func searchFile(folder *os.Root, path string, re *regex.Regex, limit int) []Hit {
+	name := filepath.Base(path)
+	info, err := folder.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
 		return nil
 	}
-	data, err := root.ReadFile(path)
+	data, err := folder.ReadFile(name)
 	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
 		return nil
 	}
