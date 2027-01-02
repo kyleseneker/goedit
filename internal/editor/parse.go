@@ -37,6 +37,7 @@ const (
 var picksLine = map[string]bool{
 	"G": true, "gg": true, wholeLines: true, "j": true, "k": true, "<Down>": true, "<Up>": true, "+": true, "-": true,
 	"<Enter>": true, "_": true, "<C-End>": true,
+	"zt": true, "zz": true, "zb": true, "z<Enter>": true, "z.": true, "z-": true, "z+": true, "z^": true,
 }
 
 // takesArg lists the commands completed by one more character. "i" and "a"

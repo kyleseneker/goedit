@@ -51,9 +51,19 @@ func init() {
 		}
 	}
 
-	toTop := both(func(_ *Editor, v *View, _ command) { v.setTop(spot{line: v.Cursor.Line}) })
-	toMiddle := both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height / 2) })
-	toBottom := both(func(_ *Editor, v *View, _ command) { v.cursorAtRow(v.height - 1) })
+	// onLine scrolls to the cursor's line, or with a count, to that one.
+	onLine := func(scroll func(v *View)) action {
+		return both(func(_ *Editor, v *View, c command) {
+			if n := min(c.count, v.Len()) - 1; n >= 0 && n != v.Cursor.Line {
+				v.addJump()
+				v.Cursor = v.Clamp(v.inLine(n))
+			}
+			scroll(v)
+		})
+	}
+	toTop := onLine(func(v *View) { v.setTop(spot{line: v.Cursor.Line}) })
+	toMiddle := onLine(func(v *View) { v.cursorAtRow(v.height / 2) })
+	toBottom := onLine(func(v *View) { v.cursorAtRow(v.height - 1) })
 	// thenToText also moves to the first character that isn't a space.
 	thenToText := func(a action) action {
 		return both(func(e *Editor, v *View, c command) {
@@ -138,6 +148,29 @@ func init() {
 		"z<Enter>":   thenToText(toTop),
 		"z.":         thenToText(toMiddle),
 		"z-":         thenToText(toBottom),
+		"z+": both(func(e *Editor, v *View, c command) {
+			if c.count == 0 {
+				e.arrange()
+				v.moveTo(buffer.Pos{Line: v.below()})
+			}
+			thenToText(toTop).run(e, v, c)
+		}),
+		"z^": both(func(e *Editor, v *View, c command) {
+			by := -1
+			if c.count > 0 {
+				toBottom.run(e, v, c)
+				by = 0 // the line at the top now is to be at the bottom
+			}
+			e.arrange()
+			v.moveTo(buffer.Pos{Line: max(0, v.top().line+by)})
+			thenToText(toBottom).run(e, v, command{})
+		}),
+		"zl": sideways(func(v *View, n int) int { return v.Left + n }),
+		"zh": sideways(func(v *View, n int) int { return v.Left - n }),
+		"zL": sideways(func(v *View, n int) int { return v.Left + n*max(1, v.width/2) }),
+		"zH": sideways(func(v *View, n int) int { return v.Left - n*max(1, v.width/2) }),
+		"zs": sideways(func(v *View, _ int) int { start, _ := v.columns(v.Cursor); return start }),
+		"ze": sideways(func(v *View, _ int) int { _, end := v.columns(v.Cursor); return end - v.width }),
 
 		"<C-o>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, -c.times()) }},
 		"<Tab>": {run: func(e *Editor, v *View, c command) { e.jumpBy(v, c.times()) }}, // Ctrl-I
@@ -152,11 +185,31 @@ func init() {
 		"ZZ":    {run: func(e *Editor, _ *View, _ command) { e.execute("x") }},
 		"ZQ":    {run: func(e *Editor, _ *View, _ command) { e.execute("q!") }},
 	}
+	actions["z<Right>"], actions["z<Left>"] = actions["zl"], actions["zh"]
 	maps.Copy(actions, windowActions())
 	maps.Copy(actions, menuActions())
 	maps.Copy(actions, codeActions())
 	maps.Copy(actions, gitActions())
 	maps.Copy(actions, numberActions())
+}
+
+// sideways makes a command that scrolls so that some column is at the left edge. The
+// cursor comes along only if it has to.
+func sideways(left func(v *View, count int) int) action {
+	do := func(e *Editor, v *View, c command) {
+		if e.arrange(); v.wrap {
+			e.fail("There's nothing to the side, as long lines wrap; :set nowrap changes that")
+			return
+		}
+		v.Left = max(0, left(v, c.times()))
+		row := v.shownRow()
+		if p := v.Cursor; p.Col < row.Start {
+			v.moveTo(buffer.Pos{Line: p.Line, Col: row.Start})
+		} else if last := v.lastIn(row); p.Col > last {
+			v.moveTo(buffer.Pos{Line: p.Line, Col: last})
+		}
+	}
+	return action{do, do}
 }
 
 // commandKey handles a key in Normal and Visual mode.

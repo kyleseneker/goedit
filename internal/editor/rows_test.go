@@ -51,6 +51,7 @@ func TestWrapping(t *testing.T) {
 		{"page down", lines, "<C-f>", onSecond},
 		{"page up", lines, "G<C-b>", onSecond},
 		{"put the line at the top", lines, "Gkzt", onSecond},
+		{"the line below to the top", lines, "z+", "cccc dddd \neeee\n|2aaa bbbb \ncccc dddd \neeee"},
 		{"put the row in the middle", lines, "j$zz", "2aaa bbbb \ncccc dddd \neee|e\n3aaa bbbb \ncccc dddd "},
 		{"put the row at the bottom", lines, "j$zb", "2aaa bbbb \ncccc dddd \neee|e\n3aaa bbbb \ncccc dddd "},
 		{"top line shown", lines, "GH", onSecond},
@@ -96,6 +97,42 @@ func TestCursorAt(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestScrollingSideways(t *testing.T) {
+	const text = "0123456789012345678901234567890123456789"
+	tests := []struct {
+		name, text, keys string
+		left, col        int
+	}{
+		{"right", text, "zl", 1, 1},
+		{"the cursor stays if it can", text, "5lzl", 1, 5},
+		{"further", text, "5l3zl", 3, 5},
+		{"and back", text, "5l8zl2zh", 6, 8},
+		{"with the arrows", text, "5l4z<Right>z<Left>", 3, 5},
+		{"as far back as it goes", text, "zl9zh", 0, 1},
+		{"the cursor comes along", text, "20lzs9zh", 11, 20},
+		{"and no further than it has to", text, "20lzs15zh", 5, 15},
+		{"half a window", text, "zL", 5, 5},
+		{"two halves, and one back", text, "2zLzH", 5, 10},
+		{"the cursor at the left", text, "20lzs", 20, 20},
+		{"the cursor at the right", text, "20lze", 10, 20},
+		{"at the right, where there is enough room", text, "5lze", 0, 5},
+		{"not past the end of the line", "0123456789\n" + text, "9l20zl", 0, 9},
+		{"wide characters", "世世世世世世世世", "3zl", 3, 6},
+		{"with a selection", text, "v2zl", 2, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := open(t, tt.text)
+			e.Resize(11, 6)
+			typeKeys(e, ":set nowrap<Enter>"+tt.keys)
+			if v := e.View(); v.Left != tt.left || v.Cursor.Col != tt.col {
+				t.Errorf("Left is %d and the cursor at %d, want %d and %d", v.Left, v.Cursor.Col, tt.left, tt.col)
+			}
+		})
+	}
+	runMessages(t, text, []messageTest{{"zl", "There's nothing to the side", true}})
 }
 
 func TestSidewaysScrolling(t *testing.T) {

@@ -166,8 +166,12 @@ With a selection, the ones for brackets and tags select further out each time: `
 | `Ctrl-D` `Ctrl-U` | Down or up half a window |
 | `Ctrl-F` `Ctrl-B`, `PageDown` `PageUp`, `Shift-Down` `Shift-Up` | Down or up a whole window |
 | `Ctrl-E` `Ctrl-Y` | The view down or up a row |
-| `zt` `zz` `zb` | The view, to put this line at the top, middle, or bottom |
+| `zt` `zz` `zb` | The view, to put this line at the top, middle, or bottom; with a count, that line |
 | `z` `Enter`, `z.` `z-` | The same, and the cursor to the line's first character |
+| `z+` `z^` | The line below the window to the top, or the one above it to the bottom |
+| `zl` `zh`, `z` `Right` `z` `Left` | The view right or left by a column, if [`nowrap`](configuration.md#settings) is on |
+| `zL` `zH` | The view right or left by half a window |
+| `zs` `ze` | The view, to put the cursor at the left or right edge |
 
 ### Windows
 

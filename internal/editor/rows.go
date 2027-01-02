@@ -135,6 +135,16 @@ func (v *View) Rows() []Row {
 	return all
 }
 
+// below returns the first line that doesn't end on screen, or the last one of all.
+func (v *View) below() int {
+	rows := v.Rows()
+	last := rows[len(rows)-1]
+	if last.End == len(v.Line(last.Line)) {
+		return min(last.Line+1, v.Len()-1)
+	}
+	return last.Line
+}
+
 // CursorAt returns where the cursor is in the part of the window that shows
 // text.
 func (v *View) CursorAt() (x, y int) {
