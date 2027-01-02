@@ -40,7 +40,8 @@ type File struct {
 	marks   map[string]buffer.Pos
 	changes changes
 	follow  *follow // lines that something is still to be done on
-	parked  *View   // from the last window to stop showing it, to come back to
+	known   readings
+	parked  *View // from the last window to stop showing it, to come back to
 }
 
 func (e *Editor) newFile(b *buffer.Buffer) *File {
@@ -96,6 +97,7 @@ func (e *Editor) changed(f *File, c buffer.Change) {
 	if f.colors != nil {
 		f.colors.Edited(c.From.Line, c.To.Line, c.End.Line)
 	}
+	f.known.changed(c)
 	f.doc.edited(f, c)
 	if f.follow != nil {
 		f.follow.changed(c)

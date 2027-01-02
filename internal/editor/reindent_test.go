@@ -2,6 +2,7 @@ package editor
 
 import (
 	"maps"
+	"math/rand"
 	"slices"
 	"strings"
 	"testing"
@@ -87,6 +88,103 @@ func TestReindentFarDown(t *testing.T) {
 	typeKeys(e, "Gkkk=G")
 	if got := string(e.View().Bytes()); !strings.HasSuffix(got, "\ta\n\tb {\n\t\tc\n\t}\n}") {
 		t.Errorf("ends in %q", got[len(got)-30:])
+	}
+}
+
+// What "=" remembers mustn't make a difference to what it does, whatever has changed
+// since.
+func TestReindentAgain(t *testing.T) {
+	lines := map[string][]string{
+		"go":         {"switch a {", "case b:", "default:", "x := []int{", "1,", "})", "// c", "return a,", "`", "", "if a {", "}", "a(", ")"},
+		"c":          {"#if a", "#else", "#endif", "namespace a {", "switch (a) {", "case 1:", "if (a)", "else", "{", "}", "/* a", "*/", "#define a \\", "a = b +", "a;", "", "x:"},
+		"javascript": {"return (", "<A>", "</A>", ")", "const a = b", "? c", ": d", "}", "if (a) {", "`", "a.b()", ".c()", "// d", "", "switch (a) {", "case 1:", "let a =", "b,"},
+	}
+	for lang, lines := range lines {
+		t.Run(lang, func(t *testing.T) {
+			r := rand.New(rand.NewSource(1))
+			line := func() string { return strings.Repeat(" ", r.Intn(9)) + lines[r.Intn(len(lines))] }
+			for range 60 {
+				var text []string
+				for range 5 + r.Intn(60) {
+					text = append(text, line())
+				}
+				e := inLanguage(t, lang, strings.Join(text, "\n"))
+				for range 40 {
+					n := 1 + r.Intn(e.View().Len())
+					switch r.Intn(8) {
+					case 0:
+						e.Execute(itoa(n) + "d")
+					case 1:
+						typeKeys(e, itoa(n)+"GO"+line()+"<Esc>")
+					case 2:
+						typeKeys(e, itoa(n)+"GA x<Esc>")
+					case 3:
+						typeKeys(e, "u")
+					case 4:
+						e.Execute("set sw=" + itoa(1+r.Intn(8)) + " ts=" + itoa(1+r.Intn(8)))
+					}
+					v, keys := e.View(), itoa(1+r.Intn(e.View().Len()))+"G"+itoa(1+r.Intn(3))+"=="
+					before := strings.Join(v.Lines(), "\n") + "\n" // also if the last line is empty
+					fresh := inLanguage(t, lang, before)
+					fresh.View().TabWidth, fresh.View().ShiftWidth, fresh.View().ExpandTab = v.TabWidth, v.ShiftWidth, v.ExpandTab
+					typeKeys(e, keys)
+					typeKeys(fresh, keys)
+					if got, want := strings.Join(v.Lines(), "\n"), strings.Join(fresh.View().Lines(), "\n"); got != want {
+						t.Fatalf("%s on\n%s\ngave\n%s\nwant\n%s", keys, before, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+// These are rare enough for TestReindentAgain to miss them.
+func TestReindentAfter(t *testing.T) {
+	above := "{\n" + strings.Repeat("\ta\n", 8) // so that the next line is the last before one that "=" remembers
+	tests := []struct{ name, text, keys, want string }{
+		{"a blank line changed", above + "\n|b\nc\n}", "j==kkA<Tab>if a {<Esc>j==", above + "\tif a {\n\t\t|b\nc\n}"},
+		{"tabs got wider", above + "\ta\n|b\nc\n}", "j==k:set ts=8<Enter>==", above + "\ta\n\t|b\nc\n}"},
+		{"another language", above + "\t#if {\n|b\nc\n}", "j==k:set ft=c<Enter>==", above + "\t#if {\n\t|b\nc\n}"},
+		{"another #if was read since", above + "#if a\n\tb;\n#else\n|c;\n#endif\n\td {\n#if e\nf;\n#endif\n}\n}", ":set ft=c<Enter>4j==4k==",
+			above + "#if a\n\tb;\n#else\n\t|c;\n#endif\n\td {\n#if e\n\t\tf;\n#endif\n}\n}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := inLanguage(t, "go", tt.text)
+			typeKeys(e, tt.keys)
+			if got := marked(e); got != tt.want {
+				t.Errorf("got\n%s\nwant\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+// Only what depends on a line may be forgotten when that changes, or else doing many
+// lines one by one takes very long.
+func TestReindentRemembers(t *testing.T) {
+	e := inLanguage(t, "go", "{\n"+strings.Repeat("\ta\n", 5*maxLook)+"}")
+	known := func() (from, to int) {
+		all := e.View().known.all
+		return all[0].line, all[len(all)-1].line
+	}
+	tests := []struct {
+		name, keys string
+		from, to   int
+	}{
+		{"one line", "5501G==", 3000, 5490},
+		{"further up", "5406G==", 3000, 5490},
+		{"further down", "5701G==", 3000, 5690},
+		{"after a change", "5601GA x<Esc>", 3000, 5600},
+		{"and again", "5651G==", 3000, 5640},
+		{"where it begins elsewhere", "6001G==", 4000, 5990},
+		{"with another width", ":set sw=2<Enter>6001G3==", 4000, 5990},
+		{"near the top", "101G==", 0, 90},
+	}
+	for _, tt := range tests {
+		typeKeys(e, tt.keys)
+		if from, to := known(); from != tt.from || to != tt.to {
+			t.Errorf("%s: knows lines %d to %d, want %d to %d", tt.name, from, to, tt.from, tt.to)
+		}
 	}
 }
 

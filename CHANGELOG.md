@@ -45,6 +45,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - Searching a project with very many files is about four times faster on macOS, and more so if its folders are deep.
 - Deleting, adding, or moving very many lines one by one no longer freezes goedit, as `:g/word/d`, `:g/word/m0`, or a macro
   does in a huge file. Deleting a million lines took two minutes and now takes less than a second, and so does undoing it.
+- `==` on many lines one by one, as with `:g/word/norm ==`, is up to 60 times faster.
 
 ### Fixed
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/goedit/internal/buffer"
+	"github.com/kyleseneker/goedit/internal/syntax"
 	"github.com/kyleseneker/goedit/internal/text"
 )
 
@@ -49,12 +50,49 @@ type indenter struct {
 	v      *View
 	style  style
 	lang   string
-	levels []level
 	widths map[int]int // the new ones
-	kept   [][]level   // the levels at each "#if" in C
-	macro  bool        // the line before was in a macro in C, and ended in "\"
-	moved  int         // how far the last line did, for the comment in it
-	aside  bool        // the last line was a comment that goes with one beside some code
+	reading
+}
+
+// reading is what there is to know from the lines read so far.
+type reading struct {
+	levels []level
+	kept   [][]level // the levels at each "#if" in C
+	macro  bool      // the line before was in a macro in C, and ended in "\"
+	moved  int       // how far the last line did, for the comment in it
+	aside  bool      // the last line was a comment that goes with one beside some code
+	seen   int       // the last line that any of this depends on
+}
+
+func (r reading) clone() reading {
+	r.levels, r.kept = slices.Clone(r.levels), slices.Clone(r.kept)
+	return r
+}
+
+// readings has what "=" knew at some of the lines that it read, so as not to start
+// over for the next line when it is used on many, one by one. That makes no difference
+// to what it does, as whatever depends on a line is forgotten once that changes.
+type readings struct {
+	basis
+	all []readUpTo // in the order of the lines
+}
+
+// basis is what readings depend on apart from the text.
+type basis struct {
+	start      int // the first line that was read
+	colors     *syntax.Highlighter
+	tab, shift int
+}
+
+type readUpTo struct {
+	line int // the next one to read
+	reading
+}
+
+func (r *readings) changed(c buffer.Change) {
+	for n := len(r.all) - 1; n >= 0 && r.all[n].seen >= c.From.Line; n-- {
+		r.all = r.all[:n]
+	}
 }
 
 // reindent is "=", which indents lines by the brackets around them.
@@ -68,11 +106,9 @@ func reindent(e *Editor, v *View, s span, _ command) {
 		e.fail("= only knows languages that put brackets around blocks (Space = has the language server format the file)")
 		return
 	}
-	file := in.newLevel(0, margin{})
-	file.body = 0
-	in.levels = []level{file}
-	for n := max(0, s.from.Line-maxLook); n <= s.to.Line; n++ {
-		in.line(n, n >= s.from.Line)
+	in.readUpTo(s.from.Line)
+	for n := s.from.Line; n <= s.to.Line; n++ {
+		in.line(n, true)
 	}
 	for n := s.from.Line; n <= s.to.Line; n++ {
 		line := v.Line(n)
@@ -92,6 +128,31 @@ func reindent(e *Editor, v *View, s span, _ command) {
 	}
 }
 
+// readUpTo reads what comes before a line, or enough of it. Lines near each other have
+// this begin at the same place, so that it can go on from what is known there.
+func (in *indenter) readUpTo(line int) {
+	known, by := &in.v.known, basis{max(0, line-line%(maxLook/2)-maxLook), in.v.colors, in.v.TabWidth, in.v.ShiftWidth}
+	if known.basis != by {
+		*known = readings{basis: by}
+	}
+	file := in.newLevel(0, margin{})
+	file.body = 0
+	n := by.start
+	in.reading = reading{levels: []level{file}}
+	for _, r := range slices.Backward(known.all) {
+		if r.line <= line {
+			n, in.reading = r.line, r.clone()
+			break
+		}
+	}
+	for ; n < line; n++ {
+		if last := len(known.all) - 1; n%10 == 0 && (last < 0 || known.all[last].line < n) {
+			known.all = append(known.all, readUpTo{n, in.clone()})
+		}
+		in.line(n, false)
+	}
+}
+
 // is reports whether this is one of some languages.
 func (in *indenter) is(langs ...string) bool { return slices.Contains(langs, in.lang) }
 
@@ -103,7 +164,10 @@ func (in *indenter) widthOf(n int) int {
 }
 
 // code returns what is in a line, without its indentation and its comments.
-func (in *indenter) code(n int) string { return strings.TrimSpace(in.v.code(n)) }
+func (in *indenter) code(n int) string {
+	in.seen = max(in.seen, n)
+	return strings.TrimSpace(in.v.code(n))
+}
 
 // next returns the next line that has code in it, or the last line.
 func (in *indenter) next(n int) int {
@@ -118,6 +182,7 @@ func (in *indenter) next(n int) int {
 // line takes a line into account, and decides how far in it goes if it is to
 // be changed.
 func (in *indenter) line(n int, change bool) {
+	in.seen = max(in.seen, n)
 	if text.Blank(in.v.Line(n)) {
 		return
 	}

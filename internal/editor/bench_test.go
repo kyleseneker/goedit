@@ -89,6 +89,16 @@ func BenchmarkMoveEveryOther(b *testing.B) {
 	}
 }
 
+func BenchmarkReindentEveryOther(b *testing.B) {
+	content := strings.Repeat("func f() {\n\tif a {\n\t\tb()\n\t}\n}\n", 10_000)
+	for b.Loop() {
+		e := New(DefaultSettings(), nil)
+		e.reset(buffer.FromString(content))
+		e.Execute("set ft=go")
+		e.Execute("g/b/norm ==")
+	}
+}
+
 func BenchmarkSearch(b *testing.B) {
 	e := New(DefaultSettings(), nil)
 	e.reset(buffer.FromString(strings.Repeat("line of a large file, with some text\n", 1_000_000) + "needle"))
