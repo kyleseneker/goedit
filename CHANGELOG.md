@@ -20,6 +20,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - `gw` fills text as `gq` does, but leaves the cursor where it was. `g?` moves letters 13 places along the alphabet.
 - `v`, `V`, or `Ctrl-V` between an operator and a motion says whether to take characters, lines, or a block, as in `dVw`.
 - `ga` and `g8` show what a character is, and `g` `Ctrl-G` counts words, characters, and bytes, also of what's selected.
+- While typing, `Ctrl-Y` and `Ctrl-E` copy the character above the cursor or below it, and `Ctrl-A` types again what you
+  typed the last time.
 - On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
   end.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
@@ -39,6 +41,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 - Counts above 99,999 work where they're about lines, as in `500000G` and `200000dd`.
 - After changing the case of lines, or copying, replacing, or changing lines that were selected, the cursor is where Vim
   leaves it.
+- While typing, `Ctrl-W` and `Ctrl-U` stop once where you began, so they no longer take what was there before along with
+  what you typed.
 - With `nowrap`, `g0` and `g$` go to the edges of the window instead of the ends of the line, as in Vim.
 
 ## [0.7.0] - 2026-12-29

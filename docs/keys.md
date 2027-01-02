@@ -318,9 +318,12 @@ Motions stretch the selection, and operators act on it.
 | `Tab` | Indent, with spaces if `expandtab` is on |
 | `Backspace`, `Ctrl-H` | Delete the character before the cursor |
 | `Delete` | Delete the character under the cursor |
+| `Enter`, `Ctrl-J` | Start a new line |
 | `Ctrl-W` | Delete the word before the cursor |
-| `Ctrl-U` | Delete back to the start of the text on this line |
+| `Ctrl-U` | Delete back to the start of the text on this line; like `Ctrl-W`, it stops once where you began to type |
 | `Ctrl-R` and a register | Type what's in that [register](editing.md#copying-and-pasting) |
+| `Ctrl-A` | Type again what you typed the last time in Insert mode |
+| `Ctrl-Y` `Ctrl-E` | Type the character above the cursor, or the one below it |
 | `Ctrl-T` `Ctrl-D` | Indent the line one step more or less |
 | `Ctrl-O` | Do one Normal mode command, then go on typing |
 | `Ctrl-V` and a key | Type that key's character as it is, such as a tab where `Tab` gives spaces; `Ctrl-Q` is the same |

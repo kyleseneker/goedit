@@ -13,6 +13,7 @@ func TestInsert(t *testing.T) {
 		{"", "|ab", "i<Tab><Esc>", "|\tab"},
 		{"", "a|b", "i<Enter><Esc>", "a\n|b"},
 		{"Enter copies the indent", "\ta|b", "i<Enter><Esc>", "\ta\n|\tb"},
+		{"Ctrl-J is Enter", "\ta|b", "i<C-j><Esc>", "\ta\n|\tb"},
 		{"Enter inside the indent", "\t|\tb", "i<Enter>x<Esc>", "\t\n\t|x\tb"},
 		{"unused indent is dropped", "\ta|", "a<Enter><Enter>b<Esc>", "\ta\n\n\t|b"},
 		{"unused indent is dropped on Esc", "\t|a", "o<Esc>", "\ta\n|"},
@@ -34,6 +35,7 @@ func TestInsert(t *testing.T) {
 		{"C-w at the line start", "a\n|b", "i<C-w><Esc>", "|ab"},
 		{"", "\tab|c", "i<C-u><Esc>", "|\tc"},
 		{"C-u twice", "\tab|c", "i<C-u><C-u><Esc>", "|c"},
+		{"C-u at the line start", "a\n|b", "i<C-u><Esc>", "|ab"},
 		{"unknown control key", "a|b", "i<C-z><Esc>", "|ab"},
 
 		{"arrows", "ab\n|cd", "i<Left>x<Esc>", "ab|x\ncd"},
@@ -73,7 +75,8 @@ func TestReplaceMode(t *testing.T) {
 		{"BS after Enter", "a|bc", "Rx<Enter>y<BS><BS><BS>z<Esc>", "a|zc"},
 		{"C-h", "a|bcd", "Rxy<C-h><Esc>", "a|xcd"},
 		{"C-w", "a |bcd efg", "Rxyz uvw<C-w><Esc>", "a xyz| efg"},
-		{"C-u", "a |bcd", "Rxy<C-u><Esc>", "|a bcd"},
+		{"C-u", "a |bcd", "Rxy<C-u><Esc>", "a| bcd"},
+		{"C-u twice", "a |bcd", "Rxy<C-u><C-u><Esc>", "|a bcd"},
 		{"BS after moving away", "|abcd", "Rxy<Right><Left><BS><Esc>", "|xycd"},
 		{"typing on after moving", "|abcd", "Rx<Right>y<Esc>", "xb|yd"},
 		{"Del", "|abcd", "Rx<Del>y<Esc>", "x|yd"},
@@ -126,6 +129,7 @@ func TestTypeRegister(t *testing.T) {
 		{"none", "|ab", "i<C-r><Esc>x<Esc>", "|xab"},
 		{"none, with the line's indentation", "\t|a", "o<C-r><Esc><Esc>", "\ta\n|"},
 		{"empty", "|ab", "i<C-r>zx<Esc>", "|xab"},
+		{"as it is", "|ab", "yli<C-r><C-r>0<C-r><C-o>0<C-r><C-p>0<Esc>", "aa|aab"},
 		{"in a macro", "|ab", "ylqqa<C-r>0<Esc>q@q", "aa|ab"},
 	})
 	runMessages(t, "a", []messageTest{
@@ -226,4 +230,66 @@ func TestHugeInsertCountIsLimited(t *testing.T) {
 	if got := len(e.View().Line(0)); got != maxRepeat {
 		t.Errorf("inserted %d characters, want %d", got, maxRepeat)
 	}
+}
+
+func TestDeletingStopsWhereTypingBegan(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"a word", "|one", "Ahi<C-w>x<Esc>", "one|x"},
+		{"the line", "|one", "Ahi yo<C-u>x<Esc>", "one|x"},
+		{"the second time it goes on", "|one", "Ahi<C-w><C-w>x<Esc>", "|x"},
+		{"nothing typed yet", "|one", "A<C-w>x<Esc>", "|x"},
+		{"after going further back", "|one", "Ahi<BS><BS><BS>foo<C-w>x<Esc>", "on|x"},
+		{"on another line", "|one", "Ahi<Enter>yo<C-u><C-u><C-u>x<Esc>", "one|x"},
+		{"on a new line", "\t|one", "ohi<C-w>x<Esc>", "\tone\n\t|x"},
+		{"after moving to the left", "on|e", "ihi<Left><Left><Left>yo<C-w>x<Esc>", "o|xnhie"},
+		{"after moving to the right", "|one", "ihi<Right>yo<C-u>x<Esc>", "|xne"},
+		{"after moving to another line", "|one\ntwo", "Ahi<Down>yo<C-u>x<Esc>", "onehi\ntwo|x"},
+		{"after indenting", "|one", "Ahi<C-t><C-w>x<Esc>", "\tone|x"},
+		{"after indenting less", "\t|one", "Ahi<C-d><C-w>x<Esc>", "one|x"},
+		{"several times", "|one", "3Ahi<C-w>x<Esc>", "onexx|x"},
+		{"again", "|one\ntwo", "Ahi<C-w>x<Esc>j.", "onex\ntwo|x"},
+		{"after a command", "|one", "Ahi<C-o>~yo<C-w>x<Esc>", "onehI|x"},
+	})
+}
+
+func TestTypeAgain(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"", "|one", "ihi<Esc>A<C-a>!<Esc>", "hionehi|!"},
+		{"twice", "|one", "ihi<Esc>A<C-a><C-a><Esc>", "hionehih|i"},
+		{"that included it", "|one", "ix<Esc>A<C-a>y<Esc>A<C-a><Esc>", "xonexyx|y"},
+		{"several times", "|", "ix<Esc>3a<C-a>-<Esc>", "xx-x-x|-"},
+		{"with .", "|one\ntwo", "ihi<Esc>A<C-a><Esc>j.", "hionehi\ntwoh|i"},
+		{"with . after typing something else", "|one\ntwo", "ihi<Esc>A-<C-a>+<Esc>:norm Ax<Enter>j.", "hione-hi+x\ntwo-hi|+"},
+		{"lines are indented like where they go", "|a\n\tb", "ohi<Enter>yo<Esc>jo<C-a><Esc>", "a\nhi\nyo\n\tb\n\thi\n\ty|o"},
+		{"typed over and back", "|one", "ihi<BS>o<Esc>A<C-a><Esc>", "hooneh|o"},
+		{"only what came after moving", "|one", "ihi<Left>yo<Esc>A<C-a><Esc>", "hyoioney|o"},
+		{"an empty one doesn't count", "|one", "ihi<Esc>i<Esc>A<C-a><Esc>", "hioneh|i"},
+		{"what came before a command", "|one", "A-<C-o>~<C-a><Esc>", "one-|-"},
+		{"over text", "|one", "ihi<Esc>lR<C-a><Esc>", "hih|ie"},
+		{"a suggestion", "|apple", "oa<C-n><C-y>!<Esc>o<C-a><Esc>", "apple\napple!\napple|!"},
+		{"a number that isn't finished", "|one", "i<C-v>u41<Esc>a5<C-a><Esc>a<C-v>u41<C-a>", "A5AA5A|one"},
+		{"in a macro", "|one\ntwo", "ihi<Esc>qaA<C-a>!<Esc>jq@a", "hionehi!\ntwohi!|!"},
+	})
+	runMessages(t, "a", []messageTest{
+		{"i<C-a>", "Nothing typed yet", true},
+		{"ix<Esc>" + strings.Repeat("a<C-a><C-a><Esc>", 14) + "a<C-a>", "That's too much to type again", true},
+	})
+}
+
+func TestTypeAcross(t *testing.T) {
+	runKeys(t, []keyTest{
+		{"above", "one two\n|\n", "i<C-y><C-y><C-y>!<Esc>", "one two\none|!"},
+		{"below", "|\none two", "i<C-e><C-e><Esc>", "o|n\none two"},
+		{"nothing above", "|one", "i<C-y>x<Esc>", "|xone"},
+		{"nothing below", "|one", "i<C-e>x<Esc>", "|xone"},
+		{"a shorter line", "a\none|", "a<C-y><Esc>", "a\non|e"},
+		{"a shorter line, with the line's indentation", "a\n\tb|", "o<C-e><Esc>", "a\n\tb\n|"},
+		{"by where it is on screen", "\tab\n    |", "A<C-y><Esc>", "\tab\n    |a"},
+		{"in the middle of a tab", "\tab\n  |", ":set et<Enter>A<C-y><Esc>", "\tab\n  |\t"},
+		{"with an accent", "e\u0301a\n|\n", "i<C-y><C-y><Esc>", "e\u0301a\ne\u0301|a"},
+		{"several times", "ab\n|\n", "3i<C-y><Esc>", "ab\naa|a"},
+		{"again types the same", "ab\n|\nxy", "i<C-y><C-y><Esc>j0.", "ab\nab\na|bxy"},
+		{"over text", "abc\n|xyz", "R<C-y><C-y><Esc>", "abc\na|bz"},
+		{"a bracket stays there", "{\n\t}\n\t|", ":set ft=go<Enter>A<C-y><Esc>", "{\n\t}\n\t|}"},
+	})
 }

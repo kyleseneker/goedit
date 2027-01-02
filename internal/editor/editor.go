@@ -116,6 +116,7 @@ type Editor struct {
 	lastSubst substitution // the last ":s"
 	find      command      // the last f, F, t or T, for ";" and ","
 	insert    insertion
+	inserted  []Key   // what was typed in Insert mode the last time, for Ctrl-A
 	detour    *detour // from typing; may be nil
 
 	// For ".": every key since the last time the editor was idle, which

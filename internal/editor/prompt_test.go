@@ -55,7 +55,9 @@ func TestPromptEditing(t *testing.T) {
 		{":<C-r><Esc>x", ":x|"},
 		{":<C-r><BS>x", ":x|"},
 		{":<C-r>zx", ":x|"},
+		{"yl:<C-r><C-r>0<C-r><C-o>0", ":aa|"},
 		{":foo<Enter>:<C-r>:", ":foo|"},
+		{":foo<C-j>:<C-p>", ":foo|"},
 		{"/b<Enter>:s/<C-r>//x/", ":s/b/x/|"},
 	}
 	for _, tt := range tests {

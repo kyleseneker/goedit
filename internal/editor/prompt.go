@@ -58,6 +58,8 @@ func (e *Editor) promptKey(k Key) {
 		k = Key{Code: Up}
 	case "<C-n>":
 		k = Key{Code: Down}
+	case "<C-j>":
+		k = Key{Code: Enter}
 	}
 	switch k.Code {
 	case Esc:
@@ -102,12 +104,17 @@ func (e *Editor) typeInto(p *prompt, k Key) bool {
 		return p.naming
 	}
 	p.naming = false
-	if k.String() == "<C-w>" {
+	switch k.String() {
+	case "<C-w>":
 		word, _ := e.View().wordHere()
 		p.insert(word)
-	} else if k.isChar() {
-		r, _ := e.recall(k.Text)
-		p.insert(strings.ReplaceAll(r.Text, "\n", " "))
+	case "<C-r>", "<C-o>": // in Vim, these put it in as it is, which goedit always does
+		p.naming = true
+	default:
+		if k.isChar() {
+			r, _ := e.recall(k.Text)
+			p.insert(strings.ReplaceAll(r.Text, "\n", " "))
+		}
 	}
 	return true
 }
