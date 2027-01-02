@@ -201,8 +201,8 @@ func otherCorner(e *Editor, v *View, c command) {
 }
 
 // putBlock inserts rows of text one below the other, starting at a column of
-// the given line.
-func (e *Editor) putBlock(v *View, line, col int, s string, count int) {
+// the given line. The cursor goes to the first one, or beyond the last.
+func (e *Editor) putBlock(v *View, line, col int, s string, count int, beyond bool) {
 	rows, width := strings.Split(s, "\n"), 0
 	widths := make([]int, len(rows))
 	for i, row := range rows {
@@ -229,24 +229,29 @@ func (e *Editor) putBlock(v *View, line, col int, s string, count int) {
 		}
 		v.Insert(at, strings.Repeat(" ", short)+all)
 	}
+	if beyond {
+		line, col = line+len(rows)-1, col+width*count
+	}
 	at, _ := v.atOrAfter(line, col)
 	v.moveTo(at)
 }
 
 // putOverBlock replaces what is in a block. One line of text goes into every
 // line of it.
-func (e *Editor) putOverBlock(v *View, b block, s string, count int) {
+func (e *Editor) putOverBlock(v *View, b block, s string, count int, beyond bool) {
 	places := b.places(v, false)
 	from := places[0]
 	v.Begin(from.Pos)
 	defer v.Commit()
 	b.clear(v)
 	if strings.Contains(s, "\n") {
-		e.putBlock(v, b.top, b.left, s, count)
+		e.putBlock(v, b.top, b.left, s, count, beyond)
 		return
 	}
+	s = strings.Repeat(s, count)
 	for _, p := range places {
-		v.Insert(p.Pos, strings.Repeat(s, count))
+		v.Insert(p.Pos, s)
 	}
-	v.moveTo(from.Pos)
+	end := buffer.Pos{Line: from.Line, Col: from.Col + len(s)}
+	v.afterPut(from.Pos, end, beyond)
 }

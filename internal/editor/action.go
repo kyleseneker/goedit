@@ -111,6 +111,12 @@ func init() {
 
 		"p":  {run: put, visual: putOver},
 		"P":  {run: put, visual: putOver},
+		"gp": {run: put, visual: putOver},
+		"gP": {run: put, visual: putOver},
+		"]p": {run: put},
+		"[p": {run: put},
+		"]P": {run: put},
+		"[P": {run: put},
 		"r":  {run: replaceChars, visual: replaceSelected},
 		"J":  both(joinLines),
 		"gJ": both(joinLines),
@@ -361,7 +367,11 @@ const maxPut = 256 << 20
 
 const tooMuch = "That would insert too much text"
 
+// put is "p" and its relatives. Those with a "g" leave the cursor after the text,
+// and those with a bracket indent lines like the one the cursor is in.
 func put(e *Editor, v *View, c command) {
+	after := c.name == "p" || c.name == "gp" || c.name == "]p"
+	beyond, fit := c.name[0] == 'g', c.name[0] == ']' || c.name[0] == '['
 	r, ok := e.recall(c.reg)
 	if !ok {
 		return
@@ -374,42 +384,77 @@ func put(e *Editor, v *View, c command) {
 	defer v.Commit()
 	if r.Lines {
 		n := v.Cursor.Line
-		if c.name == "p" {
+		if fit {
+			r.Text = v.indentLike(v.line(), r.Text)
+		}
+		if after {
 			n++
 		}
-		v.InsertLines(n, strings.TrimSuffix(strings.Repeat(r.Text+"\n", c.times()), "\n"))
-		v.moveTo(v.firstNonBlank(n))
+		put := strings.Repeat(r.Text+"\n", c.times())
+		v.InsertLines(n, strings.TrimSuffix(put, "\n"))
+		if v.moveTo(v.firstNonBlank(n)); beyond {
+			v.moveTo(buffer.Pos{Line: min(n+strings.Count(put, "\n"), v.Len()-1)})
+		}
 		return
 	}
 	at := v.Cursor
-	if c.name == "p" {
+	if after {
 		at.Col = text.Next(v.line(), at.Col)
 	}
 	if r.Block {
 		col, _ := v.columns(at)
-		e.putBlock(v, at.Line, col, r.Text, c.times())
+		e.putBlock(v, at.Line, col, r.Text, c.times(), beyond)
 		return
 	}
 	end := v.Insert(at, strings.Repeat(r.Text, c.times()))
-	if end.Line == at.Line && end.Col > 0 {
-		at.Col = text.Prev(v.Line(at.Line), end.Col) // end on the last character
-	}
-	v.moveTo(at)
+	v.afterPut(at, end, beyond)
 }
 
-// putOver replaces the selection with a register, which then receives the
-// text that was replaced.
+// afterPut moves the cursor to the last character of text that has been put in, to
+// the first one if it is more than a line, or beyond all of it.
+func (v *View) afterPut(from, end buffer.Pos, beyond bool) {
+	switch {
+	case beyond:
+		from = end
+	case end.Line == from.Line && end != from:
+		from.Col = text.Prev(v.Line(from.Line), end.Col)
+	}
+	v.moveTo(from)
+}
+
+// indentLike moves lines as far in or out as it takes for the first to be indented
+// like another one.
+func (v *View) indentLike(line, s string) string {
+	width := func(line string) int { return text.Column(line, len(text.Indent(line)), v.TabWidth) }
+	lines := strings.Split(s, "\n")
+	by := width(line) - width(lines[0])
+	for i, line := range lines {
+		if in := text.Indent(line); len(in) < len(line) {
+			lines[i] = v.indentOf(width(line)+by) + line[len(in):]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// putOver replaces the selection with a register, which then receives the text that
+// was replaced. Only "P" leaves it as it is, to put the same again.
 func putOver(e *Editor, v *View, c command) {
+	beyond := c.name[0] == 'g'
 	r, ok := e.recall(c.reg)
 	if !ok {
 		return
+	}
+	swap := func(old Register) {
+		if c.name != "P" {
+			e.registers[unnamed] = old
+		}
 	}
 	if e.mode == VisualBlock {
 		b := e.selectedBlock()
 		e.stopVisual()
 		old := b.contents(v)
-		e.putOverBlock(v, b, r.Text, c.times())
-		e.registers[unnamed] = old
+		e.putOverBlock(v, b, r.Text, c.times(), beyond)
+		swap(old)
 		return
 	}
 	s := e.selected()
@@ -426,13 +471,22 @@ func putOver(e *Editor, v *View, c command) {
 	case r.Block:
 		col, _ := v.columns(from)
 		v.Replace(from, to, "")
-		e.putBlock(v, from.Line, col, r.Text, c.times())
-		e.registers[unnamed] = old
+		e.putBlock(v, from.Line, col, r.Text, c.times(), beyond)
+		swap(old)
 		return
 	}
-	v.Replace(from, to, put)
-	v.moveTo(from)
-	e.registers[unnamed] = old
+	end := v.Replace(from, to, put)
+	switch {
+	case beyond && s.lines:
+		v.moveTo(buffer.Pos{Line: min(end.Line+1, v.Len()-1)})
+	case s.lines:
+		v.moveTo(from)
+	case r.Lines && !beyond:
+		v.moveTo(v.firstNonBlank(from.Line + 1))
+	default:
+		v.afterPut(from, end, beyond)
+	}
+	swap(old)
 }
 
 func replaceChars(e *Editor, v *View, c command) {
@@ -629,7 +683,7 @@ func (e *Editor) paste(s string) {
 		b := e.selectedBlock()
 		e.stopVisual()
 		old := b.contents(v)
-		e.putOverBlock(v, b, strings.TrimSuffix(normalizeBreaks(s), "\n"), 1)
+		e.putOverBlock(v, b, strings.TrimSuffix(normalizeBreaks(s), "\n"), 1, false)
 		e.registers[unnamed] = old
 		return
 	}

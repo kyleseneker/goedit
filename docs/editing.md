@@ -166,7 +166,7 @@ They keep zeros at the start, and also work on hexadecimal numbers such as `0xff
 ## Copying and Pasting
 
 What you delete or copy goes into a register, and `p` puts it back after the cursor, or `P` before it. Lines go below or
-above the current one. With text selected, `p` swaps it with the register.
+above the current one. With text selected, `p` swaps it with the register, and `P` leaves the register as it is.
 
 To use a particular register, name it first with `"`:
 

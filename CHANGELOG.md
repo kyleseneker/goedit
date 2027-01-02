@@ -16,6 +16,7 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   `Shift-Up` and `Shift-Down` go up and down a window.
 - `zl`, `zh`, `zL`, `zH`, `zs`, and `ze` scroll sideways with `nowrap`. `z+` and `z^` go to the line below the window or
   the one above, and `zt`, `zz`, `zb`, and the like take the number of a line.
+- `gp` and `gP` leave the cursor after what they put. `]p` and `[p` indent lines like the one you're on.
 - On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
   end.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
@@ -26,6 +27,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
 
 ### Changed
 
+- With text selected, `P` no longer puts it in the register, so you can replace several things with the same text. `p`
+  ends on the last character of what it puts, as it does without a selection.
 - Searching a huge file is up to 30 times faster, and so is replacing what's only in a few of its lines.
 
 ### Fixed

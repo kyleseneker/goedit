@@ -144,6 +144,8 @@ With a selection, the ones for brackets and tags select further out each time: `
 | `Ctrl-A` `Ctrl-X` | Add 1 to the next number in the line, or take 1 away; `5` `Ctrl-A` adds 5 |
 | `J` `gJ` | Join the next line onto this one, with or without tidying the space between |
 | `p` `P` | Put back what was copied or deleted, after or before the cursor |
+| `gp` `gP` | The same, but leave the cursor after what was put |
+| `]p` `[p` | Put lines below or above this one, and indent them like it; `]P` and `[P` are the same as `[p` |
 | `u` `Ctrl-R` | Undo, redo |
 | `.` | Repeat the last change |
 | `&` `g&` | Repeat the last [`:s`](searching.md#replacing) on this line without its flags, or on every line with them |
@@ -289,7 +291,8 @@ Motions stretch the selection, and operators act on it.
 | `Ctrl-A` `Ctrl-X` | Add 1 to the first number selected in each line, or take 1 away |
 | `g` `Ctrl-A`, `g` `Ctrl-X` | The same, but by 1 more in each line, so that a list [counts up](editing.md#changing-numbers) |
 | `J` `gJ` | Join the lines |
-| `p` `P` | Swap the selection with what was copied |
+| `p` `gp` | Swap the selection with what was copied; with `gp`, the cursor goes after it |
+| `P` | Replace it without changing what `p` will put, so that you can do the same elsewhere |
 | `I` `A` | With a block, type before or after it on every line |
 | `$` | With a block, stretch it to the end of every line |
 | `:` | Type a command for the selected lines |

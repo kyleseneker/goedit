@@ -80,8 +80,12 @@ func TestPutBlock(t *testing.T) {
 		{"onto short lines", "|ab\ncd\nxyz\nw", "<C-v>jy2j$p", "ab\ncd\nxyz|a\nw  c"},
 		{"past the last line", "a|b\nc\nde\nxyz", "<C-v>jjyG$p", "ab\nc\nde\nxyz|b\n\n   e"},
 
+		{"and stay after it", "a|bcd\nefgh", "<C-v>jlygP", "abcbcd\nefg|fgh"},
+		{"after several times", "a|bcd\nefgh", "<C-v>jly2gP", "abcbcbcd\nefgfg|fgh"},
+		{"gp over a block", "|x\nabc\ndef", "yljl<C-v>jgp", "x\nax|c\ndxf"},
+		{"a block with gp over one", "|ab\ncd\nwxyz\nwxyz", "<C-v>jy2jl<C-v>jgp", "ab\ncd\nwayz\nwc|yz"},
 		{"text over a block", "|x\nabc\ndef", "yljl<C-v>jp", "x\na|xc\ndxf"},
-		{"text over a block several times", "|x\nabc\ndef", "yljl<C-v>j2p", "x\na|xxc\ndxxf"},
+		{"text over a block several times", "|x\nabc\ndef", "yljl<C-v>j2p", "x\nax|xc\ndxxf"},
 		{"line over a block", "|x\nabc\ndef", "yyjl<C-v>jp", "x\na|xc\ndxf"},
 		{"block over a block", "|ab\ncd\nwxyz\nwxyz", "<C-v>jy2jl<C-v>jlp", "ab\ncd\nw|az\nwcz"},
 		{"what was replaced is kept", "|ab\ncd\nwxyz\nwxyz", "<C-v>jy2jl<C-v>jlp$p", "ab\ncd\nwaz|xy\nwczxy"},
