@@ -14,6 +14,8 @@ Each [release](https://github.com/kyleseneker/goedit/releases) has the downloads
   `Ctrl-H` is the same as `h`.
 - `Ctrl` and `Shift` with `Left` and `Right` move by words, `Ctrl-Home` and `Ctrl-End` go to the ends of the file, and
   `Shift-Up` and `Shift-Down` go up and down a window.
+- On the command line, `Ctrl-P` and `Ctrl-N` go through earlier ones, and `Ctrl-B` and `Ctrl-E` go to the start and the
+  end.
 - `]]` and `[[` go to the next function or the one before, in any language, and to headings in Markdown. `][` and `[]` go
   to their ends, and `]m`, `[m`, `]M`, and `[M` are the same for methods in a class.
 - `` ]` ``, `` [` ``, `]'`, and `['` go to the next mark or the one before, and `` g` `` and `g'` go to a mark without

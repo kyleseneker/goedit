@@ -53,6 +53,12 @@ func (e *Editor) promptKey(k Key) {
 		}
 		return
 	}
+	switch k.String() {
+	case "<C-p>":
+		k = Key{Code: Up}
+	case "<C-n>":
+		k = Key{Code: Down}
+	}
 	switch k.Code {
 	case Esc:
 		e.closePrompt()
@@ -158,6 +164,10 @@ func (p *prompt) eraseTo(i int) {
 
 func (p *prompt) ctrl(key string) {
 	switch key {
+	case "b":
+		p.cursor = 0
+	case "e":
+		p.cursor = len(p.text)
 	case "h":
 		p.eraseTo(text.Prev(p.text, p.cursor))
 	case "u":

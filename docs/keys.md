@@ -329,9 +329,9 @@ After `:`, `/`, or `?`:
 |------|------|
 | `Enter` | Run it |
 | `Esc` | Cancel |
-| `Up` `Down` | Go through earlier ones |
+| `Up` `Down` | Go through earlier ones; so do `Ctrl-P` and `Ctrl-N` |
 | `Tab` | Complete a file name, after `:` |
-| `Left` `Right`, `Home` `End` | Move the cursor |
+| `Left` `Right`, `Home` `End` | Move the cursor; `Ctrl-B` and `Ctrl-E` are the same as `Home` and `End` |
 | `Ctrl-Left` `Ctrl-Right` | Move it by a word; so do `Shift-Left` and `Shift-Right` |
 | `Ctrl-W` | Delete the word before the cursor |
 | `Ctrl-U` | Delete back to the start |

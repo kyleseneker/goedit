@@ -24,6 +24,8 @@ func TestPromptEditing(t *testing.T) {
 		{":ab<BS>", ":a|"},
 		{":ab<C-h>", ":a|"},
 		{":é<BS>x", ":x|"},
+		{":ab<C-b>c", ":c|ab"},
+		{":ab<C-b><C-e>c", ":abc|"},
 		{":ab<Home><Del>", ":|b"},
 		{":ab<Del>", ":ab|"},
 		{":ab<C-u>", ":|"},
@@ -44,6 +46,8 @@ func TestPromptEditing(t *testing.T) {
 		{":foo<Enter>:dr<Down>", ":dr|"},
 		{":foo<Enter>/<Up>", "/|"},
 		{":foo<Enter>:<S-Up>", ":foo|"},
+		{":foo<Enter>:bar<Enter>:<C-p><C-p>", ":foo|"},
+		{":foo<Enter>:bar<Enter>:<C-p><C-p><C-n>", ":bar|"},
 
 		{"yl:x<C-r>0y", ":xay|"},
 		{"yy:<C-r>0", ":abc|"},
